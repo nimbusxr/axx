@@ -413,6 +413,36 @@ func TestALightStage(t *testing.T) {
 	}
 }
 
+// A stage that does not start in its time says what it was doing: here a
+// project's scene whose preparing never ends.
+func TestAStageThatDoesNotStartSaysWhere(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "demo"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	scene := `axxStage.scene('ledger', { prepare: () => new Promise(() => {}), render() {} });`
+	if err := os.WriteFile(filepath.Join(dir, "demo", "scenes.js"), []byte(scene), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	was := stageStart
+	stageStart = 2 * time.Second
+	defer func() { stageStart = was }()
+	st := Settings{Scenes: []string{"demo/scenes.js"}}
+	script, err := ParseScript("features/hold.demo.feature", []byte(holdFeature), st.known())
+	if err != nil || len(script.Problems) > 0 {
+		t.Fatal(err, script.Problems)
+	}
+	take := holdTake()
+	s, err := openStudio(context.Background(), dir, st, &Staged{Take: take, Timeline: Cut(take, script, DefaultPace)})
+	if err == nil {
+		s.close()
+		t.Fatal("a stage whose scene never gets ready started")
+	}
+	if !strings.Contains(err.Error(), "the demo's stage did not start (it was preparing the ledger scene; the page had loaded)") {
+		t.Errorf("a stage that did not start: %v", err)
+	}
+}
+
 // A project's scene that fails leaves the stage without a picture: the video
 // is not made, at once, and what failed is said with where.
 func TestAProjectsSceneThatFails(t *testing.T) {

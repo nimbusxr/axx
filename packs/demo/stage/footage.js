@@ -9,12 +9,18 @@
 // a phone. The window and the phone are drawn here, of no make.
 (() => {
 	const pictures = {};
-	axxStage.preload = (take) => Promise.all((take.footage || []).filter((shot) => !pictures[shot.file]).map((shot) => new Promise((done) => {
-		const img = new Image();
-		img.onload = img.onerror = done;
-		img.src = 'footage/' + shot.file;
-		pictures[shot.file] = img;
-	})));
+	axxStage.preload = (take) => {
+		const wanted = (take.footage || []).filter((shot) => !pictures[shot.file]);
+		let left = wanted.length;
+		const say = () => { axxStage.starting = 'loading the pictures of its screens: ' + left + ' of ' + wanted.length + ' to come'; };
+		say();
+		return Promise.all(wanted.map((shot) => new Promise((done) => {
+			const img = new Image();
+			img.onload = img.onerror = () => { left--; say(); done(); };
+			img.src = 'footage/' + shot.file;
+			pictures[shot.file] = img;
+		})));
+	};
 
 	// The last picture taken of a screen by the moment of the run the stage
 	// plays, or the screen's first, where the moment is before it.

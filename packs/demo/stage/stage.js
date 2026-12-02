@@ -183,8 +183,16 @@
 	// What has to be there before a picture is drawn: the take's pictures of
 	// its screens, and what each scene makes ready (the diagrams, read).
 	async function prepare(d) {
+		// Where it is, for whoever waits for it: a stage that does not start
+		// says what it was doing (film.go).
+		S.starting = 'loading the pictures of its screens';
 		if (S.preload) await S.preload(d.take);
-		for (const scene of Object.values(scenes)) if (scene.prepare) await scene.prepare(d);
+		for (const [name, scene] of Object.entries(scenes)) {
+			if (!scene.prepare) continue;
+			S.starting = 'preparing the ' + name + ' scene';
+			await scene.prepare(d);
+		}
+		S.starting = 'drawing its first picture';
 		// What a cue shows is a surface some scene draws.
 		const said = new Set();
 		for (const seg of d.timeline.segments) {

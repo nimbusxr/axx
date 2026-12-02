@@ -297,13 +297,13 @@ func openStudioOf(ctx context.Context, projectDir string, st Settings, staged fu
 	// fails before that (a mistake in a project's own scene) leaves it
 	// without one: it says what failed then, and is not waited for.
 	const ready, failed = "() => window.axxReady === true", "() => window.axxReady === true || (window.__axxErrors || []).length > 0"
-	_, err = s.page.WaitForFunction(failed, nil)
+	_, err = s.page.WaitForFunction(failed, nil, playwright.PageWaitForFunctionOptions{Timeout: playwright.Float(float64(stageStart.Milliseconds()))})
 	if err == nil {
 		// What failed may be none of what the first picture needs.
 		_, err = s.page.WaitForFunction(ready, nil, playwright.PageWaitForFunctionOptions{Timeout: playwright.Float(3000)})
 	}
 	if err != nil {
-		err = fmt.Errorf("the demo's stage did not start: %w", stageError(s.page, err))
+		err = fmt.Errorf("the demo's stage did not start%s: %w", whereStarting(s.page), stageError(s.page, err))
 		s.close()
 		return nil, err
 	}
@@ -458,6 +458,37 @@ func opaque(img image.Image) image.Image {
 		return &image.RGBA{Pix: n.Pix, Stride: n.Stride, Rect: n.Rect}
 	}
 	return img
+}
+
+// stageStart is how long a stage has to start: to draw its first picture.
+var stageStart = 30 * time.Second
+
+// whereStarting is where a stage that did not start had got to, as its page
+// says (axxStage.starting), or that the page did not answer in 3 seconds: its
+// script busy, or the page gone.
+func whereStarting(page playwright.Page) string {
+	said := make(chan string, 1)
+	go func() {
+		v, err := page.Evaluate(`() => ({ at: (window.axxStage && axxStage.starting) || 'loading its scripts', ready: window.axxReady === true, page: document.readyState })`)
+		if err != nil {
+			said <- ""
+			return
+		}
+		m, _ := v.(map[string]any)
+		at, _ := m["at"].(string)
+		if ready, _ := m["ready"].(bool); ready {
+			said <- " (it was ready, but the wait for it did not see so)"
+			return
+		}
+		state, _ := m["page"].(string)
+		said <- fmt.Sprintf(" (it was %s; the page %s)", at, map[bool]string{true: "had loaded", false: "was " + state}[state == "complete"])
+	}()
+	select {
+	case s := <-said:
+		return s
+	case <-time.After(3 * time.Second):
+		return " (its page did not answer in 3 seconds: its script was busy)"
+	}
 }
 
 // stageError adds what the page said to an error of the stage: a mistake in
