@@ -10,8 +10,18 @@
 window.__axxErrors = [];
 addEventListener('error', (e) => {
 	const from = (e.filename || '').split('/').pop();
-	// The hand's script failing leaves the stage with the pointer, and is no error of the stage.
-	if (/^(hand|three\.module|three\.core)\.js/.test(from) || (e.target && e.target.src)) return;
+	// The hand's files failing leave the stage with the pointer, and are no error of the stage.
+	const hand = /^(hand\.js|hand\.glb|three\.module\.js|three\.core\.js)$/;
+	const el = e.target;
+	if (el && el !== window && (el.src || el.href)) {
+		// A file that did not load: one of the stage's scripts or stylesheets
+		// is an error of the stage, which cannot start without it; a picture
+		// is not (the screen's scene draws nothing for it).
+		const file = String(el.src || el.href).split('?')[0].split('/').pop();
+		if ((el.tagName === 'SCRIPT' || el.tagName === 'LINK') && !hand.test(file)) window.__axxErrors.push(file + ' did not load');
+		return;
+	}
+	if (hand.test(from)) return;
 	window.__axxErrors.push((e.message || 'a script failed') + (from ? ' (' + from + ', line ' + e.lineno + ')' : ''));
 }, true);
 addEventListener('unhandledrejection', (e) => {

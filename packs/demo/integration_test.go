@@ -413,8 +413,10 @@ func TestALightStage(t *testing.T) {
 	}
 }
 
-// A stage that does not start in its time says what it was doing: here a
-// project's scene whose preparing never ends.
+// A stage that does not start says what it was doing, and which of its files
+// did not load, with the browser's reason: here a project's scene whose
+// preparing never ends, beside a script of the project's that is not there.
+// A file that did not load used to be passed over in silence.
 func TestAStageThatDoesNotStartSaysWhere(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(dir, "demo"), 0o755); err != nil {
@@ -427,7 +429,7 @@ func TestAStageThatDoesNotStartSaysWhere(t *testing.T) {
 	was := stageStart
 	stageStart = 2 * time.Second
 	defer func() { stageStart = was }()
-	st := Settings{Scenes: []string{"demo/scenes.js"}}
+	st := Settings{Scenes: []string{"demo/scenes.js", "demo/not-there.js"}}
 	script, err := ParseScript("features/hold.demo.feature", []byte(holdFeature), st.known())
 	if err != nil || len(script.Problems) > 0 {
 		t.Fatal(err, script.Problems)
@@ -438,8 +440,10 @@ func TestAStageThatDoesNotStartSaysWhere(t *testing.T) {
 		s.close()
 		t.Fatal("a stage whose scene never gets ready started")
 	}
-	if !strings.Contains(err.Error(), "the demo's stage did not start (it was preparing the ledger scene; the page had loaded)") {
-		t.Errorf("a stage that did not start: %v", err)
+	for _, want := range []string{"the demo's stage did not start (it was preparing the ledger scene; the page had loaded)", "(of its files, not-there.js: 404", "not-there.js did not load"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("a stage that did not start does not say %q: %v", want, err)
+		}
 	}
 }
 

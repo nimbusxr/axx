@@ -15,8 +15,10 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/mxschmitt/playwright-go"
@@ -289,6 +291,31 @@ func openStudioOf(ctx context.Context, projectDir string, st Settings, staged fu
 		s.close()
 		return nil, fmt.Errorf("the video is made in a browser, which did not start: %w", err)
 	}
+	// The requests of the stage's page that failed, until it started: what a
+	// stage that does not start says of its files, with the browser's reason.
+	var lost struct {
+		sync.Mutex
+		said []string
+	}
+	note := func(url, why string) {
+		lost.Lock()
+		defer lost.Unlock()
+		if len(lost.said) < 8 {
+			lost.said = append(lost.said, path.Base(strings.SplitN(url, "?", 2)[0])+": "+why)
+		}
+	}
+	s.page.OnRequestFailed(func(r playwright.Request) {
+		why := "failed"
+		if err := r.Failure(); err != nil {
+			why = err.Error()
+		}
+		note(r.URL(), why)
+	})
+	s.page.OnResponse(func(r playwright.Response) {
+		if r.Status() >= 400 {
+			note(r.URL(), fmt.Sprint(r.Status()))
+		}
+	})
 	if _, err := s.page.Goto(srv.URL); err != nil {
 		s.close()
 		return nil, fmt.Errorf("the demo's stage did not open: %w", err)
@@ -303,7 +330,13 @@ func openStudioOf(ctx context.Context, projectDir string, st Settings, staged fu
 		_, err = s.page.WaitForFunction(ready, nil, playwright.PageWaitForFunctionOptions{Timeout: playwright.Float(3000)})
 	}
 	if err != nil {
-		err = fmt.Errorf("the demo's stage did not start%s: %w", whereStarting(s.page), stageError(s.page, err))
+		where := whereStarting(s.page)
+		lost.Lock()
+		if len(lost.said) > 0 {
+			where += " (of its files, " + strings.Join(lost.said, "; ") + ")"
+		}
+		lost.Unlock()
+		err = fmt.Errorf("the demo's stage did not start%s: %w", where, stageError(s.page, err))
 		s.close()
 		return nil, err
 	}
