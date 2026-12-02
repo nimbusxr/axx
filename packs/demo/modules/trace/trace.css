@@ -1,0 +1,27 @@
+/* The trace's look: a window of the stage's colors, with what was asked and
+   the trace's spans as bars. A project's stylesheet changes the colors of a
+   span's bar, of the one a step is about and of one that failed (--tr-span,
+   --tr-about, --tr-error). */
+.surface-trace { --tr-span: var(--code-name); --tr-about: var(--seen); --tr-error: var(--failed); }
+/* With the diagram it stands right under it, as wide as it. */
+.surface-trace[data-with] { justify-content: flex-start; }
+.surface-trace[data-with] .tr { max-width: none; }
+.tr { width: 100%; max-width: 150vmin; max-height: 100%; }
+.tr-ask { flex: none; margin: 1.1vmin 1.8vmin 0.8vmin; font-family: var(--font); font-size: 1.5vmin; color: var(--accent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* The spans: a name, and a bar on the trace's time. */
+.tr-spans { flex: none; padding: 0.4vmin 1.8vmin 1.2vmin; border-top: 1px solid var(--rule); font-family: var(--font); font-size: 1.4vmin; }
+.tr-span { display: flex; align-items: center; height: 2.6vmin; opacity: var(--come, 1); }
+.tr-name { flex: 0 0 38%; min-width: 0; display: flex; align-items: baseline; gap: 1vmin; white-space: nowrap; overflow: hidden; }
+.tr-name b { font-weight: 500; color: var(--text); overflow: hidden; text-overflow: ellipsis; }
+.tr-name span { font-size: 1.25vmin; color: var(--muted); }
+.tr-time { position: relative; flex: 1; height: 100%; border-left: 1px solid var(--rule); }
+.tr-time i { position: absolute; top: 28%; height: 44%; border-radius: 0.4vmin; background: color-mix(in srgb, var(--tr-span) 70%, var(--surface)); transform-origin: 0 50%; transform: scaleX(var(--come, 1)); }
+.tr-time em { position: absolute; top: 0; height: 100%; display: flex; align-items: center; margin-left: 0.8vmin; font-style: normal; font-size: 1.25vmin; color: var(--muted); white-space: nowrap; }
+.tr-time em.in { margin: 0 0.8vmin 0 0; color: var(--background); font-weight: 600; }
+.tr-span.error .tr-time i { background: var(--tr-error); }
+.tr-span.error .tr-name b { color: var(--tr-error); }
+/* The span the step is about. */
+.tr-span.about { background: color-mix(in srgb, var(--tr-about) calc(var(--about, 1) * 9%), transparent); }
+.tr-span.about .tr-time i { background: color-mix(in srgb, var(--tr-about) calc(var(--about, 1) * 100%), color-mix(in srgb, var(--tr-span) 70%, var(--surface))); }
+.tr-span.about .tr-name b { font-weight: 600; }
+.tr-more { margin-top: 0.3vmin; font-size: 1.25vmin; color: var(--muted); font-style: italic; }

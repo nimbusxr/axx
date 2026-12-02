@@ -84,7 +84,9 @@ type recordings struct {
 	recorder *recording.Recorder
 	// shown is whether what watches the scenario's screens was shown the
 	// phones.
-	shown  bool
+	shown bool
+	// fine is whether the phones' picture is as fine as their screens are.
+	fine   bool
 	traces map[string][]recording.TraceStep
 }
 
@@ -99,6 +101,10 @@ func startRecording(sc *core.Scenario, app string, d Device) {
 	// What watches the scenario's screens (a demo) is shown the phones
 	// whatever the settings keep.
 	watched := recording.Watched(sc)
+	// Whether it wants them as fine as they are is asked once, here: what
+	// watches asks for the phones' picture while it holds what answering
+	// takes.
+	fine := recording.Fine(sc)
 	if err != nil || cfg.traces == "never" && cfg.videos == "never" && !watched {
 		return
 	}
@@ -120,13 +126,72 @@ func startRecording(sc *core.Scenario, app string, d Device) {
 	}
 	if watched && !rs.shown {
 		rs.shown = true
-		recording.Screen(sc, "phone", func() *image.RGBA { return rs.look(sc) })
+		rs.fine = fine
+		// What watches is shown the phones without the touches drawn, and
+		// told where the finger is: it draws that itself.
+		recording.ScreenOf(sc, "phone", func() *image.RGBA { return rs.picture(sc, false) }, func() recording.About { return rs.about(sc) })
 	}
 }
 
-// look is the scenario's phones as they are now: each in its place, in the
-// order the scenario registered them; nil before any shows.
-func (rs *recordings) look(sc *core.Scenario) *image.RGBA {
+// about is where each of the scenario's phones is in the picture look
+// gives: its screen, within its place. And where the finger is, on the
+// phone that was touched last, with how many touches there were: a finger
+// that moves is where it has got to.
+func (rs *recordings) about(sc *core.Scenario) recording.About {
+	names := scenarioPhones.Of(sc).list()
+	rs.mu.Lock()
+	defer rs.mu.Unlock()
+	var out recording.About
+	var latest time.Time
+	now := time.Now()
+	for i, n := range names {
+		f := rs.feeds[n]
+		if f == nil {
+			continue
+		}
+		f.mu.Lock()
+		img := f.frame
+		f.mu.Unlock()
+		if img == nil {
+			continue
+		}
+		sw, sh := rs.slot()
+		place := image.Rect(i*sw, 0, (i+1)*sw, sh)
+		out.Screens = append(out.Screens, placed(img.Bounds(), place))
+		at, when, touches := f.finger(place, now)
+		out.Presses += touches
+		if touches > 0 && when.After(latest) {
+			latest, out.Pointer = when, &at
+		}
+	}
+	return out
+}
+
+// slot is the room each phone has in the scenario's picture: twice as large
+// where what watches the scenario wants its screens as fine as they are (a
+// demo), which is as large as a phone's screen is.
+func (rs *recordings) slot() (width, height int) {
+	if rs.fine {
+		return slotWidth * 2, slotHeight * 2
+	}
+	return slotWidth, slotHeight
+}
+
+// placed is where a frame is in its place: as large as fits, in its middle.
+func placed(fb, place image.Rectangle) image.Rectangle {
+	k := min(float64(place.Dx())/float64(fb.Dx()), float64(place.Dy())/float64(fb.Dy()))
+	w, h := int(float64(fb.Dx())*k), int(float64(fb.Dy())*k)
+	corner := image.Pt(place.Min.X+(place.Dx()-w)/2, place.Min.Y+(place.Dy()-h)/2)
+	return image.Rectangle{Min: corner, Max: corner.Add(image.Pt(w, h))}
+}
+
+// look is the scenario's phones as they are now, each touch drawn where it
+// is: each phone in its place, in the order the scenario registered them;
+// nil before any shows.
+func (rs *recordings) look(sc *core.Scenario) *image.RGBA { return rs.picture(sc, true) }
+
+// picture is look, with the touches drawn or without them.
+func (rs *recordings) picture(sc *core.Scenario, touches bool) *image.RGBA {
 	names := scenarioPhones.Of(sc).list()
 	rs.mu.Lock()
 	feeds := make([]*feed, len(names))
@@ -137,11 +202,12 @@ func (rs *recordings) look(sc *core.Scenario) *image.RGBA {
 	if len(names) == 0 {
 		return nil
 	}
-	out := image.NewRGBA(image.Rect(0, 0, slotWidth*len(names), slotHeight))
+	sw, sh := rs.slot()
+	out := image.NewRGBA(image.Rect(0, 0, sw*len(names), sh))
 	xdraw.Draw(out, out.Bounds(), image.NewUniform(slotColor), image.Point{}, xdraw.Src)
 	now, shown := time.Now(), false
 	for i, f := range feeds {
-		if f != nil && f.draw(out, image.Rect(i*slotWidth, 0, (i+1)*slotWidth, slotHeight), now) {
+		if f != nil && f.draw(out, image.Rect(i*sw, 0, (i+1)*sw, sh), now, touches) {
 			shown = true
 		}
 	}
@@ -325,6 +391,9 @@ type feed struct {
 	at      time.Time
 	window  appium.Rect
 	touches []appium.Touch
+	// last is the last touch the session made, and touched how many it made.
+	last    appium.Touch
+	touched int
 	// frames is how many frames the stream sent, and broke what went wrong with it last: a
 	// stream that sends none leaves no video, and says why.
 	frames int
@@ -341,8 +410,13 @@ func watch(sc *core.Scenario, d Device, url string) *feed {
 	f := &feed{cancel: cancel, done: make(chan struct{})}
 	s := d.Session()
 	// A frame half the screen's size, ten a second: enough for a video, and
-	// little work for the device.
-	_ = s.Settings(ctx, map[string]any{"mjpegServerFramerate": recording.FrameRate, "mjpegScalingFactor": 50, "mjpegServerScreenshotQuality": 70})
+	// little work for the device. What wants the screen as fine as it is (a
+	// demo) gets it whole.
+	scaling, quality := 50, 70
+	if recording.Fine(sc) {
+		scaling, quality = 100, 92
+	}
+	_ = s.Settings(ctx, map[string]any{"mjpegServerFramerate": recording.FrameRate, "mjpegScalingFactor": scaling, "mjpegServerScreenshotQuality": quality})
 	if w, err := s.Window(ctx); err == nil {
 		f.window = w
 	}
@@ -411,6 +485,27 @@ func (f *feed) touch(t appium.Touch) {
 		return time.Since(old.At) >= old.Length+tapLength+liftLength
 	})
 	f.touches = append(f.touches, t)
+	f.last = t
+	f.touched++
+}
+
+// finger is where the finger of the last touch is at now, in the picture
+// the screen is drawn into at place, when that touch began, and how many
+// touches there were: a finger that moves is as far as it has got.
+func (f *feed) finger(place image.Rectangle, now time.Time) (image.Point, time.Time, int) {
+	f.mu.Lock()
+	img, window, t, n := f.frame, f.window, f.last, f.touched
+	f.mu.Unlock()
+	if img == nil || n == 0 || window.Width <= 0 || window.Height <= 0 {
+		return image.Point{}, time.Time{}, 0
+	}
+	at := placed(img.Bounds(), place)
+	p := t.From
+	if since := now.Sub(t.At); t.Length > 0 && since > 0 {
+		k := min(1, float64(since)/float64(t.Length))
+		p = appium.Point{X: t.From.X + (t.To.X-t.From.X)*k, Y: t.From.Y + (t.To.Y-t.From.Y)*k}
+	}
+	return image.Pt(at.Min.X+int((p.X-window.X)*float64(at.Dx())/window.Width), at.Min.Y+int((p.Y-window.Y)*float64(at.Dy())/window.Height)), t.At, n
 }
 
 // shot is the device's screen now, as a frame of the stream is (a JPEG, half the screen's size),
@@ -457,8 +552,9 @@ func (f *feed) after(t time.Time, within time.Duration) ([]byte, int) {
 }
 
 // draw draws the device's screen in place, as big as fits, with the touches
-// showing at now; it reports whether there was a screen to draw.
-func (f *feed) draw(dst *image.RGBA, place image.Rectangle, now time.Time) bool {
+// showing at now, where they are asked for; it reports whether there was a
+// screen to draw.
+func (f *feed) draw(dst *image.RGBA, place image.Rectangle, now time.Time, shown bool) bool {
 	f.mu.Lock()
 	img, window := f.frame, f.window
 	touches := append([]appium.Touch(nil), f.touches...)
@@ -467,12 +563,10 @@ func (f *feed) draw(dst *image.RGBA, place image.Rectangle, now time.Time) bool 
 		return false
 	}
 	fb := img.Bounds()
-	k := min(float64(place.Dx())/float64(fb.Dx()), float64(place.Dy())/float64(fb.Dy()))
-	w, h := int(float64(fb.Dx())*k), int(float64(fb.Dy())*k)
-	corner := image.Pt(place.Min.X+(place.Dx()-w)/2, place.Min.Y+(place.Dy()-h)/2)
-	at := image.Rectangle{Min: corner, Max: corner.Add(image.Pt(w, h))}
+	at := placed(fb, place)
+	w, h := at.Dx(), at.Dy()
 	xdraw.ApproxBiLinear.Scale(dst, at, img, fb, xdraw.Src, nil)
-	if window.Width <= 0 || window.Height <= 0 {
+	if !shown || window.Width <= 0 || window.Height <= 0 {
 		return true
 	}
 	// A touch is in the window's coordinates; the frame shows the whole

@@ -1,0 +1,12 @@
+# One parcel, door to door: out for delivery with CR-LEJ-99 this morning, to Jonas Weber in
+# Leipzig, who is out and has it left with the neighbour at number 12.
+parcels.parcels:
+  - reference: "PX-DEMO-9301"
+    sender: "maple-crafts"
+    status: "OUT_FOR_DELIVERY"
+    service_level: "STANDARD"
+    weight_grams: 2400
+    recipient: '{"name": "Jonas Weber", "street": "Kochstr. 10", "city": "Leipzig", "postcode": "04275", "country": "DE"}'
+    details: '{"source": "portal", "zone": "DE-1", "courier": "CR-LEJ-99", "signature": false}'
+    created_at: "2026-11-30 09:00:00+00"
+    updated_at: "2026-12-01 06:30:00+00"

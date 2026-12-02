@@ -1,6 +1,9 @@
 package recording
 
 import (
+	"image"
+	"net/url"
+	"strings"
 	"sync"
 
 	"github.com/nimbusxr/axx/core"
@@ -13,18 +16,74 @@ import (
 // videos setting says. The screens are named by what they are: "browser",
 // "phone", "desktop".
 
+// About is what a screen says of itself beside its picture, for what frames
+// the picture as the thing it is of: a browser's window, a phone.
+type About struct {
+	// Title and Address are a page's, as a browser shows them on its tab
+	// and in its address bar (Address: see AddressOf).
+	Title, Address string
+	// Screens are where each screen is in the picture, which may have a
+	// ground round it and several of them side by side (a phone each).
+	// None is one screen, the whole picture.
+	Screens []image.Rectangle
+	// Pointer is where the pointer is in the picture, where the screen has
+	// one and gives its picture without it: what shows the picture draws
+	// the pointer itself, and moves it as it likes. Presses is how many
+	// times it has pressed until now.
+	Pointer *image.Point
+	Presses int
+	// Scale is how many of the picture's pixels a point of the screen is,
+	// where that is more than one: a picture as fine as its screen (Fine)
+	// of a display that draws at a scale.
+	Scale float64
+}
+
+// AddressOf is a page's address as a browser's address bar shows it to
+// people: its host and its path, without the scheme, and without what
+// follows a "?" or a "#", which is where an address carries what is not for
+// showing.
+func AddressOf(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" {
+		return ""
+	}
+	return u.Host + strings.TrimSuffix(u.EscapedPath(), "/")
+}
+
 var watching struct {
 	sync.Mutex
 	wants  func(sc *core.Scenario) bool
-	screen func(sc *core.Scenario, surface string, look Look)
+	fine   func(sc *core.Scenario) bool
+	screen func(sc *core.Scenario, surface string, look Look, about func() About)
 }
 
-// Watch has screen told of every screen of the scenarios wants says yes to.
-// There is one watcher: the last one set. Nil for both stops it.
-func Watch(wants func(sc *core.Scenario) bool, screen func(sc *core.Scenario, surface string, look Look)) {
+// Watch has screen told of every screen of the scenarios wants says yes to:
+// what sees it, and, where the screen says anything of itself, what says it
+// (nil where it does not). There is one watcher: the last one set. Nil for
+// both stops it.
+func Watch(wants func(sc *core.Scenario) bool, screen func(sc *core.Scenario, surface string, look Look, about func() About)) {
 	watching.Lock()
 	watching.wants, watching.screen = wants, screen
 	watching.Unlock()
+}
+
+// WatchFine says which of the watched scenarios' screens are wanted as fine
+// as they are: nil is none of them.
+func WatchFine(fine func(sc *core.Scenario) bool) {
+	watching.Lock()
+	watching.fine = fine
+	watching.Unlock()
+}
+
+// Fine reports whether what watches the scenario's screens wants them as
+// fine as they are, rather than at the size and the weight a scenario's own
+// video has: a pack then gives its screen's every pixel, at the device's or
+// the browser's cost.
+func Fine(sc *core.Scenario) bool {
+	watching.Lock()
+	wants, fine := watching.wants, watching.fine
+	watching.Unlock()
+	return wants != nil && fine != nil && wants(sc) && fine(sc)
 }
 
 // Watched reports whether the scenario's screens are watched: a pack then
@@ -38,11 +97,15 @@ func Watched(sc *core.Scenario) bool {
 
 // Screen says the scenario has a screen of that kind, which look sees. It
 // does nothing for a scenario nobody watches.
-func Screen(sc *core.Scenario, surface string, look Look) {
+func Screen(sc *core.Scenario, surface string, look Look) { ScreenOf(sc, surface, look, nil) }
+
+// ScreenOf is Screen for a screen that says something of itself: about is
+// asked as often as look.
+func ScreenOf(sc *core.Scenario, surface string, look Look, about func() About) {
 	watching.Lock()
 	wants, screen := watching.wants, watching.screen
 	watching.Unlock()
 	if wants != nil && screen != nil && wants(sc) {
-		screen(sc, surface, look)
+		screen(sc, surface, look, about)
 	}
 }

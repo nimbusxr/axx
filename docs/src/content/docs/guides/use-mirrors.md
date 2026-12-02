@@ -19,6 +19,8 @@ Axx downloads each of these the first time something needs it, and keeps it.
 | Node.js | the web packs | nodejs.org | `NODE_MIRROR` |
 | Playwright, Lighthouse and axe-core | the web packs | the npm registry | `npm_config_registry` |
 | Mermaid, which reads a project's diagrams | the demo pack | the npm registry | `npm_config_registry` |
+| three.js, which draws the hand that works a phone in a demo | the demo pack | the npm registry | `npm_config_registry` |
+| The model of that hand | the demo pack | the WebXR Input Profiles repository on github.com | `AXX_GITHUB_URL` |
 | Browsers | web-core | Playwright's servers | `PLAYWRIGHT_DOWNLOAD_HOST`, Playwright's own setting |
 | WebDriverAgent and the UiAutomator2 server | mobile-ios and mobile-android | Appium's releases on github.com | `AXX_GITHUB_URL` |
 | Piper | models-windows | Piper's releases on github.com | `AXX_GITHUB_URL` |

@@ -166,7 +166,7 @@ func (k *desk) Screen() (desktopcore.Screen, error) {
 		return desktopcore.Screen{}, err
 	}
 	x, y, ok := k.s.seat.Pointer()
-	return desktopcore.Screen{Image: img, Scale: 1, Pointer: image.Pt(x, y), HasPointer: ok}, nil
+	return desktopcore.Screen{Image: img, Scale: 1, Pointer: image.Pt(x, y), HasPointer: ok, Windows: k.s.seat.Windows()}, nil
 }
 
 // Home is the app's home on the desktop: with one desktop, the project's

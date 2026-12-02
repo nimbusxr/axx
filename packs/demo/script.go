@@ -34,6 +34,9 @@ type Cue struct {
 	// below the file's last step, which plays at the end.
 	Line   int `json:"line"`
 	Anchor int `json:"anchor"`
+	// Last is the last line of it: Line, or the last of the comment lines
+	// that go on with it.
+	Last int `json:"last"`
 	// Directions are what it has in square brackets, in their order.
 	Directions []Direction `json:"directions,omitempty"`
 	// Text is what it says: a subtitle, or the text of a direction that
@@ -143,14 +146,38 @@ type Known struct {
 	// Surfaces are what [show ...] can name beside the pack's own: the
 	// modules', and the project's.
 	Surfaces []string
+	// The motions and looks beside the pack's own: CameraMoves what [camera
+	// ...] can name, Animations what [animate ...] can, and Looks what [look
+	// ...] can.
+	CameraMoves, Animations, Looks []string
+}
+
+// own are the names of the motions the project and the modules add, by who.
+func (k Known) own() map[string][]string {
+	return map[string][]string{
+		WhoCamera:  k.CameraMoves,
+		WhoAnimate: k.Animations,
+	}
+}
+
+// surfaces are what a cue can name: the pack's, the modules', the
+// project's, and the window that stands with the diagram.
+func (k Known) surfaces() []string {
+	return append(append(slices.Clone(Surfaces), k.Surfaces...), "window")
 }
 
 // known is what the project's settings, and the modules, say a cue can name.
 func (s Settings) known() Known {
-	k := Known{Directions: slices.Clone(s.Directions), Diagrams: s.Diagrams.Names, Surfaces: slices.Clone(s.Surfaces)}
+	k := Known{
+		Directions: slices.Clone(s.Directions), Diagrams: s.Diagrams.Names, Surfaces: slices.Clone(s.Surfaces),
+		CameraMoves: slices.Clone(s.Own.Camera), Animations: slices.Clone(s.Own.Animate), Looks: slices.Clone(s.Own.Look),
+	}
 	for _, m := range Modules() {
 		k.Surfaces = append(k.Surfaces, m.Surfaces...)
 		k.Directions = append(k.Directions, m.Directions...)
+		k.CameraMoves = append(k.CameraMoves, m.CameraMoves...)
+		k.Animations = append(k.Animations, m.Animations...)
+		k.Looks = append(k.Looks, m.Looks...)
 	}
 	return k
 }
@@ -202,7 +229,7 @@ func scriptOf(ast *messages.GherkinDocument, custom Known) *Script {
 			body += " " + more
 			taken[next], last = true, next
 		}
-		cue := Cue{Line: line}
+		cue := Cue{Line: line, Last: last}
 		// Where a mistake is, in the line: the comment's indent, then the
 		// cue's text from its "#".
 		raw := byLine[line].Text
@@ -361,6 +388,23 @@ func parseCue(body string, line, column int, custom Known, problems []Problem) (
 		trimmed := strings.TrimLeft(rest[end+1:], " \t")
 		col += len(rest) - len(trimmed)
 		rest = trimmed
+	}
+	// A card is animated on its own cue, and on no other.
+	card := slices.ContainsFunc(dirs, func(d Direction) bool { return d.Name == "card" })
+	for _, d := range dirs {
+		if d.Name != WhoAnimate || len(d.Args) == 0 {
+			continue
+		}
+		said, m, problem := readMotion(WhoAnimate, d.Args, nil, custom.own()[WhoAnimate])
+		if problem != "" {
+			continue
+		}
+		switch {
+		case card && said.Of != "card":
+			problems = append(problems, Problem{line, d.Column, fmt.Sprintf("on a card's cue, animate the card, like [animate %s card]", m.Name)})
+		case !card && said.Of == "card":
+			problems = append(problems, Problem{line, d.Column, "a card is animated on its own cue, beside [card 3s]"})
+		}
 	}
 	return dirs, rest, problems
 }

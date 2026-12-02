@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>axx demo studio</title>
+<link rel="stylesheet" href="studio.css">
+</head>
+<body>
+<header>
+	<b>Studio</b><span class="file" id="feature"></span><select id="takes" hidden></select>
+	<span class="saved" id="saved"></span>
+	<button id="auto" class="toggle" title="[auto]: the video adds gentle animations of its own where no cue says (a glide where the scene changes, a blur as each card comes and goes), dashed on the timeline">Auto</button><button id="adoptall" hidden title="Write every animation auto adds into the file as a cue of its own, and turn auto off">Adopt all</button>
+	<button id="file" title="The feature file, and what changed in it since the studio opened"><svg viewBox="0 0 16 16"><path d="M4 1.5h5.5L13 5v9.5H4zM9.5 1.5V5H13M6.5 8.5h4M6.5 11h4"/></svg>File<em id="changed" hidden></em></button>
+	<button id="undo" disabled title="Take the last change back (Cmd+Z or Ctrl+Z)">Undo</button>
+	<span class="video" id="video"></span>
+	<button id="make" class="go">Make the video</button>
+	<button id="close">Close</button>
+</header>
+<main>
+	<div class="top">
+		<aside id="library"></aside>
+		<section class="watch">
+			<div class="screen"><div class="picture" id="picture"><iframe id="stage" title="The demo" src="stage/?embed"></iframe><div id="pick" class="pick" title="Right-click, or press and hold, to have the camera look here"></div><div id="over" class="over" hidden></div></div></div>
+			<div class="transport">
+				<button id="play" aria-label="Play">▶</button>
+				<span id="clock">0:00.0 / 0:00.0</span>
+				<button id="replays" class="pill" title="After a change, the line it changed plays again by itself">⟳ replays the line after each change</button>
+				<span class="hint">space plays · ← → line by line · right-click for more</span>
+			</div>
+			<div class="problems" id="problems" hidden></div>
+		</section>
+		<aside id="inspector"></aside>
+	</div>
+	<section class="bottom">
+		<div class="zoom"><span class="views" id="views" role="group" aria-label="What the timeline shows"><button type="button" data-view="video" class="on" title="The video, as it plays">Video</button><button type="button" data-view="run" title="The whole run: every step, the ones the video leaves out too, and the calls">Run</button></span></div>
+		<div class="zoom right"><button id="zoom-out" aria-label="Show more of the video's time">−</button><button id="zoom-in" aria-label="Show less of the video's time, larger">+</button></div>
+		<div class="names" id="names"></div>
+		<div class="scroll" id="scroll"><div class="lanes" id="lanes"></div></div>
+	</section>
+</main>
+<div class="tip" id="tip" hidden></div>
+<script src="studio.js"></script>
+</body>
+</html>

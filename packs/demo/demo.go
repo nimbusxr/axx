@@ -71,8 +71,9 @@ Feature: Hold a parcel
 - **A terminal.** ` + "`[show terminal]`" + ` shows the steps as someone would type them: a request is its curl command, typed out, with what came back printed under it. ` + "`[show terminal + diagram]`" + ` shows both.
 - **Your own pictures.** A surface of your own is a scene, a few lines of JavaScript that draw the state of a moment: name it in ` + "`surfaces`" + `, its script in ` + "`scenes`" + `, and show it with ` + "`[show name]`" + `. A pack shares scenes, styles and directions as a module. The guide "Build a demo's scenes" lists what a scene is given.
 - **The directions.** ` + "`[2s]`" + ` (how long the step below lasts; ` + "`[0s]`" + ` cuts it), ` + "`[speed 4x]`" + `, ` + "`[pause 2s]`" + `, ` + "`[cut]`" + ` and ` + "`[action]`" + ` (the camera stops and starts), ` + "`[card 3s] A title`" + `, ` + "`[show diagram]`" + `, ` + "`[hold response]`" + ` (the step shows what it sent, and what came back shows with the step after it). A comment line right below a cue, indented to its text, goes on with it.
+- **What moves.** In a look with a camera (` + "`look`" + `: set, the default, or layers) two things move, each written ` + "`[who motion what-it-is-of way options at 1s for 1.5s]`" + `: the one camera over the whole stage, which zooms, moves, rotates round an anchor, and has a lens and a focus (` + "`[camera rotate phone left 30deg]`" + `, ` + "`[camera zoom phone 2x]`" + `), and animations of a surface, several together, a card or everything, at any moment: forward, reverse (the same motion the other way), or into another surface (` + "`[animate spin phone into browser]`" + `, ` + "`[animate slide browser + diagram reverse]`" + `); an animation takes a surface away where it shows, and brings it in where it does not. Nothing moves that no cue says. What a motion leaves stays. Every option has a default: the motion's own, or the project's in ` + "`defaults`" + ` (` + "`camera: {rotate: {angle: 45deg}}`" + `). ` + "`[auto]`" + ` on a demo's first cue has the video add gentle moves of its own where no cue says (a glide between scenes, a blur for cards), which the studio shows to adopt as cues; ` + "`auto: true`" + ` does so for every demo of the project, ` + "`card`" + ` what a card does where its cue says nothing, and ` + "`own`" + ` names the project's own motions and looks, which its scripts register.
 - **Its sound.** Beside each video is a ` + "`.srt`" + ` file of its subtitles with their times. ` + "`soundtrack.command`" + ` names a command of the project's that reads it and writes the video's sound, a WAV file as long as the video (a model that speaks, say), which the video then has. The pack makes no sound itself.
-- **Before an audience.** ` + "`axx demo --present`" + ` opens a page for the screen the audience sees, and the scenario runs as you go on, a subtitle at a time: forward shows the next and runs its steps, back shows again what was shown. A step that fails is not shown: you try it once more, play on from the last take, or start again from the top.
+- **Before an audience.** ` + "`axx demo --present`" + ` opens a page for the screen the audience sees, and the scenario runs as you go on, a subtitle at a time: forward shows the next and runs its steps, back shows again what was shown. A step that fails is not shown: you try it once more, play on from the last take, or start again from the top. The presenter's page records the presentation (your voice, your face, a pen or a pointer, drawn on the show as the audience sees it) and makes its video: the show at your pace, with your voice as its sound.
 - **Your own look.** The stage is a web page: ` + "`theme`" + ` sets its colors and names, ` + "`styles`" + ` and ` + "`scenes`" + ` load a stylesheet and scripts of the project's own, and ` + "`directions`" + ` names directions of its own, which its scenes act on.
 - **As a test.** ` + "`axx run`" + ` runs a demo's file as any feature. A demo does several things in turn, so the rule of one behavior per scenario is not for it.`
 
@@ -91,6 +92,8 @@ type session struct {
 	stamp string
 	// show is the show the run is for, before an audience; nil for a video.
 	show *show
+	// fine is whether the scenarios' screens are taken as fine as they are.
+	fine bool
 }
 
 var (
@@ -102,18 +105,21 @@ func begin(s *session) {
 	sessionMu.Lock()
 	current = s
 	sessionMu.Unlock()
-	// The screens of the demo's scenarios are recorded as they run.
-	recording.Watch(func(sc *core.Scenario) bool { return of(sc) != nil }, func(sc *core.Scenario, surface string, look recording.Look) {
+	// The screens of the demo's scenarios are recorded as they run, as fine
+	// as the project's demos are.
+	recording.WatchFine(func(*core.Scenario) bool { return s.fine })
+	recording.Watch(func(sc *core.Scenario) bool { return of(sc) != nil }, func(sc *core.Scenario, surface string, look recording.Look, about func() recording.About) {
 		sessionMu.Lock()
 		defer sessionMu.Unlock()
 		if current != nil {
-			current.cameras = append(current.cameras, film(sc, current.dir, current.stamp, surface, look))
+			current.cameras = append(current.cameras, film(sc, current.dir, current.stamp, surface, look, about))
 		}
 	})
 }
 
 func end() *session {
 	recording.Watch(nil, nil)
+	recording.WatchFine(nil)
 	sessionMu.Lock()
 	defer sessionMu.Unlock()
 	s := current
@@ -151,9 +157,9 @@ func pictureOf(sc *core.Scenario) error {
 	for _, c := range cams {
 		filmed = append(filmed, c.surface)
 	}
-	if len(cams) > 0 && surfaceOf(st.Pack, filmed) != "" {
+	if surface := surfaceOf(st.Pack, filmed); len(cams) > 0 && surface != "" {
 		release := sc.Hold()
-		settle(cams)
+		settle(cams, surface)
 		release()
 		settledNow(sc, st.Line)
 	}

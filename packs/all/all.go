@@ -28,6 +28,7 @@ import (
 	coveragenode "github.com/nimbusxr/axx/packs/coverage/node"
 	coveragepython "github.com/nimbusxr/axx/packs/coverage/python"
 	"github.com/nimbusxr/axx/packs/demo"
+	"github.com/nimbusxr/axx/packs/demostudio"
 	desktopcore "github.com/nimbusxr/axx/packs/desktop/core"
 	desktoplinux "github.com/nimbusxr/axx/packs/desktop/linux"
 	desktopmacos "github.com/nimbusxr/axx/packs/desktop/macos"
@@ -109,6 +110,7 @@ func Packs() map[string]core.Pack {
 		"controls-asvs":    controlsasvs.Pack(),
 		"controls-core":    controlscore.Pack(),
 		"demo":             demo.Pack(),
+		"demo-studio":      demostudio.Pack(),
 		"controls-nist":    controlsnist.Pack(),
 		"controls-oscal":   controlsoscal.Pack(),
 		"coverage-core":    coveragecore.Pack(),

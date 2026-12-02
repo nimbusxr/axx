@@ -6,8 +6,160 @@
 // take, 0 starts again from the top.
 (() => {
 	axxStage.present = (first) => {
-		let data = first, cursor = -1, row = -1, t = 0, last = performance.now();
+		let data = first, cursor = -1, row = -1, t = 0, around = 0, last = performance.now();
 		const say = (word) => fetch('control/' + word, { method: 'POST' });
+		// The presenter's page has the show in a frame of its own (?mirror),
+		// to draw on: it follows the show, and opens nothing.
+		const mirror = new URLSearchParams(location.search).has('mirror');
+		// --- A recording of the show (the presenter's page starts it): this
+		// page says where the show is, many times a second, and what is drawn
+		// on it or pointed at, which the audience sees as it is drawn, here
+		// or on the presenter's page.
+		let rec = null, samples = [], sent = 0, stroke = null, strokes = [], remote = null, heard = 0, recordedAny = false, strokeSent = 0;
+		const channel = 'BroadcastChannel' in window ? new BroadcastChannel('axx-show-pen') : null;
+		const pen = document.createElement('div');
+		pen.className = 'pen-layer';
+		pen.hidden = true;
+		pen.innerHTML = '<svg></svg>';
+		document.body.appendChild(pen);
+		const svg = pen.querySelector('svg');
+		const tool = () => (rec && rec.tracks.includes('pen') ? 'pen' : rec && rec.tracks.includes('point') ? 'point' : '');
+		const drawPen = () => {
+			const box = pen.getBoundingClientRect(), unit = Math.min(box.width, box.height) / 100;
+			const d = (points) => points.map((q, i) => (i ? 'L' : 'M') + (q[1] * box.width).toFixed(1) + ' ' + (q[2] * box.height).toFixed(1)).join('');
+			const all = strokes.concat(stroke ? [stroke] : [], remote ? [remote] : []);
+			svg.innerHTML = all.filter((k) => k.tool === 'pen').map((k) => '<path class="ink" d="' + d(k.points.length > 1 ? k.points : [k.points[0], k.points[0]]) + '" stroke-width="' + (0.55 * unit).toFixed(2) + '"/>').join('') +
+				all.filter((k) => k.tool === 'point' && k.live).map((k) => { const q = k.points[k.points.length - 1]; return '<circle class="halo" cx="' + (q[1] * box.width).toFixed(1) + '" cy="' + (q[2] * box.height).toFixed(1) + '" r="' + (2.2 * unit).toFixed(2) + '"/><circle class="dot" cx="' + (q[1] * box.width).toFixed(1) + '" cy="' + (q[2] * box.height).toFixed(1) + '" r="' + (0.9 * unit).toFixed(2) + '"/>'; }).join('');
+		};
+		const where = (e) => { const box = pen.getBoundingClientRect(); return [Date.now(), Math.max(0, Math.min(1, (e.clientX - box.left) / box.width)), Math.max(0, Math.min(1, (e.clientY - box.top) / box.height))]; };
+		// A stroke goes to axx as it is drawn, a few times a second, by its
+		// id: the video is made as the show records, a moment behind it.
+		const strokeId = () => (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2) + Date.now());
+		const sendStroke = (k) => {
+			if (!rec) return;
+			strokeSent = Date.now();
+			fetch('record/strokes?stamp=' + rec.stamp, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify([{ id: k.id, tool: k.tool, points: k.points }]) });
+		};
+		pen.addEventListener('pointerdown', (e) => {
+			if (!tool()) return;
+			pen.setPointerCapture(e.pointerId);
+			stroke = { id: strokeId(), tool: tool(), points: [where(e)], live: true };
+			drawPen();
+			if (channel) channel.postMessage({ stroke });
+			sendStroke(stroke);
+		});
+		pen.addEventListener('pointermove', (e) => {
+			if (!stroke) return;
+			stroke.points.push(where(e));
+			drawPen();
+			if (channel) channel.postMessage({ stroke });
+			if (Date.now() - strokeSent > 300) sendStroke(stroke);
+		});
+		const lift = () => {
+			if (!stroke) return;
+			const done = { id: stroke.id, tool: stroke.tool, points: stroke.points };
+			if (done.tool === 'pen') strokes.push(done);
+			stroke = null;
+			drawPen();
+			if (channel) channel.postMessage({ done });
+			sendStroke(done);
+		};
+		pen.addEventListener('pointerup', lift);
+		pen.addEventListener('pointercancel', lift);
+		if (channel) channel.onmessage = (e) => {
+			if (e.data.sending) { heard = Date.now(); return; }
+			if (e.data.facing) return;
+			if (e.data.face) {
+				if (face.hidden || face.dataset.from === 'camera') return;
+				const url = URL.createObjectURL(e.data.face);
+				faceImg.src = url;
+				if (faceUrl) URL.revokeObjectURL(faceUrl);
+				faceUrl = url;
+				face.dataset.from = 'sent';
+				return;
+			}
+			if (e.data.stroke) remote = e.data.stroke;
+			if (e.data.done) { remote = null; if (e.data.done.tool === 'pen') strokes.push(e.data.done); }
+			drawPen();
+		};
+		// The presenter's face, while it is recorded: in a circle at the
+		// bottom right, where the video has it. From the camera, which this
+		// page asks for as the presenter's page did; where it cannot have it,
+		// the pictures the presenter's page records, as it sends them.
+		const face = document.createElement('div');
+		face.className = 'face-live';
+		face.hidden = true;
+		face.innerHTML = '<video muted playsinline></video><img alt="">';
+		document.body.appendChild(face);
+		const faceVideo = face.querySelector('video'), faceImg = face.querySelector('img');
+		let faceStream = null, faceUrl = '';
+		const faceOn = async (on) => {
+			if (on === !face.hidden) return;
+			face.hidden = !on;
+			if (!on) {
+				if (faceStream) faceStream.getTracks().forEach((k) => k.stop());
+				faceStream = null;
+				faceVideo.srcObject = null;
+				delete face.dataset.from;
+				return;
+			}
+			try {
+				const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480, facingMode: 'user' } });
+				if (face.hidden) { stream.getTracks().forEach((k) => k.stop()); return; }
+				faceStream = stream;
+				faceVideo.srcObject = stream;
+				await faceVideo.play().catch(() => {});
+				face.dataset.from = 'camera';
+			} catch (e) {
+				face.dataset.from = 'sent';
+			}
+		};
+		// The face's pictures, for the video: taken here while this page is
+		// seen and has the camera, twelve a second. A page out of sight is
+		// slowed down by the browser, and the presenter's is often behind
+		// this one: it takes them only while it does not hear that this
+		// page does.
+		const shoot = document.createElement('canvas');
+		shoot.width = shoot.height = 480;
+		let faceTimer = 0, faceFrames = [], faceSent = 0;
+		const sendFace = (stamp) => {
+			if (!faceFrames.length) return;
+			const form = new FormData();
+			form.append('times', JSON.stringify(faceFrames.map((f) => f.at)));
+			faceFrames.forEach((f) => form.append('frame', f.blob, 'face.jpg'));
+			faceFrames = [];
+			fetch('record/face?stamp=' + stamp, { method: 'POST', body: form });
+		};
+		const takeFace = () => {
+			if (!rec || document.visibilityState !== 'visible' || face.dataset.from !== 'camera' || !faceVideo.videoWidth) return;
+			const side = Math.min(faceVideo.videoWidth, faceVideo.videoHeight), when = Date.now(), stamp = rec.stamp;
+			shoot.getContext('2d').drawImage(faceVideo, (faceVideo.videoWidth - side) / 2, (faceVideo.videoHeight - side) / 2, side, side, 0, 0, 480, 480);
+			shoot.toBlob((blob) => { if (blob && rec && rec.stamp === stamp) faceFrames.push({ at: when, blob }); }, 'image/jpeg', 0.82);
+			if (when - faceSent > 500) {
+				faceSent = when;
+				sendFace(stamp);
+				if (channel) channel.postMessage({ facing: true });
+			}
+		};
+		// What was said of the show's place goes to axx once a second.
+		const send = (stamp) => {
+			if (!samples.length) return;
+			const body = JSON.stringify(samples);
+			samples = [];
+			fetch('record/show?stamp=' + stamp, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
+		};
+		const recording = (next) => {
+			if (next && (!rec || rec.stamp !== next.stamp)) { strokes = []; samples = []; faceFrames = []; sent = performance.now(); recordedAny = true; }
+			if (!next && rec) { send(rec.stamp); sendFace(rec.stamp); strokes = []; stroke = remote = null; }
+			rec = next;
+			faceOn(!!rec && rec.tracks.includes('face'));
+			const shooting = !mirror && !!rec && rec.tracks.includes('face');
+			if (shooting && !faceTimer) faceTimer = setInterval(takeFace, 1000 / 12);
+			if (!shooting && faceTimer) { clearInterval(faceTimer); faceTimer = 0; }
+			pen.hidden = !tool();
+			pen.dataset.tool = tool();
+			drawPen();
+		};
 		// A line at the top of the picture while the audience waits for the
 		// run: what the demo sets up, a step that takes its time, a run that
 		// starts again. It shows when the stage has nothing left to play.
@@ -29,15 +181,19 @@
 			try { presenter = window.open('presenter', 'axx-presenter', 'popup=yes,width=520,height=760'); } catch (e) { presenter = null; }
 			return !!presenter;
 		};
-		let asked = openPresenter();
+		let asked = mirror || openPresenter();
 		let ended = false;
 		const apply = async (d) => {
 			await axxStage.update(d);
 			data = d;
-			// Another beat, or the same one of another row.
+			recording(d.live.recording || null);
+			// Another beat, or the same one of another row: what was drawn
+			// on the one before goes.
 			if (d.live.cursor !== cursor || d.live.row !== row) {
 				cursor = d.live.cursor;
 				row = d.live.row;
+				strokes = [];
+				drawPen();
 				const beats = d.timeline.beats;
 				t = beats.length ? beats[Math.min(cursor, beats.length - 1)] : 0;
 			}
@@ -52,19 +208,34 @@
 			// The beat plays to where the next begins, or as far as the run has come.
 			const until = cursor + 1 < beats.length ? beats[cursor + 1] - 0.001 : tl.duration;
 			t = Math.min(until, t + dt);
-			axxStage.seek(t);
+			// The show waits at a beat's end; what is around it goes on.
+			around += dt;
+			axxStage.seek(t, around);
+			// Where the show is, while it is recorded: from the audience's page
+			// while it is seen (one that is hidden draws nothing), and else from
+			// the presenter's picture of it; one at a time, so that the two
+			// clocks of the show are not mixed.
+			const seen = document.visibilityState === 'visible';
+			if (rec && seen && (!mirror || (Date.now() - heard > 1500 && Date.now() - rec.since > 1500))) {
+				samples.push([Date.now(), +t.toFixed(4), +around.toFixed(4), row, cursor]);
+				if (now - sent > 1000) {
+					sent = now;
+					send(rec.stamp);
+					if (!mirror && channel) channel.postMessage({ sending: true });
+				}
+			}
 			// The run works and the stage has played what there is of it.
 			const live = data.live;
 			const working = live.mode === 'restarting' || live.mode === 'live' && (!live.waiting || !!live.failure);
 			loading.hidden = ended || !(working && t >= tl.duration - 0.01);
 			// Until the show begins, how to get the presenter's page.
-			hint.hidden = ended || asked || !(live.row === 0 && live.cursor === 0 && (live.mode === 'recorded' || live.mode === 'live' && live.entered <= 1));
+			hint.hidden = ended || asked || mirror || !(live.row === 0 && live.cursor === 0 && (live.mode === 'recorded' || live.mode === 'live' && live.entered <= 1));
 			requestAnimationFrame(tick);
 		};
 		addEventListener('keydown', (e) => {
 			if (['ArrowRight', 'PageDown', ' ', 'Enter'].includes(e.key)) { e.preventDefault(); say('forward'); }
 			if (['ArrowLeft', 'PageUp'].includes(e.key)) { e.preventDefault(); say('back'); }
-			if (e.key === 'p' || e.key === 'P') asked = openPresenter() || asked;
+			if ((e.key === 'p' || e.key === 'P') && !mirror) asked = openPresenter() || asked;
 			// As a slide show ends: the show is over, for every page of it.
 			if (e.key === 'q' || e.key === 'Q' || e.key === 'Escape') say('quit');
 			if (e.key === 'r') say('retry');
@@ -74,12 +245,16 @@
 		// When the show is over (the presenter ended it, or Ctrl+C in the
 		// terminal), its pages close: the presenter's window, and this one
 		// where the browser lets a page close itself. Where it does not, the
-		// page says that the show is over.
+		// page says that the show is over. A show that recorded leaves the
+		// presenter's window open: it shows the video being made, and closes
+		// itself after.
 		const over = () => {
 			if (ended) return;
 			ended = true;
 			events.close();
-			if (presenter && !presenter.closed) presenter.close();
+			// What it had of a recording goes to axx before the page goes.
+			recording(null);
+			if (presenter && !presenter.closed && !recordedAny) presenter.close();
 			loading.hidden = hint.hidden = true;
 			window.close();
 			setTimeout(() => {
@@ -90,10 +265,13 @@
 			}, 400);
 		};
 		const events = new EventSource('events');
-		events.onmessage = async () => { if (!ended) apply(await (await fetch('demo.json')).json()); };
+		events.onmessage = async () => { if (!ended) apply(await axxStage.what()); };
 		events.addEventListener('over', over);
-		// A show that went without a word (its process was stopped) is over too.
-		events.onerror = () => fetch('demo.json').catch(over);
+		// A show that went without a word (its process was stopped) is over too:
+		// one whose server does not answer, asked again for a second or so. A
+		// connection the network dropped (the machine's networks changed) is
+		// not, and the browser connects again by itself.
+		events.onerror = () => axxStage.what().catch(over);
 		apply(first).then(() => requestAnimationFrame(tick));
 	};
 })();

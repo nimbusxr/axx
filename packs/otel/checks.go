@@ -159,6 +159,13 @@ func traceHasSpan(sc *core.Scenario, a core.Args) error {
 	err = waitFor(sc, d, st, func() (bool, error) {
 		return slices.ContainsFunc(st.Spans(), func(s Span) bool { return matchSpan(conds, s, &hints) }), nil
 	})
+	if err == nil {
+		// The span, for what shows the run.
+		all := st.Spans()
+		if i := slices.IndexFunc(all, func(s Span) bool { return matchSpan(conds, s, &hints) }); i >= 0 {
+			st.traced(sc, "span where "+asked(a.Table), all[i:i+1])
+		}
+	}
 	if !errors.Is(err, errTimeUp) {
 		return err
 	}
@@ -209,13 +216,21 @@ func spanIsChild(sc *core.Scenario, a core.Args) error {
 		return err
 	}
 	child, parent := a.String(0), a.String(1)
+	var pair []Span
 	err := waitFor(sc, defaultWait, st, func() (bool, error) {
 		spans := st.Spans()
 		parents := spansNamed(spans, parent)
-		return slices.ContainsFunc(spansNamed(spans, child), func(c Span) bool {
-			return slices.ContainsFunc(parents, func(p Span) bool { return c.ParentSpanID == p.SpanID })
-		}), nil
+		for _, c := range spansNamed(spans, child) {
+			if i := slices.IndexFunc(parents, func(p Span) bool { return c.ParentSpanID == p.SpanID }); i >= 0 {
+				pair = []Span{c, parents[i]}
+				return true, nil
+			}
+		}
+		return false, nil
 	})
+	if err == nil {
+		st.traced(sc, fmt.Sprintf("%q is a child of %q", child, parent), pair)
+	}
 	if !errors.Is(err, errTimeUp) {
 		return err
 	}
@@ -249,6 +264,7 @@ func spanTook(sc *core.Scenario, a core.Args) error {
 			return core.Fail(fmt.Sprintf("the %q span took too long", name), "less than "+limit.String(), s.Duration().String())
 		}
 	}
+	st.traced(sc, fmt.Sprintf("%q took less than %s", name, limit), spansNamed(st.Spans(), name))
 	return nil
 }
 
@@ -266,6 +282,13 @@ func traceHasLog(sc *core.Scenario, a core.Args) error {
 	err = waitFor(sc, d, st, func() (bool, error) {
 		return slices.ContainsFunc(st.Logs(), func(l Log) bool { return matchLog(conds, l, &hints) }), nil
 	})
+	if err == nil {
+		// The log, for what shows the run.
+		all := st.Logs()
+		if i := slices.IndexFunc(all, func(l Log) bool { return matchLog(conds, l, &hints) }); i >= 0 {
+			st.logged(sc, "log where "+asked(a.Table), all[i])
+		}
+	}
 	if !errors.Is(err, errTimeUp) {
 		return err
 	}

@@ -188,6 +188,20 @@ func TestAVideoDrawsThePointerWhereAStepActed(t *testing.T) {
 		t.Errorf("the pointer did not move: %v", got)
 	}
 
+	// What watches the scenario's screens is shown the tab without the
+	// pointer, and told where it is in the picture and how often it
+	// pressed: it draws the pointer itself.
+	if got := v.bare().At(902, 506); !near(got, green, 6) {
+		t.Errorf("the picture for what watches has the pointer: %v", got)
+	}
+	// (The page's title was asked just now: a fake tab has none to give.)
+	feeds["portal"].mu.Lock()
+	feeds["portal"].asked = time.Now()
+	feeds["portal"].mu.Unlock()
+	if said := v.about(); said.Pointer == nil || *said.Pointer != image.Pt(900, 500) || said.Presses != 1 {
+		t.Errorf("what the tab says of its pointer: %v, %d presses; want (900,500) and 1", said.Pointer, said.Presses)
+	}
+
 	// A tab the video does not know moves no pointer.
 	v.pointAt(&fakeTab{}, image.Pt(1, 1), true)
 }

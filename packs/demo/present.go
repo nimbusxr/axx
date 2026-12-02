@@ -2,9 +2,11 @@ package demo
 
 import (
 	"context"
+	"io"
 	"slices"
 	"sort"
 	"sync"
+	"time"
 
 	"github.com/nimbusxr/axx/core"
 )
@@ -66,6 +68,25 @@ type show struct {
 	// the start, with nothing to wait for.
 	firstCard bool
 
+	// What the show records (recording, while it does), the recordings it
+	// made, and the last one's video (made), which making waits for. dir is
+	// the demo's folder in .axx, where they are kept; projectDir, ctx and
+	// said are the command's, for making a video and saying where it is.
+	recording    *showRec
+	recs         []*showRec
+	made         *LiveMade
+	making       sync.WaitGroup
+	cancelMaking context.CancelFunc
+	// looked is when the presenter's page last asked how the video goes,
+	// and closed is closed once it is done: the show's server stays for it.
+	looked     time.Time
+	closed     chan struct{}
+	closeOnce  sync.Once
+	dir        string
+	projectDir string
+	ctx        context.Context
+	said       io.Writer
+
 	version int
 	wake    chan struct{} // closed and replaced at each change
 	word    chan string   // the presenter's word to a waiting run
@@ -97,6 +118,10 @@ type Live struct {
 	// Fallback is whether there is a take to play on from.
 	Fallback bool `json:"fallback"`
 	Version  int  `json:"version"`
+	// Recording is what the show records, while it does; Made the last
+	// recording and its video.
+	Recording *LiveRecording `json:"recording,omitempty"`
+	Made      *LiveMade      `json:"made,omitempty"`
 }
 
 func newShow(script *Script, st Settings, fallbacks []*Take, title string) *show {
@@ -104,7 +129,7 @@ func newShow(script *Script, st Settings, fallbacks []*Take, title string) *show
 	pace.Live, pace.Card = true, 0.6
 	sh := &show{
 		script: script, st: st, pace: pace, fallbacks: fallbacks, mode: "live", opening: title,
-		wake: make(chan struct{}), word: make(chan string, 1), quit: make(chan struct{}),
+		wake: make(chan struct{}), word: make(chan string, 1), quit: make(chan struct{}), closed: make(chan struct{}),
 	}
 	if beats := sh.beats(); len(beats) > 0 && beats[0].card {
 		sh.firstCard, sh.opening, sh.entered = true, beats[0].text, 1
@@ -485,7 +510,7 @@ func (sh *show) recut() {
 	}
 	pace := sh.pace
 	pace.Entered, pace.Row = sh.entered, sh.row
-	sh.timeline = Cut(sh.take, sh.script, pace)
+	sh.timeline = CutWith(sh.take, sh.script, pace, sh.st.style())
 }
 
 // failed is told of a step that failed, and waits for the presenter: it
@@ -550,7 +575,7 @@ func (sh *show) playRecorded() {
 	pace := sh.pace
 	pace.Entered, pace.Row = 1<<30, sh.rec
 	sh.mode, sh.take = "recorded", take
-	sh.timeline = Cut(take, sh.script, pace)
+	sh.timeline = CutWith(take, sh.script, pace, sh.st.style())
 	sh.entered = len(sh.timeline.Beats)
 }
 
@@ -631,6 +656,14 @@ func (sh *show) staged() *Staged {
 	}
 	if sh.mode == "recorded" {
 		live.Row, live.More, live.Earlier = sh.rec, sh.rec+1 < len(sh.fallbacks), sh.rec > 0
+	}
+	if r := sh.recording; r != nil {
+		live.Recording = &LiveRecording{Stamp: r.Stamp, Tracks: r.Tracks, Since: r.Since}
+	}
+	// The video of a recording, made as it records, shows once it is over.
+	if sh.made != nil && sh.recording == nil {
+		made := *sh.made
+		live.Made = &made
 	}
 	for _, b := range sh.beats() {
 		live.Beats = append(live.Beats, b.text)

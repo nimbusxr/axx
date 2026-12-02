@@ -468,15 +468,33 @@ func changeable(p *Parcel) error {
 	return nil
 }
 
+// trackingView answers from the cache, or from the tracking database, and
+// keeps the answer in the cache: each in a span of its own.
 func (s *service) trackingView(w http.ResponseWriter, r *http.Request) {
-	ref := r.PathValue("reference")
-	if v, ok := s.cache.tracking(r.Context(), ref); ok {
-		writeJSON(w, http.StatusOK, v)
+	ref, ctx := r.PathValue("reference"), r.Context()
+	var cached *trackingView
+	_ = inSpan(ctx, "read cache", func(ctx context.Context) error {
+		cached, _ = s.cache.tracking(ctx, ref)
+		return nil
+	})
+	if cached != nil {
+		writeJSON(w, http.StatusOK, cached)
 		return
 	}
-	t, err := s.tracking.Get(r.Context(), ref)
+	var t *trackingView
+	err := inSpan(ctx, "read tracking", func(ctx context.Context) error {
+		var err error
+		t, err = s.tracking.Get(ctx, ref)
+		if errors.Is(err, errNotFound) {
+			return nil // not scanned yet: not the span's error
+		}
+		return err
+	})
+	if err == nil && t == nil {
+		err = errNotFound
+	}
 	if errors.Is(err, errNotFound) {
-		if _, perr := s.store.Get(r.Context(), ref); perr == nil {
+		if _, perr := s.store.Get(ctx, ref); perr == nil {
 			t, err = &trackingView{ParcelRef: ref, Status: "REGISTERED"}, nil
 		} else {
 			problem(w, r, http.StatusNotFound, fmt.Sprintf("no tracking for parcel %s", ref))
@@ -487,7 +505,10 @@ func (s *service) trackingView(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	s.cache.keepTracking(r.Context(), t)
+	_ = inSpan(ctx, "keep in cache", func(ctx context.Context) error {
+		s.cache.keepTracking(ctx, t)
+		return nil
+	})
 	writeJSON(w, http.StatusOK, t)
 }
 

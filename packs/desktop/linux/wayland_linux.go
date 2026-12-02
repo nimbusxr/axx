@@ -41,6 +41,8 @@ type seat interface {
 	FocusUnderPointer() error
 	Activate(pid int) error
 	Window(pid int) (image.Rectangle, bool)
+	// Windows are the desktop's windows on the screen, the top one first.
+	Windows() []image.Rectangle
 	Size() (width, height int)
 	Screenshot() (*image.RGBA, error)
 	Pointer() (x, y int, ok bool)

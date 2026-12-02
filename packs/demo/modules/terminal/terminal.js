@@ -10,7 +10,7 @@
 // keeps a clock: the picture of a moment is made from the state of that
 // moment, so the video can ask for any moment in any order.
 (() => {
-	const { acts, escape, pretty } = axxStage;
+	const { acts, escape, pretty, colour, languageOf } = axxStage;
 
 	// An exchange as a command, in lines.
 	function command(x) {
@@ -41,21 +41,23 @@
 	// failure, or a cue of a demo's file, which a demo of demos shows.
 	function answer(x, failed) {
 		if (!x.seen) return [];
-		const line = (text, is) => ({ text, is });
+		const line = (text, is, language) => ({ text, is, language });
 		if (x.kind === 'command') {
 			// What it printed, and how it ended where that was not well.
-			const out = (x.seen.body ? x.seen.body.split('\n') : []).map((l) => line(l, /^\s*#\s*demo:/.test(l) ? 'cue' : 'body'));
+			const body = x.seen.body || '', language = languageOf('', x.seen.mediaType === 'text/plain' ? '' : x.seen.mediaType, body) || 'output';
+			const out = (body ? body.split('\n') : []).map((l) => (/^\s*#\s*demo:/.test(l) ? line(l, 'cue') : line(l, 'body', language)));
 			if (x.seen.title !== 'exit code 0') out.push(line(x.seen.title, 'failed'));
 			return out;
 		}
 		const first = x.kind === 'service' && /^\d{3}\b/.test(x.seen.title) ? 'HTTP/1.1 ' + x.seen.title : x.seen.title;
 		const body = pretty(x.seen, 8, 72);
-		return [line(first, failed ? 'failed' : 'status')].concat(body ? body.split('\n').map((l) => line(l, 'body')) : []);
+		const language = languageOf('', x.seen.mediaType, body);
+		return [line(first, failed ? 'failed' : 'status')].concat(body ? body.split('\n').map((l) => line(l, 'body', language)) : []);
 	}
 
 	axxStage.scene('terminal', {
 		mount(el, state) {
-			el.innerHTML = '<div class="term"><div class="term-bar"><i></i><i></i><i></i><span></span></div><div class="term-body"><pre class="term-lines"></pre></div></div>';
+			el.innerHTML = '<div class="term pane"><div class="term-bar pane-bar"><i></i><i></i><i></i><span class="pane-tab"></span></div><div class="term-body"><pre class="term-lines"></pre></div></div>';
 			el.querySelector('.term-bar span').textContent = state.theme.caller || 'demo';
 		},
 		render(el, state) {
@@ -63,6 +65,9 @@
 			const out = [];
 			let lastBlock = 0; // how many lines the last command and what it printed take
 			const prompt = '<span class="t-prompt">$</span> ';
+			// A line of a command, as far as it shows: a remark is one, and
+			// anything else has a shell's colors.
+			const said = (shown, line) => line.startsWith('#') ? '<span class="t-remark">' + escape(shown) + '</span>' : '<span class="t-command">' + colour(shown, 'shell') + '</span>';
 			const typed = (lines, chars, done) => {
 				// The command as far as it is typed, with the cursor after it
 				// until what it printed is under it.
@@ -72,12 +77,13 @@
 					const shown = line.slice(0, Math.max(0, left));
 					left -= line.length;
 					const cursor = left <= 0 && !done ? '<span class="t-cursor"> </span>' : '';
-					const cls = line.startsWith('#') ? 't-remark' : 't-command';
-					out.push((i ? '' : prompt) + '<span class="' + cls + '">' + escape(shown) + '</span>' + cursor);
+					out.push((i ? '' : prompt) + said(shown, line) + cursor);
 				});
 			};
-			const whole = (lines) => lines.forEach((line, i) => out.push((i ? '' : prompt) + '<span class="' + (line.startsWith('#') ? 't-remark' : 't-command') + '">' + escape(line) + '</span>'));
-			const printed = (x, failed) => answer(x, failed).forEach((l) => out.push('<span class="t-' + l.is + '">' + escape(l.text) + '</span>'));
+			const whole = (lines) => lines.forEach((line, i) => out.push((i ? '' : prompt) + said(line, line)));
+			// What it printed has the colors of what it is (JSON, say), a line
+			// at a time: a line stands for itself in a terminal.
+			const printed = (x, failed) => answer(x, failed).forEach((l) => out.push('<span class="t-' + l.is + '">' + (l.language ? colour(l.text, l.language) : escape(l.text)) + '</span>'));
 			// Every step the video has shown, in order: what was typed, and what
 			// came back; then the exchange that plays, as far as it has got.
 			for (const seg of state.timeline.segments) {

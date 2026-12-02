@@ -27,10 +27,12 @@ type camera struct {
 	stamp   string
 	surface string
 	look    recording.Look
-	halt    chan struct{}
-	done    chan struct{}
-	shots   []Shot
-	last    [32]byte
+	// about is what the screen says of itself, where it does: nil otherwise.
+	about func() recording.About
+	halt  chan struct{}
+	done  chan struct{}
+	shots []Shot
+	last  [32]byte
 
 	mu sync.Mutex
 	// changed is when the screen was last seen to change.
@@ -47,8 +49,11 @@ func (c *camera) lastChange() time.Time {
 // settle waits until the screens the cameras video show what the step that
 // just ran did: for a change, when one comes, and then until they are still.
 // A step's own time is over by then; the wait is the video's, so that each
-// step has its picture, whatever the speed of the run.
-func settle(cams []*camera) {
+// step has its picture, whatever the speed of the run. A screen of the step's
+// surface that has no picture yet (a browser the step opened, whose first
+// frame comes a second later) is waited for: the steps after it would
+// otherwise have none of their own, and show a picture of later.
+func settle(cams []*camera, surface string) {
 	const (
 		forChange = 350 * time.Millisecond
 		still     = 180 * time.Millisecond
@@ -57,15 +62,21 @@ func settle(cams []*camera) {
 	start := time.Now()
 	for {
 		var last time.Time
+		blank := false
 		for _, c := range cams {
-			if at := c.lastChange(); at.After(last) {
+			at := c.lastChange()
+			if at.After(last) {
 				last = at
+			}
+			if at.IsZero() && c.surface == surface {
+				blank = true
 			}
 		}
 		now := time.Now()
 		switch {
 		case now.Sub(start) >= most:
 			return
+		case blank:
 		case last.After(start) && now.Sub(last) >= still:
 			return
 		case !last.After(start) && now.Sub(start) >= forChange:
@@ -130,8 +141,8 @@ func forget(sc *core.Scenario) {
 
 // video starts a camera on a scenario's screen. Its pictures go into the
 // demo's folder, beside the take.
-func film(sc *core.Scenario, dir, stamp, surface string, look recording.Look) *camera {
-	c := &camera{sc: sc, dir: dir, stamp: stamp, surface: surface, look: look, halt: make(chan struct{}), done: make(chan struct{})}
+func film(sc *core.Scenario, dir, stamp, surface string, look recording.Look, about func() recording.About) *camera {
+	c := &camera{sc: sc, dir: dir, stamp: stamp, surface: surface, look: look, about: about, halt: make(chan struct{}), done: make(chan struct{})}
 	go func() {
 		defer close(c.done)
 		t := time.NewTicker(time.Second / footageRate)
@@ -155,8 +166,28 @@ func (c *camera) shoot() {
 	if img == nil {
 		return
 	}
+	shot := Shot{Surface: c.surface}
+	if c.about != nil {
+		said := c.about()
+		shot.Title, shot.Address, shot.Scale = said.Title, said.Address, said.Scale
+		for _, r := range said.Screens {
+			shot.Screens = append(shot.Screens, [4]int{r.Min.X, r.Min.Y, r.Dx(), r.Dy()})
+		}
+		if said.Pointer != nil {
+			shot.Pointer, shot.Presses = []int{said.Pointer.X, said.Pointer.Y}, said.Presses
+		}
+	}
 	sum := sha256.Sum256(img.Pix)
 	if sum == c.last {
+		// The same picture, of a screen that says something else of itself by
+		// now (a page's title, come after its first picture): the picture
+		// again, with that.
+		if before := c.sofar(); len(before) > 0 && !before[len(before)-1].saysAs(shot) {
+			shot.File, shot.At = before[len(before)-1].File, time.Since(c.sc.Started()).Seconds()
+			c.mu.Lock()
+			c.shots = append(c.shots, shot)
+			c.mu.Unlock()
+		}
 		return
 	}
 	c.last = sum
@@ -175,7 +206,7 @@ func (c *camera) shoot() {
 	if err := os.WriteFile(path, buf.Bytes(), 0o644); err != nil {
 		return
 	}
-	shot := Shot{Surface: c.surface, File: filepath.ToSlash(name), At: time.Since(c.sc.Started()).Seconds()}
+	shot.File, shot.At = filepath.ToSlash(name), time.Since(c.sc.Started()).Seconds()
 	c.mu.Lock()
 	c.shots = append(c.shots, shot)
 	c.mu.Unlock()

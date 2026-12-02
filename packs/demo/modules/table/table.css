@@ -1,0 +1,29 @@
+/* The table's look: a window of the stage's colors, with what was asked and
+   the rows that came back. A project's stylesheet changes the colors of what
+   it is made of (--tb-word and the others). */
+.surface-table { --tb-word: var(--code-keyword); --tb-value: var(--code-string); --tb-fresh: var(--seen); }
+/* With the diagram it stands right under it, as wide as it. */
+.surface-table[data-with] { justify-content: flex-start; }
+.surface-table[data-with] .tb { max-width: none; }
+.tb { width: 100%; max-width: 150vmin; max-height: 100%; }
+/* What was asked: two lines of it at most. */
+.tb-ask { flex: none; margin: 1.2vmin 1.8vmin 1.1vmin; font-family: var(--font); font-size: 1.6vmin; line-height: 1.45; color: var(--text); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.tb-word { color: var(--tb-word); font-weight: 600; }
+.tb-name { color: var(--text); font-weight: 600; }
+.tb-column { color: var(--text); }
+.tb-sign { color: var(--muted); }
+.tb-value { color: var(--tb-value); }
+/* The rows: a table wider than the window goes on past its edge. */
+.tb-body { flex: 1 1 auto; min-height: 0; overflow: hidden; border-top: 1px solid var(--rule); -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 7vmin), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 7vmin), transparent); }
+.tb-grid { min-width: 100%; border-collapse: collapse; font-family: var(--font); font-size: 1.55vmin; line-height: 1.3; white-space: nowrap; }
+.tb-grid th { padding: 0.8vmin 1.5vmin; text-align: left; font-weight: 500; color: var(--muted); border-bottom: 1px solid var(--rule); background: color-mix(in srgb, var(--background) 35%, var(--surface)); }
+.tb-grid td { padding: 0.75vmin 1.5vmin; color: var(--text); border-bottom: 1px solid color-mix(in srgb, var(--rule) 45%, transparent); background: color-mix(in srgb, var(--tb-fresh) calc(var(--fresh, 0) * 16%), transparent); }
+.tb-grid .tb-no { padding-right: 0.4vmin; text-align: right; color: var(--muted); opacity: 0.6; }
+.tb-grid td.tb-null { color: var(--muted); font-style: italic; }
+.tb-grid td.tb-json { color: var(--muted); }
+/* What is left of the window's width, after the last column. */
+.tb-grid .tb-rest { width: 100%; padding: 0; }
+/* What it was asked for, where the row has it: the color the value has in
+   what was asked. */
+.tb-grid td.tb-by { color: var(--tb-value); }
+.tb-more td { color: var(--muted); font-style: italic; }

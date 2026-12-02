@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>axx demo: presenter</title>
 <style>
-	:root { color-scheme: dark; --bg: #0b0e14; --surface: #121722; --rule: #2a3242; --text: #e6e9ef; --muted: #8b93a5; --accent: #f2b84b; --ok: #4fd18b; --bad: #ff6b6b; }
+	:root { color-scheme: dark; --bg: #080808; --surface: #111112; --rule: #2b2b2d; --text: #d0d0d5; --muted: #8c8c90; --accent: #b89470; --ok: #7bc792; --bad: #e48a8a; }
 	body { margin: 0; padding: 20px; background: var(--bg); color: var(--text); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
 	h1 { margin: 0 0 4px; font-size: 18px; }
 	.state { color: var(--muted); margin-bottom: 16px; min-height: 1.5em; }
@@ -24,6 +24,21 @@
 	li.now { border-left-color: var(--accent); background: var(--surface); color: var(--text); }
 	li.next { border-left-color: var(--rule); }
 	kbd { font: 12px ui-monospace, monospace; padding: 1px 5px; border: 1px solid var(--rule); border-radius: 4px; color: var(--muted); }
+	.mirror { position: relative; aspect-ratio: 16 / 9; max-width: 560px; margin-bottom: 14px; border: 1px solid var(--rule); border-radius: 8px; overflow: hidden; background: #000; }
+	.mirror iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+	.record { border: 1px solid var(--rule); border-radius: 8px; padding: 12px 14px; margin-bottom: 20px; }
+	.record .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+	.record .pill { padding: 5px 12px; border-radius: 999px; font-size: 14px; color: var(--muted); }
+	.record .pill.on { border-color: var(--accent); color: var(--accent); }
+	.record .rec { color: var(--bad); border-color: var(--bad); }
+	.record .rec.stop { background: var(--bad); color: #111; }
+	.record .level { flex: 1; min-width: 60px; height: 6px; border-radius: 3px; background: var(--surface); overflow: hidden; }
+	.record .level i { display: block; height: 100%; width: 0; background: var(--ok); }
+	.record .took { font: 13px ui-monospace, monospace; color: var(--muted); }
+	.record .said { margin-top: 10px; color: var(--muted); font-size: 14px; min-height: 1.2em; }
+	.record .said a { color: var(--accent); }
+	.record progress { width: 100%; accent-color: var(--accent); }
+	[hidden] { display: none !important; }
 </style>
 </head>
 <body>
@@ -43,6 +58,22 @@
 	<button data-say="forward" id="forward" class="main">Forward <kbd>→</kbd></button>
 	<button data-say="quit">End the show <kbd>q</kbd></button>
 </div>
+<div class="mirror" title="The show as the audience sees it: while the pen or the pointer records, draw or point here"><iframe id="mirror" src="./?mirror"></iframe></div>
+<div class="record" id="record">
+	<div class="row" id="choose">
+		<button class="pill on" data-take="voice">voice</button>
+		<button class="pill" data-take="face">face</button>
+		<button class="pill" data-hand="pen">pen</button>
+		<button class="pill" data-hand="point">pointer</button>
+		<button class="rec" id="rec">● Record</button>
+	</div>
+	<div class="row" id="going" hidden>
+		<button class="rec stop" id="stop">■ Stop</button>
+		<span class="level"><i id="level"></i></span>
+		<span class="took" id="took">0:00</span>
+	</div>
+	<div class="said" id="said">Records your voice, your face, a pen or a pointer as you present, for a video of the presentation.</div>
+</div>
 <ol id="beats"></ol>
 <script>
 	const say = (word) => fetch('control/' + word, { method: 'POST' });
@@ -53,8 +84,23 @@
 		restarting: () => 'Running again from the top. The stage says "One moment".',
 		done: () => 'The scenario passed. Back and forward show it again.',
 	};
+	// What the show is now, asked again where the network dropped the asking
+	// (a browser drops what is on its way when the machine's networks change):
+	// four tries, a second or so.
+	async function now() {
+		for (let tries = 1; ; tries++) {
+			try {
+				const r = await fetch('demo.json', { cache: 'no-store' });
+				if (!r.ok) throw new Error('demo.json: ' + r.status);
+				return await r.json();
+			} catch (e) {
+				if (tries >= 4) throw e;
+				await new Promise((done) => setTimeout(done, 300));
+			}
+		}
+	}
 	async function draw() {
-		const d = await (await fetch('demo.json')).json(), l = d.live;
+		const d = await now(), l = d.live;
 		document.getElementById('state').textContent = (states[l.mode] || (() => ''))(l);
 		document.getElementById('failure').hidden = !l.failure;
 		if (l.failure) {
@@ -64,32 +110,225 @@
 		}
 		document.getElementById('back').disabled = l.cursor <= 0 && !l.earlier;
 		document.getElementById('forward').disabled = !!l.failure || !(l.cursor < l.entered - 1 || l.waiting || l.more);
+		madeOf(l.made);
 		document.getElementById('beats').innerHTML = l.beats.map((b, i) =>
 			'<li class="' + (i === l.cursor ? 'now' : i < l.entered ? 'played' : i === l.entered ? 'next' : '') + '">' + esc(b) + '</li>').join('');
 	}
-	document.querySelectorAll('button[data-say]').forEach((b) => b.addEventListener('click', () => say(b.dataset.say)));
+	document.querySelectorAll('button[data-say]').forEach((b) => b.addEventListener('click', () => (b.dataset.say === 'quit' ? quit() : say(b.dataset.say))));
+	// Ending the show stops what records first, and keeps it: the show
+	// makes its video as it ends.
+	const quit = async () => { if (rec) await stop(); say('quit'); };
+
+	// --- A recording of the presentation: what is chosen, from Record to
+	// Stop. The voice and the face are recorded here; where the show is,
+	// and what is drawn on it, by the show's pages. All on one clock: the
+	// machine's, in milliseconds.
+	const chosen = { voice: true, face: false, hand: '' };
+	const pills = () => {
+		document.querySelectorAll('[data-take]').forEach((b) => b.classList.toggle('on', chosen[b.dataset.take]));
+		document.querySelectorAll('[data-hand]').forEach((b) => b.classList.toggle('on', chosen.hand === b.dataset.hand));
+	};
+	document.querySelectorAll('[data-take]').forEach((b) => b.addEventListener('click', () => { chosen[b.dataset.take] = !chosen[b.dataset.take]; pills(); }));
+	document.querySelectorAll('[data-hand]').forEach((b) => b.addEventListener('click', () => { chosen.hand = chosen.hand === b.dataset.hand ? '' : b.dataset.hand; pills(); }));
+	pills();
+	const said = (html) => { document.getElementById('said').innerHTML = html; };
+	// The face's pictures go to the show's pages too, which show them where
+	// they cannot have the camera themselves.
+	const channel = 'BroadcastChannel' in window ? new BroadcastChannel('axx-show-pen') : null;
+	// The audience's page takes the face's pictures while it is seen and
+	// has the camera, and says so: this page is often behind it, where
+	// the browser slows it down.
+	let heardFace = 0;
+	if (channel) channel.onmessage = (e) => { if (e.data && e.data.facing) heardFace = Date.now(); };
+	// The face's pictures go to axx twice a second: the video is made as
+	// the show records, a moment behind it.
+	const sendFaces = (r) => {
+		if (!r.frames.length) return Promise.resolve();
+		const form = new FormData();
+		form.append('times', JSON.stringify(r.frames.map((f) => f.at)));
+		r.frames.forEach((f) => form.append('frame', f.blob, 'face.jpg'));
+		r.frames = [];
+		return fetch('record/face?stamp=' + r.stamp, { method: 'POST', body: form });
+	};
+	let rec = null;
+	async function record() {
+		const tracks = [chosen.voice ? 'voice' : '', chosen.face ? 'face' : '', chosen.hand].filter(Boolean);
+		if (!tracks.length) return said('Choose what to record: your voice, your face, a pen or a pointer.');
+		let stream = null;
+		if (chosen.voice || chosen.face) {
+			try {
+				stream = await navigator.mediaDevices.getUserMedia({ audio: chosen.voice ? { channelCount: 1, echoCancellation: false, noiseSuppression: true, autoGainControl: true } : false, video: chosen.face ? { width: 640, height: 480, facingMode: 'user' } : false });
+			} catch (e) {
+				return said('The ' + (chosen.voice && chosen.face ? 'microphone or the camera' : chosen.face ? 'camera' : 'microphone') + ' is not open to this page: allow it in the browser, and record again.');
+			}
+		}
+		const res = await fetch('record/start', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tracks }) });
+		if (!res.ok) { if (stream) stream.getTracks().forEach((t) => t.stop()); return said(await res.text()); }
+		const started = await res.json();
+		const r = rec = { stamp: started.stamp, stream, chunks: [], frames: [], rec: null, begin: 0, snaps: null, ctx: null, meter: null };
+		if (chosen.voice) {
+			r.rec = new MediaRecorder(new MediaStream(stream.getAudioTracks()));
+			r.rec.ondataavailable = (e) => r.chunks.push(e.data);
+			r.ctx = new AudioContext();
+			r.meter = r.ctx.createAnalyser();
+			r.ctx.createMediaStreamSource(stream).connect(r.meter);
+			r.begin = Date.now();
+			r.rec.start();
+		}
+		if (chosen.face) {
+			// On the page, as small as can be: a video that is on no page may not
+			// have pictures to take.
+			const me = document.createElement('video');
+			me.muted = true; me.playsInline = true;
+			me.style.cssText = 'position:fixed;left:0;bottom:0;width:2px;height:2px;opacity:0.01;pointer-events:none';
+			document.body.appendChild(me);
+			r.me = me;
+			me.srcObject = new MediaStream(stream.getVideoTracks());
+			await me.play().catch(() => {});
+			const shot = document.createElement('canvas');
+			shot.width = shot.height = 480;
+			r.snaps = setInterval(() => {
+				if (!me.videoWidth || Date.now() - heardFace < 1500) return;
+				const side = Math.min(me.videoWidth, me.videoHeight), when = Date.now();
+				shot.getContext('2d').drawImage(me, (me.videoWidth - side) / 2, (me.videoHeight - side) / 2, side, side, 0, 0, 480, 480);
+				shot.toBlob((blob) => { if (!blob) return; r.frames.push({ at: when, blob }); if (channel) channel.postMessage({ face: blob }); }, 'image/jpeg', 0.82);
+			}, 1000 / 12);
+			r.flush = setInterval(() => sendFaces(r), 500);
+		}
+		document.getElementById('choose').hidden = true;
+		document.getElementById('going').hidden = false;
+		said(chosen.hand === 'pen' ? 'Recording. Draw on the picture above, or on the show.' : chosen.hand === 'point' ? 'Recording. Point on the picture above, or on the show.' : 'Recording.');
+		const heard = new Float32Array(1024), t0 = Date.now();
+		const show = () => {
+			if (rec !== r) return;
+			let level = 0;
+			if (r.meter) { r.meter.getFloatTimeDomainData(heard); level = Math.min(1, Math.sqrt(heard.reduce((sum, x) => sum + x * x, 0) / heard.length) * 6); }
+			document.getElementById('level').style.width = (level * 100).toFixed(0) + '%';
+			const s = Math.floor((Date.now() - t0) / 1000);
+			document.getElementById('took').textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+			requestAnimationFrame(show);
+		};
+		requestAnimationFrame(show);
+	}
+	async function stop() {
+		const r = rec;
+		if (!r) return;
+		rec = null;
+		clearInterval(r.snaps);
+		clearInterval(r.flush);
+		if (r.me) r.me.remove();
+		if (r.rec && r.rec.state !== 'inactive') await new Promise((done) => { r.rec.onstop = done; r.rec.stop(); });
+		if (r.stream) r.stream.getTracks().forEach((t) => t.stop());
+		if (r.ctx) r.ctx.close();
+		document.getElementById('going').hidden = true;
+		document.getElementById('choose').hidden = false;
+		said('Keeping the recording…');
+		await fetch('record/stop', { method: 'POST' });
+		try {
+			await sendFaces(r);
+			if (r.rec && r.chunks.length) await fetch('record/voice?stamp=' + r.stamp + '&begin=' + r.begin, { method: 'POST', headers: { 'Content-Type': 'audio/wav' }, body: await wavOf(new Blob(r.chunks, { type: r.rec.mimeType })) });
+		} catch (e) {
+			return said('The recording could not be kept: ' + esc(e.message));
+		}
+		// Its video, made as it recorded, is all but done: how far it is.
+		said('Recorded.');
+		shown = '';
+		if (!ended) draw();
+	}
+	async function make(stamp) {
+		const res = await fetch('record/video?stamp=' + stamp, { method: 'POST' });
+		if (!res.ok) said(esc(await res.text()));
+	}
+	// The voice as a WAV file: one channel, 16 bits, all of it, from when
+	// it began.
+	async function wavOf(blob) {
+		const ctx = new AudioContext({ sampleRate: 48000 });
+		const sound = await ctx.decodeAudioData(await blob.arrayBuffer());
+		ctx.close();
+		const n = sound.length, one = new Float32Array(n);
+		for (let c = 0; c < sound.numberOfChannels; c++) sound.getChannelData(c).forEach((x, i) => { one[i] += x / sound.numberOfChannels; });
+		const out = new DataView(new ArrayBuffer(44 + n * 2)), text = (pos, s) => [...s].forEach((c, i) => out.setUint8(pos + i, c.charCodeAt(0)));
+		text(0, 'RIFF'); out.setUint32(4, 36 + n * 2, true); text(8, 'WAVEfmt '); out.setUint32(16, 16, true);
+		out.setUint16(20, 1, true); out.setUint16(22, 1, true); out.setUint32(24, sound.sampleRate, true); out.setUint32(28, sound.sampleRate * 2, true);
+		out.setUint16(32, 2, true); out.setUint16(34, 16, true); text(36, 'data'); out.setUint32(40, n * 2, true);
+		one.forEach((x, i) => out.setInt16(44 + i * 2, Math.max(-1, Math.min(1, x)) * 32767, true));
+		return out.buffer;
+	}
+	document.getElementById('rec').addEventListener('click', record);
+	document.getElementById('stop').addEventListener('click', stop);
+	// How the video goes, once it is being made: how far, about how long
+	// yet, and a way to cancel it; then where it is. Once the show is over,
+	// the page stays for it, and Close ends it.
+	let shown = '', over_ = false;
+	const left = (s) => (s >= 60 ? Math.floor(s / 60) + ' min ' + String(Math.round(s % 60)).padStart(2, '0') + ' s' : Math.max(1, Math.round(s)) + ' s');
+	const closer = () => (over_ ? ' <button id="close">Close</button>' : '');
+	const madeOf = (m) => {
+		if (!m || rec) return;
+		const key = JSON.stringify(m) + over_;
+		if (key === shown) return;
+		shown = key;
+		if (m.making) {
+			// Made once, then only its numbers change: a button that is made
+			// anew as it is pressed is not pressed.
+			if (!document.getElementById('cancel')) {
+				said('<span id="far"></span><progress max="1" value="0"></progress><button id="cancel">Cancel the video</button>');
+				document.getElementById('cancel').addEventListener('click', (e) => { e.target.disabled = true; e.target.textContent = 'Canceling…'; fetch('record/cancel', { method: 'POST' }); });
+			}
+			document.getElementById('far').textContent = 'Making the video of the presentation (' + Math.round(m.seconds) + ' s of it): ' + Math.round((m.progress || 0) * 100) + '%' + (m.left ? ', about ' + left(m.left) + ' left' : '');
+			document.querySelector('#said progress').value = m.progress || 0;
+			return;
+		}
+		else if (m.canceled) said('The video is canceled. What you recorded is kept. <button id="make">Make the video</button>' + closer());
+		else if (m.error) said('The video was not made: ' + esc(m.error) + closer());
+		else if (m.video) said('The video of the presentation: <a href="' + m.video + '" target="_blank">watch it</a><br><code>' + esc(m.file) + '</code>' + (m.note ? '<br>' + esc(m.note) : '') + closer());
+		else said('Recorded. <button id="make">Make the video</button>' + closer());
+		const again = document.getElementById('make'), close = document.getElementById('close');
+		if (again) again.addEventListener('click', () => make(m.stamp));
+		if (close) close.addEventListener('click', () => { fetch('record/close', { method: 'POST' }).finally(() => window.close()); setTimeout(() => { document.body.innerHTML = '<h1>The show is over</h1><div class="state">You can close this page.</div>'; }, 400); });
+	};
 	addEventListener('keydown', (e) => {
 		if (['ArrowRight', 'PageDown', ' ', 'Enter'].includes(e.key)) { e.preventDefault(); say('forward'); }
 		if (['ArrowLeft', 'PageUp'].includes(e.key)) { e.preventDefault(); say('back'); }
 		if (e.key === 'r') say('retry');
 		if (e.key === 't') say('take');
 		if (e.key === '0') say('top');
-		if (e.key === 'q' || e.key === 'Q' || e.key === 'Escape') say('quit');
+		if (e.key === 'q' || e.key === 'Q' || e.key === 'Escape') quit();
 	});
 	// When the show is over, this page closes: a window the show opened
 	// always can, and a tab says that it is over.
 	let ended = false;
-	const over = () => {
+	const over = async () => {
 		if (ended) return;
 		ended = true;
 		events.close();
+		// What records is kept before the page goes; and where there is a
+		// recording, the page stays while its video is made, and shows it.
+		if (rec) await stop();
+		const m = await fetch('record/made').then((r) => r.json()).catch(() => null);
+		if (m) {
+			over_ = true;
+			document.querySelector('h1').textContent = 'The show is over';
+			document.getElementById('state').textContent = 'Its video is made here.';
+			document.querySelectorAll('.controls, .mirror, #choose, #beats, #failure').forEach((el) => { el.hidden = true; });
+			const poll = async () => {
+				const now = await fetch('record/made').then((r) => r.json()).catch(() => undefined);
+				if (now === undefined) return;
+				madeOf(now);
+				setTimeout(poll, 500);
+			};
+			poll();
+			return;
+		}
 		window.close();
 		setTimeout(() => { document.body.innerHTML = '<h1>The show is over</h1><div class="state">You can close this page.</div>'; }, 400);
 	};
 	const events = new EventSource('events');
 	events.onmessage = () => { if (!ended) draw(); };
 	events.addEventListener('over', over);
-	events.onerror = () => fetch('demo.json').catch(over);
+	// A show whose server does not answer, asked again for a second or so, is
+	// over; a connection the network dropped is not, and the browser connects
+	// again by itself.
+	events.onerror = () => now().catch(over);
 	draw();
 </script>
 </body>

@@ -5,6 +5,7 @@ package desktopmacos
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -12,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/nimbusxr/axx/core"
 	"github.com/nimbusxr/axx/internal/version"
 )
 
@@ -25,6 +27,20 @@ func TestTheInstalledAxxsVersionIsNotALauncher(t *testing.T) {
 	app, err := launcherApp()
 	if err != nil || app != "" {
 		t.Fatalf("launcher %q, %v: want none", app, err)
+	}
+}
+
+// The commands that drive Mac apps run under the launcher: axx's own that
+// do, and a pack's command that runs scenarios (`axx demo`), which says so.
+func TestTheCommandsThatDriveMacApps(t *testing.T) {
+	ctx := context.Background()
+	for command, want := range map[string]bool{"run": true, "mcp": true, "host": true, "doctor": true, "demo": false, "lint": false} {
+		if got := drives(ctx, command); got != want {
+			t.Errorf("axx %s drives Mac apps: %v, want %v", command, got, want)
+		}
+	}
+	if !drives(core.WithScenarios(ctx), "demo") {
+		t.Error("a pack's command that runs scenarios does not drive Mac apps")
 	}
 }
 

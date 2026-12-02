@@ -268,7 +268,8 @@ type Frame struct {
 	X11            bool
 }
 
-// Frames are the windows of the process pid.
+// Frames are the windows of the process pid, or, for 0, every window, the
+// top one first.
 func (g *Gnome) Frames(pid int) ([]Frame, error) {
 	var rows []struct{ X, Y, W, H, SX, SY, SW, SH, Client int32 }
 	if err := g.bus.Object(DesktopName, "/us/nimbusxr/axx").Call(DesktopName+".Frames", 0, int32(pid)).Store(&rows); err != nil {
@@ -283,6 +284,22 @@ func (g *Gnome) Frames(pid int) ([]Frame, error) {
 		})
 	}
 	return out, nil
+}
+
+// Windows are the desktop's windows on the screen as GNOME Shell has them,
+// the top one first: each one's frame, without the shadow around it.
+func (g *Gnome) Windows() []image.Rectangle {
+	frames, err := g.Frames(0)
+	if err != nil {
+		return nil
+	}
+	out := make([]image.Rectangle, 0, len(frames))
+	for _, f := range frames {
+		if !f.Frame.Empty() {
+			out = append(out, f.Frame)
+		}
+	}
+	return out
 }
 
 // Window is the process's window on the screen as GNOME Shell has it: on

@@ -17,6 +17,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/nimbusxr/axx/core"
 	"github.com/nimbusxr/axx/internal/launcher"
 	"github.com/nimbusxr/axx/internal/mirror"
 	"github.com/nimbusxr/axx/internal/selfupdate"
@@ -40,16 +41,22 @@ const (
 		`certificate leaf[subject.OU] = "2SAF8A2PAY"`
 )
 
-// relaunched are the commands that drive Mac apps: a run, the MCP server
-// (an agent's steps_try runs steps in its process), the axx host, which
-// drives them for the runs of an agent in a sandbox, and doctor, which
-// checks the launcher's permissions.
+// relaunched are the commands of axx's own that drive Mac apps: a run, the
+// MCP server (an agent's steps_try runs steps in its process), the axx
+// host, which drives them for the runs of an agent in a sandbox, and
+// doctor, which checks the launcher's permissions.
 var relaunched = []string{"run", "mcp", "host", "doctor"}
+
+// drives reports whether a command drives Mac apps: one of axx's own that
+// do, or a pack's that runs scenarios (`axx demo`).
+func drives(ctx context.Context, command string) bool {
+	return slices.Contains(relaunched, command) || core.RunsScenarios(ctx)
+}
 
 // Relaunch runs the command again under axx's launcher, when there is one
 // and the command drives Mac apps.
-func (pack) Relaunch(_ context.Context, command string, args []string) (int, bool, error) {
-	if !slices.Contains(relaunched, command) || os.Getenv(underLauncherEnv) != "" {
+func (pack) Relaunch(ctx context.Context, command string, args []string) (int, bool, error) {
+	if !drives(ctx, command) || os.Getenv(underLauncherEnv) != "" {
 		return 0, false, nil
 	}
 	app, err := launcherApp()

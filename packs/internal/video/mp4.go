@@ -15,6 +15,16 @@ type Chapter struct {
 	At    time.Duration
 }
 
+// lasts is how many milliseconds a sample lasts, from where it starts to
+// where the next does: each rounded where it is, so that rounding adds
+// nothing up over a video (a frame at 30 a second is 33.3 milliseconds, and
+// 33 each would have a three minutes' video end a second and a half early,
+// ahead of its sound).
+func lasts(from, to time.Duration) int64 {
+	ms := func(d time.Duration) int64 { return (d + time.Millisecond/2).Milliseconds() }
+	return max(1, ms(to)-ms(from))
+}
+
 // Length is how long the clip lasts in a video WriteMP4 writes.
 func (c Clip) Length() time.Duration {
 	var d time.Duration
@@ -23,7 +33,7 @@ func (c Clip) Length() time.Duration {
 		if i+1 < len(c.Samples) {
 			end = c.Samples[i+1].At
 		}
-		d += time.Duration(max(1, (end-s.At).Milliseconds())) * time.Millisecond
+		d += time.Duration(lasts(s.At, end)) * time.Millisecond
 	}
 	return d
 }
@@ -65,7 +75,7 @@ func WriteMP4Sound(w io.Writer, clips []Clip, sound *Sound, chapters ...Chapter)
 			if i == 0 && inband {
 				data = append(append(lengthPrefixed(c.SPS), lengthPrefixed(c.PPS)...), data...)
 			}
-			ms := max(1, (end - s.At).Milliseconds())
+			ms := lasts(s.At, end)
 			samples = append(samples, mp4Sample{data: data, key: s.Key, ms: ms})
 			length += time.Duration(ms) * time.Millisecond
 		}
@@ -150,7 +160,7 @@ func chapterSamples(chapters []Chapter, length time.Duration) []mp4Sample {
 			title = title[:1<<15]
 		}
 		data := concat(u16(uint16(len(title))), title, box("encd", u32(0x100))) //nolint:gosec // under 32 KB
-		out = append(out, mp4Sample{data: data, key: true, ms: max(1, (end - c.At).Milliseconds())})
+		out = append(out, mp4Sample{data: data, key: true, ms: lasts(c.At, end)})
 	}
 	return out
 }

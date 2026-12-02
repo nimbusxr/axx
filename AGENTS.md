@@ -80,7 +80,8 @@ the skills instead: `axx skills install`.
 - `internal/launcher` (ADR 0016): axx's launcher on macOS, the one app macOS asks for the
   permissions to drive Mac apps (`internal/tools/axx-launcher`, built into `axx.app` and signed
   with NimbusXR's Developer ID by `scripts/macos-launcher-app.sh`). desktop-macos runs `axx run`,
-  `axx mcp` and `axx doctor` again under it (`core.Relauncher`), from `AXX_MACOS_LAUNCHER` or axx's
+  `axx mcp` and `axx doctor` again under it (`core.Relauncher`), and a pack's command that runs
+  scenarios, which says so (`core.Command.Scenarios`: `axx demo`), from `AXX_MACOS_LAUNCHER` or axx's
   cache, where it downloads the launcher of its release, and under it starts apps as its
   children, so macOS asks it for the permissions those apps ask for: its entitlements
   (`entitlements.plist`) and Info.plist's messages must cover each, or macOS refuses without
@@ -246,9 +247,13 @@ the skills instead: `axx skills install`.
   what has no screen (`stage/diagram.js`) is a map drawn in characters, by an engine of its own: the project's diagrams
   (`packs.demo.diagrams`, Mermaid flowcharts and sequence diagrams) or, without any, what the scenario talked to. Mermaid's library only reads a
   diagram's text (`mermaid.go` pins it and its hash; downloaded from npm, never distributed with axx): nothing of its
-  drawing is used, keep it so. What the run sent and saw plays on the map's lines, and what a cue tells (`[a --> b]`) is
+  drawing is used, keep it so. The hand that works a phone is a model of a hand, which three.js draws
+  (`stage/hand.js`; `hand.go` pins both and their hashes, downloaded once and never distributed with axx): a
+  machine that cannot get them has a pointer instead, the small hand a browser shows over a link, which the phone's scene draws itself. What the run sent and saw plays on the map's lines, and what a cue tells (`[a --> b]`) is
   drawn apart from what was seen: keep that so too. `--present` is the same stage
-  before an audience (`present.go`): the run waits at each beat for the presenter, back shows again and undoes nothing, and a
+  before an audience (`present.go`), which the presenter's page records (`presentrec.go`: the voice and the face from
+  that page, where the show was and what was drawn on it from the show's pages, on one clock; its video is the show at
+  the presenter's pace, drawn frame by frame, with the face, the pen and the pointer drawn over each frame in Go): the run waits at each beat for the presenter, back shows again and undoes nothing, and a
   step that failed is asked about (`core.StepFailed`) before the audience sees anything of it. The rows of a Scenario Outline
   play one after another, each with its own beats (`show.arrive`, `show.beats`), as a video has them as chapters. A video's sound is made after its picture, from
   its subtitles with their times (the `.srt` beside it), by a command of the project's (`soundtrack.go`): the pack makes no
@@ -268,6 +273,85 @@ the skills instead: `axx skills install`.
   does. A video that ends on a card ends on it. The terminal (`modules/terminal`) is a module registered as another pack's is,
   and the docs' example of one: keep it built on what the guide "Build a demo's scenes" lists and nothing else. Its
   browser tests run in CI's web job.
+- `packs/demostudio` (`demo-studio`, experimental): the studio, a page where a demo is watched from its last run and its
+  telling changed (`axx demo --studio`). It builds on the demo pack as any pack can: a tool it registers (`demo.RegisterTool`,
+  `packs/demo/tool.go`: a flag of `axx demo`, given the demo opened) and the stage in a frame of its page
+  (`demo.Opened.Stage`, `?embed` in `stage/play.js`): keep it so, with nothing of the demo pack's that another pack could
+  not use. A change is a cue written anew in the feature file (`edit.go`), and written only when the file then has no
+  mistake in its cues; several changes are one (`/edits`), which one undo takes back. Its page (`page/`) is laid out as a
+  video editor is: the picture, the video's time under it as tracks of blocks (steps, narration, the picture with a
+  row for each surface, the card's among them with its animations, and how the scene changes across all the rows,
+  the camera, the recordings), a library of every motion with a picture of each at the left (camera, animations), and
+  at the right the one thing that is picked and nothing else. The timeline's other view is the run (`Video | Run`):
+  every step as the video would show it if its calls left none out (`demo.Opened.Uncut`), the calls where they act,
+  to drag from step to step, and what of the run the video shows. What a motion does, its options and their
+  defaults come from the demo pack (`demo.Names().Motions`), never written again in the page, and the side says where
+  each option's value comes from (the cue, the project, the default), with a way back to the default. It reads and
+  writes a cue as Go does (`parseMotion`, `motionText`): only the options the cue sets. Keep it so: a click on a block
+  is that thing, with the few things there are to change of it; whatever can be added is added from the timeline (a
+  right click or a long press, with what can be done there), and the library acts only on what is picked, saying what to click
+  otherwise; a time is an edge that is dragged, a move's two ends standing just outside it; a move and a transition
+  play when they are clicked; and after every change the line plays again, so that a change is seen and not guessed.
+  Where a change is what the video did by itself, the studio says the video looks the same.
+  An answer to a change
+  carries the demo as it is after it (`replyAfter`). Keep it so: nothing there changes the video without showing it. The feature file is the one thing it writes that is the project's: what is recorded over a demo is
+  kept in `.axx`, beside the takes. It never changes a step. Its browser test runs in CI's web job. A voice over a demo
+  is a recording for each thing the video says (`voice.go`), a WAV file named after the words it says, with how long they
+  take to say written into the cue (`[voice 4.2s]`, a direction of the demo pack's that any soundtrack can use). The
+  studio gives a video that sound through `demo.RegisterVoice`, which a video takes before the project's soundtrack
+  command: the demo pack still makes no sound of its own. The person's face and what they drew or pointed at
+  are recorded with the voice, on its clock, and kept the same way (`over.go`); a module of the stage draws them over the
+  picture (`stage/over.js`), given them as any module is given data of its own (`demo.Module.Data`, served from the demo's
+  folder under `kept/`): any moment from the video's time, as every scene. A video has a look (`packs.demo.look`, `[look ...]`): in `set` (the default) and
+  `layers` every surface stands on the stage all the time and a camera moves between them (`stage/camera.js`: where
+  everything is at a moment is worked out from that moment), each in from the picture's edges, and behind them the
+  wind of the landing page in characters (`stage/behind.js`: the site's own wind, by the numbers of
+  `docs/src/lib/axe-scene.ts` and `axe-ascii.ts`, keep the two alike; drawn from the moment, fifteen times a second
+  and no oftener, as every picture that differs is a frame of the video); `flat` has none. A surface that stands
+  still is laid out at the size the camera shows it at (`zoom`), never scaled: a scaled surface is a picture of
+  itself, and its letters go soft. Every window has one design (`.pane`, `.pane-bar`, `.pane-tab`, `.pane-path`,
+  `.pane-note` in `stage.css`, which the guide gives a project's scenes too): a new window takes those classes and
+  styles only what is its own, and the browser's window (`.window`) is held to the same look. The stage is dark or
+  light (`packs.demo.theme.mode`, `:root[data-mode]`): both sets of colors are the site's, a color is a variable and
+  never written into a rule, and what is right only on a dark ground (darkening what stands aside, a black shadow)
+  has its light counterpart. A video is scenes (a stretch whose picture is of the
+  same things, and a card), and two things move in it, apart (`motion.go`): the camera, one camera over the whole stage, whose
+  moves (zoom, move, rotate, fov, focus) change where it stands and how it sees, each round or toward an anchor, and
+  never turn a surface (`[camera ...]`); and animations, what a surface, several (`browser + diagram`), a card or the
+  whole stage (`everything`) does, at any moment its cue puts it: forward, or reverse, the same motion the other way (a
+  slide to the other side), taking a surface away where it shows and bringing it in where it does not, or into another
+  surface; on everything with no way where the scene changes, how it changes (`[animate ...]`). A card is a surface,
+  with every animation any has, and stays over what comes after it until its last one ends. It shows at any moment
+  (`at`): as large as the picture, the video waits for it (the cut splits its step there); smaller (`0.4x`), it is a
+  surface of the picture, `card`, beside the others (`Segment.Card`, `layCards`), and the video goes on. Nothing moves that no cue
+  says, unless the file has `[auto]` (gentle ones: a glide where the scene changes, a card's blur, which the studio shows
+  dashed, to adopt as cues) or the project `auto`: keep it so, so that the file and the studio show everything that moves. Keep
+  the two apart, in the words, in the cut and in the studio. Every cue that moves something has one
+  shape, `[<camera|animate> <motion> <what it is of> <way> <options> at <t> for <t>]`, its first word always one of
+  the two and each word looked up in its own list; degrees are written `25deg`. Every option has a default, the
+  motion's own or the project's (`packs.demo.defaults`), and the cut gives the stage every value worked out
+  (`Defaults.move`). A value is where a motion leaves what it moved (`rotate 0deg` is home); what a move or an
+  animation leaves stays until the next or the next scene, and adds no time; how a scene changes is time a step waits
+  for; before an audience a move plays within its beat (`fitBeats`). Effects are combinations of these, never words
+  of their own. The camera is a real one: the stage sees each surface through one matrix (`camera.js`, `view`), laid
+  out sharp where it faces the camera square. The guide's tables of motions are made from the motions
+  (`guide_test.go`). The cut decides what the cues leave out (`direct.go`). Motions, looks and the languages text is
+  colored by (`stage/colour.js`) are registries, on the stage (`axxStage.cameraMove`, `.animation`, `.look`,
+  `.language`) and in Go (`RegisterMotion`, `Module`, `packs.demo.own`): keep the pack's own entries no different from a pack's. What a step found is a window under the diagram, each a module
+  that goes by an exchange's kind (`modules/table`: database; `queue`: topic and the like; `logs`: log; `trace`:
+  trace; a scene's `standsWith`, `there`, `alone`), and `modules/api` has every other, a request as an API client
+  shows it: one window for what a step sent and what came back, never two. A cue says where the window stands with the
+  diagram (`[window top|bottom|left|right]`, a segment's `Window`): at its bottom otherwise. A pack
+  says what its steps found with `Scenario.Exchanged`, as logs and otel do (`packs/logs/exchange.go`,
+  `packs/otel/exchange.go`): a new kind of thing to show is a kind of exchange and a module, never a special case in
+  the stage. A screen is shown as what it is: a page in a browser's window with its title and address, a phone as a
+  solid phone, a desktop app as its own windows (the platform packs say where they are, `desktopcore.Screen.Windows`).
+  The packs with a screen give a demo the picture without the pointer and say where it is
+  (`recording.About`), and the stage draws it: a pointer that glides, and on a phone a hand. A video is wide or
+  upright (a phone's), by its `size` alone: the page's short side is always 720 CSS pixels, so the stage's sizes are
+  in `vmin`, never `vh`; an upright page stacks what a wide one has side by side (`@media (orientation: portrait)`),
+  and a map is laid out from top to bottom there where its letters come out larger (`layoutDown`, `laid` in
+  `stage/diagram.js`, by the same rooms the stylesheet gives it: change the two together).
 - `packs/internal/memcheck`: axx's C, C++ and Objective-C under a memory checker, for axx's own
   tests: with `AXX_MEMCHECK` naming a folder, the libraries the packs load into apps (the
   simulators' library, the AR library, the Apple model adapter) are built with AddressSanitizer

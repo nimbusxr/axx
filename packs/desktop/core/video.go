@@ -3,6 +3,7 @@ package desktopcore
 import (
 	"image"
 	"math"
+	"sync"
 
 	"github.com/nimbusxr/axx/core"
 	"github.com/nimbusxr/axx/packs/internal/recording"
@@ -31,15 +32,40 @@ func startRecording(sc *core.Scenario, s *scenario) {
 		return
 	}
 	desk := s.desktop
-	look := func() *image.RGBA {
+	// What watches may want the screen as fine as it is: asked once, as the
+	// answer is the same for the whole scenario.
+	fine := watched && recording.Fine(sc)
+	// The screen as a video has it, a pixel a point, or with its every pixel
+	// (whole), and what the desktop said of it: where the pointer is, and
+	// where the scenario's windows are, in that picture.
+	see := func(whole bool) (*image.RGBA, recording.About) {
 		sh, err := desk.Screen()
 		if err != nil || sh.Image == nil {
-			return nil
+			return nil, recording.About{}
 		}
-		screen := downscale(sh.Image, sh.Scale)
+		f := int(math.Max(1, math.Round(sh.Scale)))
+		var said recording.About
+		if whole && f > 1 {
+			// As it is: a display that draws at a scale has that many pixels
+			// to a point, which what shows the picture is told.
+			said.Scale = float64(f)
+			f = 1
+		}
+		screen := downscale(sh.Image, float64(f))
 		if sh.HasPointer {
-			f := math.Max(1, math.Round(sh.Scale))
-			video.DrawPointer(screen, image.Pt(int(float64(sh.Pointer.X)/f), int(float64(sh.Pointer.Y)/f)), 1)
+			said.Pointer = &image.Point{X: sh.Pointer.X / f, Y: sh.Pointer.Y / f}
+		}
+		for _, w := range sh.Windows {
+			if r := image.Rect(w.Min.X/f, w.Min.Y/f, w.Max.X/f, w.Max.Y/f).Intersect(screen.Bounds()); !r.Empty() {
+				said.Screens = append(said.Screens, r)
+			}
+		}
+		return screen, said
+	}
+	look := func() *image.RGBA {
+		screen, said := see(false)
+		if screen != nil && said.Pointer != nil {
+			video.DrawPointer(screen, *said.Pointer, 1)
 		}
 		return screen
 	}
@@ -48,7 +74,24 @@ func startRecording(sc *core.Scenario, s *scenario) {
 	}
 	if watched && !s.shown {
 		s.shown = true
-		recording.Screen(sc, "desktop", look)
+		// What watches is shown the screen without the pointer, and told
+		// where it is and where the scenario's windows are, as of the same
+		// look: it frames the windows and draws the pointer itself.
+		var mu sync.Mutex
+		var last recording.About
+		recording.ScreenOf(sc, "desktop", func() *image.RGBA {
+			screen, said := see(fine)
+			if screen != nil {
+				mu.Lock()
+				last = said
+				mu.Unlock()
+			}
+			return screen
+		}, func() recording.About {
+			mu.Lock()
+			defer mu.Unlock()
+			return last
+		})
 	}
 }
 

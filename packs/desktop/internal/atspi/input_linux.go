@@ -313,6 +313,55 @@ func (in *Input) window(pid int, width, height int32) (image.Rectangle, bool) {
 	return image.Rectangle{}, false
 }
 
+// Windows are the desktop's windows on the screen, the top one first, as
+// the window manager has them (EWMH's _NET_CLIENT_LIST_STACKING), each
+// without the shadow it draws round itself (_GTK_FRAME_EXTENTS).
+func (in *Input) Windows() []image.Rectangle {
+	atom := func(name string) xproto.Atom {
+		a, err := xproto.InternAtom(in.x, true, uint16(len(name)), name).Reply()
+		if err != nil {
+			return xproto.AtomNone
+		}
+		return a.Atom
+	}
+	clients, frame := atom("_NET_CLIENT_LIST_STACKING"), atom("_GTK_FRAME_EXTENTS")
+	if clients == xproto.AtomNone {
+		return nil
+	}
+	list, err := xproto.GetProperty(in.x, false, in.root, clients, xproto.AtomWindow, 0, 4096).Reply()
+	if err != nil {
+		return nil
+	}
+	var out []image.Rectangle
+	for i := len(list.Value) - 4; i >= 0; i -= 4 {
+		w := xproto.Window(binary.LittleEndian.Uint32(list.Value[i:]))
+		a, err := xproto.GetWindowAttributes(in.x, w).Reply()
+		if err != nil || a.MapState != xproto.MapStateViewable {
+			continue
+		}
+		g, err := xproto.GetGeometry(in.x, xproto.Drawable(w)).Reply()
+		if err != nil {
+			continue
+		}
+		var left, right, top, bottom int32
+		if frame != xproto.AtomNone {
+			if e, err := xproto.GetProperty(in.x, false, w, frame, xproto.AtomCardinal, 0, 4).Reply(); err == nil && len(e.Value) >= 16 {
+				left, right = int32(binary.LittleEndian.Uint32(e.Value)), int32(binary.LittleEndian.Uint32(e.Value[4:]))
+				top, bottom = int32(binary.LittleEndian.Uint32(e.Value[8:])), int32(binary.LittleEndian.Uint32(e.Value[12:]))
+			}
+		}
+		t, err := xproto.TranslateCoordinates(in.x, w, in.root, int16(left), int16(top)).Reply()
+		if err != nil {
+			continue
+		}
+		cw, ch := int(g.Width)-int(left)-int(right), int(g.Height)-int(top)-int(bottom)
+		if cw > 0 && ch > 0 {
+			out = append(out, image.Rect(int(t.DstX), int(t.DstY), int(t.DstX)+cw, int(t.DstY)+ch))
+		}
+	}
+	return out
+}
+
 // FocusUnderPointer gives the keyboard to the window under the pointer when
 // no window has it, as a window manager does when a window is clicked: GTK 4
 // takes keys only in a window that has the focus. An app that took the

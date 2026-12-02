@@ -4,15 +4,50 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>axx demo</title>
+<script>
+// What goes wrong in a script of the stage, a project's own among them, is kept
+// for whoever started the stage to say: a stage that cannot draw says why.
+window.__axxErrors = [];
+addEventListener('error', (e) => {
+	const from = (e.filename || '').split('/').pop();
+	// The hand's files failing leave the stage with the pointer, and are no error of the stage.
+	const hand = /^(hand\.js|hand\.glb|three\.module\.js|three\.core\.js)$/;
+	const el = e.target;
+	if (el && el !== window && (el.src || el.href)) {
+		// A file that did not load: one of the stage's scripts or stylesheets
+		// is an error of the stage, which cannot start without it; a picture
+		// is not (the screen's scene draws nothing for it).
+		const file = String(el.src || el.href).split('?')[0].split('/').pop();
+		if (el.tagName === 'SCRIPT' || el.tagName === 'LINK') {
+			(window.__axxLost = window.__axxLost || []).push(String(el.src || el.href));
+			if (!hand.test(file)) window.__axxErrors.push(file + ' did not load');
+		}
+		return;
+	}
+	if (hand.test(from)) return;
+	window.__axxErrors.push((e.message || 'a script failed') + (from ? ' (' + from + ', line ' + e.lineno + ')' : ''));
+}, true);
+addEventListener('unhandledrejection', (e) => {
+	// Where it failed is the first place its trace names.
+	const at = /([\w.-]+\.js):(\d+):\d+/.exec((e.reason && e.reason.stack) || '');
+	window.__axxErrors.push(String((e.reason && e.reason.message) || e.reason) + (at ? ' (' + at[1] + ', line ' + at[2] + ')' : ''));
+});
+</script>
+<!--again-->
 <link rel="stylesheet" href="stage.css">
 <!--theme-->
 </head>
 <body>
 <div id="stage"></div>
 <!--mermaid-->
+<!--hand-->
 <script src="stage.js"></script>
+<script src="camera.js"></script>
+<script src="behind.js"></script>
+<script src="colour.js"></script>
 <script src="diagram.js"></script>
 <script src="footage.js"></script>
+<script src="said.js"></script>
 <!--scenes-->
 <script src="present.js"></script>
 <script src="play.js"></script>

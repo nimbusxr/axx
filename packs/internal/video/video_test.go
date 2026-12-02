@@ -176,6 +176,30 @@ func TestChapters(t *testing.T) {
 	}
 }
 
+// A video of frames at 30 a second is as long as its clip, to the
+// millisecond: a frame lasts 33.3 milliseconds, and rounding each to 33
+// would end half a minute's video 300 milliseconds early, ahead of its sound.
+func TestAVideoIsAsLongAsItsClip(t *testing.T) {
+	c := Clip{Width: 16, Height: 16, SPS: []byte{0x67, 0x42, 0xc0, 0x0a}, PPS: []byte{0x68, 0xce}, End: 30 * time.Second}
+	for n := range 900 {
+		c.Samples = append(c.Samples, Sample{Data: []byte{0, 0, 0, 1, 0x65}, Key: n == 0, At: time.Duration(n) * time.Second / 30})
+	}
+	if got := c.Length(); got != 30*time.Second {
+		t.Errorf("the clip lasts %s, not 30s", got)
+	}
+	var out bytes.Buffer
+	if err := WriteMP4(&out, []Clip{c}); err != nil {
+		t.Fatal(err)
+	}
+	mvhd := child(child(out.Bytes(), "moov"), "mvhd")
+	if len(mvhd) < 16 {
+		t.Fatalf("mvhd: %x", mvhd)
+	}
+	if scale, d := binary.BigEndian.Uint32(mvhd[8:]), binary.BigEndian.Uint32(mvhd[12:]); scale != 1000 || d != 30000 {
+		t.Errorf("the video lasts %d of %d a second, not 30000 of 1000", d, scale)
+	}
+}
+
 // child is the body of the first box of the kind in b's boxes; children,
 // every one's.
 func child(b []byte, kind string) []byte {

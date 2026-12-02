@@ -60,7 +60,18 @@ type webVideo struct {
 	drawnOf  *tabFeed
 	drawnSeq int
 	area     image.Rectangle // where the frame is in the picture
+	// fine is whether what watches the scenario wants the tab's every pixel
+	// (a demo): its picture is then the tab's frame as it is, as large as the
+	// page is, and no video of the scenario's own is made of it.
+	fine bool
 }
+
+// fineWidth and fineHeight are the most a tab's frame is, when it is wanted
+// as fine as it is: a page twice 1280 by 720.
+const (
+	fineWidth  = 2560
+	fineHeight = 1440
+)
 
 // tabFeed is a tab's frames as its screencast sends them: the latest, and
 // where the pointer was put on it.
@@ -75,18 +86,83 @@ type tabFeed struct {
 	// when it pressed there.
 	pointer *image.Point
 	pressed time.Time
+	// presses is how many times it pressed.
+	presses int
+	// title and address are the page's, as last asked (learn); asked is
+	// when, and asking whether an answer is on its way.
+	title, address string
+	asked          time.Time
+	asking         bool
+}
+
+// learn asks the tab for its page's title and address. It is its own
+// goroutine's: the title is the browser's to give.
+func (f *tabFeed) learn(p playwright.Page) {
+	f.mu.Lock()
+	if f.asking {
+		f.mu.Unlock()
+		return
+	}
+	f.asking, f.asked = true, time.Now()
+	f.mu.Unlock()
+	title, err := p.Title()
+	address := recording.AddressOf(p.URL())
+	f.mu.Lock()
+	f.asking = false
+	if err == nil {
+		f.title, f.address = title, address
+	}
+	f.mu.Unlock()
 }
 
 // newVideo starts the scenario's video, of the session's tabs first.
 // The video itself is recorded when the settings keep one (record); what
 // watches the scenario's screens (a demo) is shown the same picture.
 func newVideo(sc *core.Scenario, record bool) *webVideo {
-	v := &webVideo{feeds: map[playwright.Page]*tabFeed{}}
+	v := &webVideo{feeds: map[playwright.Page]*tabFeed{}, fine: !record && recording.Fine(sc)}
 	if record {
 		v.recorder = recording.Record(sc, v.look, video.StreamQuality)
 	}
-	recording.Screen(sc, "browser", v.look)
+	// What watches is shown the tab without the pointer, and told where it
+	// is: it draws the pointer itself.
+	recording.ScreenOf(sc, "browser", v.bare, v.about)
 	return v
+}
+
+// about is what the tab the scenario acts on says of itself: its page's
+// title and address, and where the page is in the video's picture. The
+// title is asked again when a second has passed: a page changes it without
+// going anywhere.
+func (v *webVideo) about() recording.About {
+	s := v.shown.Load()
+	if s == nil {
+		return recording.About{}
+	}
+	p, err := s.page()
+	if err != nil {
+		return recording.About{}
+	}
+	v.mu.Lock()
+	f, area := v.feeds[p], v.area
+	v.mu.Unlock()
+	if f == nil {
+		return recording.About{}
+	}
+	f.mu.Lock()
+	out := recording.About{Title: f.title, Address: f.address, Presses: f.presses}
+	if f.pointer != nil && f.viewport.X > 0 && f.viewport.Y > 0 && !area.Empty() {
+		at := placed(*f.pointer, area, f.viewport)
+		out.Pointer = &at
+	}
+	stale := !f.asking && time.Since(f.asked) > time.Second
+	f.mu.Unlock()
+	if stale {
+		go f.learn(p)
+	}
+	if !area.Empty() {
+		out.Screens = []image.Rectangle{area}
+	}
+	return out
 }
 
 // watch has the tab send its frames. A tab that cannot (a browser that
@@ -104,10 +180,11 @@ func (v *webVideo) watch(p playwright.Page) {
 	if err != nil {
 		return
 	}
-	_ = cast.Start(playwright.ScreencastStartOptions{
-		Size:    &playwright.Size{Width: videoWidth, Height: videoHeight},
-		OnFrame: f.frame,
-	})
+	size := &playwright.Size{Width: videoWidth, Height: videoHeight}
+	if v.fine {
+		size = &playwright.Size{Width: fineWidth, Height: fineHeight}
+	}
+	_ = cast.Start(playwright.ScreencastStartOptions{Size: size, OnFrame: f.frame})
 }
 
 // frame takes a frame of the tab. The browser sends the next once this
@@ -141,12 +218,28 @@ func (v *webVideo) pointAt(p playwright.Page, at image.Point, press bool) {
 	f.pointer = &at
 	if press {
 		f.pressed = time.Now()
+		f.presses++
 	}
 }
 
-// look is the tab the scenario acts on, as it is now: nil before it sent a
-// frame (the video's last picture shows on).
-func (v *webVideo) look() *image.RGBA {
+// placed is a point of the page where it is in the video's picture, whose
+// area the page has.
+func placed(pt image.Point, area image.Rectangle, viewport image.Point) image.Point {
+	return image.Pt(
+		area.Min.X+int(math.Round(float64(pt.X)*float64(area.Dx())/float64(viewport.X))),
+		area.Min.Y+int(math.Round(float64(pt.Y)*float64(area.Dy())/float64(viewport.Y))))
+}
+
+// look is the tab the scenario acts on, as it is now, with the pointer
+// where a step last acted: nil before it sent a frame (the video's last
+// picture shows on).
+func (v *webVideo) look() *image.RGBA { return v.picture(true) }
+
+// bare is the same without the pointer, for what draws it itself (about
+// says where it is).
+func (v *webVideo) bare() *image.RGBA { return v.picture(false) }
+
+func (v *webVideo) picture(pointed bool) *image.RGBA {
 	s := v.shown.Load()
 	if s == nil {
 		return nil
@@ -173,26 +266,34 @@ func (v *webVideo) look() *image.RGBA {
 		if err != nil {
 			return nil
 		}
-		v.drawn, v.area = fitted(frame)
+		if v.fine {
+			// The frame as it is: what shows it frames it itself.
+			b := frame.Bounds()
+			v.drawn = image.NewRGBA(image.Rect(0, 0, b.Dx(), b.Dy()))
+			xdraw.Draw(v.drawn, v.drawn.Bounds(), frame, b.Min, xdraw.Src)
+			v.area = v.drawn.Bounds()
+		} else {
+			v.drawn, v.area = fitted(frame)
+		}
 		v.drawnOf, v.drawnSeq = f, seq
 	}
-	if pointer == nil || viewport.X == 0 || viewport.Y == 0 {
+	if !pointed || pointer == nil || viewport.X == 0 || viewport.Y == 0 {
 		return v.drawn
 	}
 	// The pointer, on a copy: the picture of the frame is kept for the next
 	// look at the same frame.
 	out := image.NewRGBA(v.drawn.Bounds())
 	copy(out.Pix, v.drawn.Pix)
-	place := func(pt image.Point) image.Point {
-		return image.Pt(
-			v.area.Min.X+int(math.Round(float64(pt.X)*float64(v.area.Dx())/float64(viewport.X))),
-			v.area.Min.Y+int(math.Round(float64(pt.Y)*float64(v.area.Dy())/float64(viewport.Y))))
+	at := placed(*pointer, v.area, viewport)
+	// As large on a larger picture.
+	k := float64(v.area.Dx()) / float64(viewport.X)
+	if !v.fine {
+		k = 1
 	}
-	at := place(*pointer)
 	if since := time.Since(pressed); since < pressLength {
-		video.DrawTouch(out, at, at, 14, float64(since)/float64(pressLength))
+		video.DrawTouch(out, at, at, 14*k, float64(since)/float64(pressLength))
 	}
-	video.DrawPointer(out, at, 1.4)
+	video.DrawPointer(out, at, 1.4*k)
 	return out
 }
 

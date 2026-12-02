@@ -18,6 +18,8 @@ import (
 var (
 	gdi32                  = syscall.NewLazyDLL("gdi32.dll")
 	shcore                 = syscall.NewLazyDLL("shcore.dll")
+	dwmapi                 = syscall.NewLazyDLL("dwmapi.dll")
+	dwmGetWindowAttribute  = dwmapi.NewProc("DwmGetWindowAttribute")
 	monitorFromWindow      = user32.NewProc("MonitorFromWindow")
 	getDpiForMonitor       = shcore.NewProc("GetDpiForMonitor")
 	getWindowRect          = user32.NewProc("GetWindowRect")
@@ -100,6 +102,29 @@ func WindowRect(hwnd uintptr) (Rect, bool) {
 	var r Rect
 	ok, _, _ := getWindowRect.Call(hwnd, uintptr(unsafe.Pointer(&r)))
 	return r, ok != 0
+}
+
+// extendedFrameBounds is DWMWA_EXTENDED_FRAME_BOUNDS.
+const extendedFrameBounds = 9
+
+// WindowFrame is the window as a person sees it on the screen, in pixels:
+// its frame, without the border round it that only takes the pointer for
+// resizing, which WindowRect counts in and a capture has nothing in. Where
+// the desktop does not say (no composition), it is WindowRect.
+func WindowFrame(hwnd uintptr) (Rect, bool) {
+	whole, ok := WindowRect(hwnd)
+	if !ok {
+		return whole, false
+	}
+	var r Rect
+	if hr, _, _ := dwmGetWindowAttribute.Call(hwnd, extendedFrameBounds, uintptr(unsafe.Pointer(&r)), unsafe.Sizeof(r)); hr != 0 {
+		return whole, true
+	}
+	// Within the window, and of a size: what is off it is no frame of its.
+	if r.Left < whole.Left || r.Top < whole.Top || r.Right > whole.Right || r.Bottom > whole.Bottom || r.Right <= r.Left || r.Bottom <= r.Top {
+		return whole, true
+	}
+	return r, true
 }
 
 // CaptureScale is the scale the window draws itself at for a capture

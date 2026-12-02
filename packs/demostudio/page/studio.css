@@ -1,0 +1,348 @@
+/* The studio's look: axx's own, as its site and its stage have it. Near
+   blacks, grays, and the axe's two colors as marks. */
+:root {
+	--background: #080808; --surface: #111112; --raised: #18181a; --rule: #2b2b2d; --text: #d0d0d5; --muted: #8c8c90;
+	--line: #606065; --seen: #7bc792; --failed: #e48a8a; --accent: #b89470; --mark: #a8443a; --set: #2a2520;
+	--font: ui-monospace, SFMono-Regular, Menlo, Consolas, "DejaVu Sans Mono", monospace;
+	--text-font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+	--names: 136px;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--background); color: var(--text); font: 14px/1.45 var(--text-font); }
+body { display: flex; flex-direction: column; overflow: hidden; }
+button, select, input, textarea { font: inherit; color: inherit; }
+button { padding: 6px 12px; border: 1px solid var(--rule); border-radius: 7px; background: var(--raised); cursor: pointer; white-space: nowrap; }
+button:hover:not(:disabled) { border-color: var(--line); }
+button:disabled { opacity: 0.4; cursor: default; }
+button.go { background: var(--accent); border-color: var(--accent); color: #111; font-weight: 600; }
+button.rec { background: var(--mark); border-color: var(--mark); color: #fff; font-weight: 600; }
+
+header { flex: none; display: flex; align-items: center; gap: 12px; padding: 9px 16px; border-bottom: 1px solid var(--rule); background: var(--surface); }
+header b { padding-top: 2px; border-top: 2px solid var(--mark); font-weight: 600; }
+header .file { font-family: var(--font); font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+header .saved { flex: 1; min-width: 0; text-align: right; font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+header .saved.just { color: var(--seen); }
+header .saved.refused { color: var(--failed); white-space: normal; }
+header .video { font-size: 13px; color: var(--muted); }
+header .video a { color: var(--accent); }
+header .video.failed { color: var(--failed); max-width: 36ch; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.top { flex: 1; min-height: 0; display: grid; grid-template-columns: 236px minmax(0, 1fr) 300px; }
+.watch { min-width: 0; min-height: 0; display: flex; flex-direction: column; padding: 12px 16px 8px; gap: 8px; }
+/* The demo, as large as its room lets it be, in the video's shape. */
+.screen { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; }
+.picture { position: relative; max-width: 100%; max-height: 100%; height: 100%; aspect-ratio: 16 / 9; }
+.picture iframe { display: block; width: 100%; height: 100%; border: 1px solid var(--rule); border-radius: 10px; background: #000; }
+/* Over the picture while a line is recorded: what is drawn on it, and the
+   camera's picture in the corner it will have in the video. */
+.over { position: absolute; inset: 0; border-radius: 10px; overflow: hidden; touch-action: none; }
+.over.draws { cursor: crosshair; }
+.over svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.over .ink { fill: none; stroke: #e2644f; stroke-linecap: round; stroke-linejoin: round; }
+.over .dot { fill: #e2644f; }
+.over .me { position: absolute; right: 3.2%; bottom: 5.7%; height: 19%; aspect-ratio: 1; border-radius: 50%; object-fit: cover; border: 2px solid var(--rule); background: #000; transform: scaleX(-1); pointer-events: none; }
+.transport { flex: none; display: flex; align-items: center; gap: 12px; }
+.transport #play { width: 40px; padding: 5px 0; }
+.transport #clock { font-family: var(--font); font-size: 13px; color: var(--muted); }
+.transport .hint { margin-left: auto; font-size: 12px; color: var(--line); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pill { padding: 3px 10px; border-radius: 20px; font-size: 12px; color: var(--muted); }
+.pill.on { border-color: var(--accent); color: var(--accent); }
+.problems { flex: none; padding: 6px 10px; border: 1px solid color-mix(in srgb, var(--failed) 50%, var(--rule)); border-radius: 8px; color: var(--failed); font-size: 13px; }
+
+/* What the block that is picked says and how it is shown. */
+aside { min-height: 0; overflow: auto; padding: 14px 14px 20px; border-left: 1px solid var(--rule); background: var(--surface); }
+aside textarea { display: block; width: 100%; min-height: 62px; margin: 0 0 10px; padding: 9px 11px; border: 1px solid var(--rule); border-radius: 8px; background: var(--background); font-size: 15px; line-height: 1.4; resize: vertical; }
+aside textarea:focus, aside input:focus { outline: none; border-color: var(--accent); }
+.field { margin: 0 0 12px; }
+.field > label { display: flex; margin-bottom: 5px; font-size: 12px; color: var(--muted); }
+.field .why { margin: 6px 0 0; font-size: 12px; line-height: 1.4; color: var(--muted); }
+/* A time: a slider to drag and a number to type. */
+.time { display: flex; align-items: center; gap: 10px; }
+.time input[type="range"] { flex: 1; min-width: 0; accent-color: var(--accent); }
+.time input[type="number"], .time input[type="text"] { width: 66px; padding: 4px 8px; border: 1px solid var(--rule); border-radius: 6px; background: var(--background); font: 13px var(--font); text-align: right; }
+.time em { font-style: normal; font-size: 12px; color: var(--muted); }
+/* A choice: every one of them to see, the one that is set filled, and the
+   one the picture has by itself marked. */
+.chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.chips button { padding: 4px 10px; border-radius: 7px; background: var(--background); font-size: 12.5px; color: var(--muted); }
+.chips button.now { border-color: var(--line); color: var(--text); }
+.chips button.set { border-color: var(--accent); background: var(--set); color: var(--accent); font-weight: 600; }
+/* Where the window stands: its four places, laid out as they are. */
+.places { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; width: 190px; }
+.places button { padding: 4px 0; border-radius: 7px; background: var(--background); font-size: 12px; color: var(--muted); }
+.places button.now { border-color: var(--line); color: var(--text); }
+.places button.set { border-color: var(--accent); background: var(--set); color: var(--accent); font-weight: 600; }
+.places .mid { display: flex; align-items: center; justify-content: center; border: 1px dashed var(--rule); border-radius: 7px; font-size: 11px; color: var(--line); }
+.record { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin-bottom: 8px; }
+.record .level { flex: 1; min-width: 60px; height: 6px; border-radius: 3px; background: var(--background); overflow: hidden; }
+.record .level i { display: block; height: 100%; width: 0; background: var(--seen); }
+.record .took { font-family: var(--font); font-size: 12px; color: var(--muted); }
+.record + p { margin: 0 0 12px; font-size: 12px; color: var(--muted); }
+.refused { margin: 0 0 12px; color: var(--failed); font-size: 12.5px; }
+
+/* The video's time, from left to right: a track for each kind of thing. */
+.bottom { flex: none; position: relative; display: grid; grid-template-columns: var(--names) minmax(0, 1fr); padding: 8px 16px 10px 16px; border-top: 1px solid var(--rule); background: #0c0c0d; user-select: none; }
+.zoom { position: absolute; left: 16px; top: 6px; display: flex; gap: 4px; z-index: 3; }
+.zoom button { width: 24px; height: 20px; padding: 0; line-height: 1; font-size: 13px; color: var(--muted); }
+.names { padding-top: 24px; }
+.names div { height: 30px; margin-bottom: 4px; display: flex; align-items: center; font-size: 11.5px; color: var(--line); }
+.names .tall { height: calc(var(--rows) * 26px + 4px); align-items: flex-start; padding-top: 6px; }
+.scroll { overflow-x: auto; overflow-y: hidden; padding-bottom: 2px; }
+.lanes { position: relative; min-width: 100%; cursor: pointer; }
+.ruler { position: relative; height: 20px; margin-bottom: 4px; font: 10.5px var(--font); color: var(--line); cursor: ew-resize; }
+.ruler span { position: absolute; top: 0; bottom: 0; padding: 3px 0 0 4px; border-left: 1px solid var(--rule); }
+.lane { position: relative; height: 30px; margin-bottom: 4px; border-radius: 6px; background: var(--surface); overflow: hidden; }
+.blk { position: absolute; top: 0; bottom: 0; padding: 0 7px; display: flex; align-items: center; border-left: 1px solid #0c0c0d; background: #1c1c1f; font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; }
+.blk span { overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+.blk.step { color: var(--text); font-family: var(--font); font-size: 11px; }
+.blk.hold { background: #141416; }
+.blk.card { background: var(--set); color: var(--text); }
+.blk.move { border: 1px solid var(--rule); border-radius: 5px; background: #232326; color: var(--text); justify-content: center; padding: 0 5px; z-index: 1; }
+.blk.move:hover { border-color: var(--accent); color: var(--accent); }
+.blk.voice { background: #1b2a20; }
+.blk.voice::after { content: ""; position: absolute; inset: 8px 6px; background: repeating-linear-gradient(90deg, var(--seen) 0 2px, transparent 2px 5px); opacity: 0.55; }
+.blk.sel { outline: 1.5px solid var(--accent); outline-offset: -1.5px; background: var(--set); color: var(--text); }
+.blk.selh { background: color-mix(in srgb, var(--set) 55%, #141416); }
+.blk.now { color: var(--text); }
+/* An edge to drag: where a step ends, where its hold does. */
+.grip { position: absolute; top: 3px; bottom: 3px; width: 9px; margin-left: -5px; z-index: 2; cursor: ew-resize; }
+.grip::after { content: ""; position: absolute; left: 3px; top: 2px; bottom: 2px; width: 3px; border-radius: 2px; background: var(--accent); }
+.grip:hover::after, .grip.on::after { background: #fff; }
+.head { position: absolute; top: 14px; bottom: 0; width: 2px; margin-left: -1px; background: var(--mark); pointer-events: none; z-index: 3; }
+.head::before { content: ""; position: absolute; top: -3px; left: -4px; border: 5px solid transparent; border-top-color: var(--mark); }
+.tip { position: fixed; z-index: 20; padding: 4px 9px; border-radius: 6px; background: #f4e9d8; color: #1a1a1a; font-size: 12px; pointer-events: none; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5); white-space: nowrap; }
+/* The picture's track: a row for each thing in it. */
+.lane.things { height: calc(var(--rows) * 26px + 4px); padding: 2px 0; background: none; }
+.lane.things .row { position: relative; height: 24px; margin-bottom: 2px; border-radius: 5px; background: var(--surface); overflow: hidden; }
+/* A transition: where the picture changes, with how it does. */
+.blk.mark { border: 1px solid var(--rule); border-radius: 5px; background: #232326; color: var(--text); justify-content: center; padding: 0 5px; z-index: 1; }
+.blk.mark:hover { border-color: var(--accent); color: var(--accent); }
+/* The parts of a line, to go into one at a time. */
+.tabs { display: flex; gap: 4px; margin: 0 0 12px; padding: 3px; border: 1px solid var(--rule); border-radius: 9px; background: var(--background); }
+.tabs button { flex: 1; padding: 5px 4px; border: 0; border-radius: 6px; background: none; font-size: 12.5px; color: var(--muted); }
+.tabs button.on { background: var(--set); color: var(--accent); font-weight: 600; }
+/* What was recorded over a line. */
+.blk.rec { background: #2a1f1d; color: #e2a090; }
+.blk.rec.voice { background: #1b2a20; color: var(--seen); }
+.blk.rec.voice::after { opacity: 0.25; }
+/* The library: every transition, every move of the camera, every way a
+   card comes, each with a picture. */
+#library { min-height: 0; overflow: auto; padding: 12px; border-right: 1px solid var(--rule); border-left: 0; background: var(--surface); }
+#library .tabs { margin-bottom: 10px; }
+.tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+.tile { padding: 6px 6px 5px; border-radius: 8px; background: var(--background); font-size: 11.5px; color: var(--muted); text-align: center; }
+.tile.on { border-color: var(--accent); color: var(--accent); background: var(--set); }
+.th .tag { position: absolute; right: 3px; top: 2px; font-style: normal; font-size: 10px; color: var(--accent); }
+.th { display: block; position: relative; height: 42px; margin-bottom: 4px; border-radius: 5px; background: #161618; overflow: hidden; }
+.th i { position: absolute; border-radius: 3px; }
+.th .a { background: #3a3a40; }
+.th .b { background: #6b5a48; }
+#library .hint { margin-top: 12px; }
+/* The side: the one thing that is picked. */
+aside .what { margin: 0 0 2px; font-size: 15px; font-weight: 600; }
+aside .where { margin: 0 0 14px; font-size: 12px; line-height: 1.4; color: var(--muted); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+aside .nothing { margin: 26px 0 0; font-size: 13.5px; line-height: 1.6; color: var(--muted); }
+aside .nothing b { color: var(--accent); }
+aside .hint { margin: 0 0 12px; font-size: 12px; line-height: 1.45; color: var(--muted); }
+.big { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; padding: 8px; border: 1px solid var(--accent); border-radius: 9px; background: var(--set); }
+.big .th { flex: none; width: 70px; margin: 0; }
+.big b { color: var(--accent); }
+.big b em { margin-left: 8px; font-style: normal; font-weight: 400; font-size: 11.5px; color: var(--muted); }
+.big span { display: block; font-size: 12px; line-height: 1.35; color: var(--muted); }
+.acts { display: flex; flex-wrap: wrap; gap: 7px; margin: 4px 0 12px; }
+.acts button { padding: 5px 11px; font-size: 12.5px; }
+.quiet { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--rule); font: 11.5px/1.5 var(--font); color: var(--line); word-break: break-word; }
+.quiet b { font-weight: 400; color: var(--accent); }
+/* A place to add: a + on a track, always there, faint until the pointer is
+   on its track. */
+.blk.add { border: 1px dashed #3a3a3e; border-radius: 5px; background: none; color: #55555a; justify-content: center; padding: 0; cursor: copy; font-size: 13px; }
+.lane:hover .blk.add { border-color: var(--line); color: var(--muted); }
+.blk.add:hover { border-color: var(--accent); color: var(--accent); background: var(--set); }
+.blk.add.sel { border-style: solid; border-color: var(--accent); color: var(--accent); background: var(--set); outline: none; }
+@keyframes flash { 0%, 100% { box-shadow: none; } 50% { box-shadow: 0 0 0 2px var(--accent); border-color: var(--accent); color: var(--accent); } }
+.flash { animation: flash 0.7s 2; }
+.names .tall { flex-direction: column; align-items: flex-start; justify-content: flex-start; padding-top: 2px; gap: 0; }
+.names .tall b { height: 0; overflow: visible; font-weight: 400; }
+.names .tall span { height: 26px; display: flex; align-items: center; align-self: flex-end; font-size: 10.5px; color: #48484c; }
+/* The names of the tracks, each with what adds to it where the video is. */
+.names div { justify-content: space-between; padding-right: 8px; }
+.names button { padding: 1px 6px; border-radius: 5px; font-size: 10.5px; color: var(--muted); }
+.names button:hover { border-color: var(--accent); color: var(--accent); }
+.lane .none { position: absolute; left: 10px; top: 0; bottom: 0; display: flex; align-items: center; font-size: 11.5px; color: var(--line); }
+/* What can be dragged: a move of the camera, a line, a card. */
+.blk[data-drag] { cursor: grab; }
+.lanes:active .blk[data-drag] { cursor: grabbing; }
+/* A transition the video does by itself, where no cue says one. */
+.blk.mark.auto { border-style: dashed; background: #19191b; color: var(--muted); }
+.blk.mark.thing { top: 2px; bottom: 2px; font-size: 10.5px; }
+/* The camera staying where a move left it, until the next move or scene. */
+.stay { position: absolute; top: 9px; bottom: 9px; border-radius: 0 4px 4px 0; background: repeating-linear-gradient(135deg, #26262a 0 4px, transparent 4px 9px); pointer-events: none; }
+/* The edges of a block that is picked: drag one to time it. */
+.edge { position: absolute; top: 0; bottom: 0; width: 8px; z-index: 2; cursor: ew-resize; }
+.edge.l { left: 0; }
+.edge.r { right: 0; }
+.edge::after { content: ""; position: absolute; top: 6px; bottom: 6px; width: 3px; border-radius: 2px; background: var(--accent); }
+.edge.l::after { left: 2px; }
+.edge.r::after { right: 2px; }
+.edge:hover::after { background: #fff; }
+/* Over the picture, for a right click or a long press: the camera looks
+   there. */
+.pick { position: absolute; inset: 0; border-radius: 10px; }
+/* The menu of a right click, or a long press. */
+.menu { position: fixed; z-index: 30; min-width: 190px; max-height: 70vh; overflow: auto; padding: 5px; border: 1px solid var(--line); border-radius: 9px; background: var(--raised); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.6); }
+.menu button { display: flex; align-items: center; gap: 9px; width: 100%; padding: 6px 9px; border: 0; border-radius: 6px; background: none; text-align: left; font-size: 13px; }
+.menu button svg, .menu p svg { flex: none; width: 15px; height: 15px; stroke: var(--muted); fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.menu button span { flex: 1; }
+.menu button kbd { font: 11px var(--text-font); color: var(--muted); }
+.menu button .chev { font-style: normal; color: var(--muted); }
+.menu button:hover, .menu button.open { background: var(--set); color: var(--accent); }
+.menu button:hover svg, .menu button.open svg { stroke: var(--accent); }
+.menu button.danger { color: #e48a8a; }
+.menu button.danger svg { stroke: #e48a8a; }
+.menu button.danger:hover { background: #3a1d1a; color: #ffb4a8; }
+.menu p { display: flex; align-items: center; gap: 6px; margin: 6px 6px 5px; font-size: 10.5px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+.menu p svg { width: 12px; height: 12px; }
+.menu hr { margin: 4px 6px; border: 0; border-top: 1px solid var(--rule); }
+/* A submenu: the pictures to pick from, in a grid. */
+.flyout { min-width: 0; width: 268px; padding: 8px; }
+.flyout .mtiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 4px; }
+.flyout .mtile { display: block; padding: 4px 3px 3px; border: 1px solid var(--rule); border-radius: 7px; background: var(--background); color: var(--muted); font-size: 10.5px; text-align: center; }
+.flyout .mtile .th { height: 30px; margin-bottom: 3px; }
+.flyout .mtile:hover { border-color: var(--accent); color: var(--accent); background: var(--set); }
+.flyout .mtile.on { border-color: var(--accent); color: var(--accent); }
+/* A block that comes by a transition: its words after the transition's. */
+.blk.led { padding-left: 92px; }
+/* A card's transition: in the card's colour. */
+.blk.mark.ofcard { background: var(--set); }
+.blk.mark.ofcard.auto { border-color: #4a4036; }
+/* The ends of a picked move of the camera, just outside it. */
+.grip.out { width: 11px; margin-left: -12px; }
+.grip.out.r { margin-left: 1px; }
+.grip.out::after { left: 4px; }
+/* A surface's own move, over what the surface shows on its row. */
+.lane.things .blk.move { top: 3px; bottom: 3px; padding: 0 5px; font-size: 10.5px; }
+.lane.things .blk.move.own { background: #2a2520; border-color: #4a4036; color: var(--accent); }
+.lane.things .blk.move.own.sel { border-color: var(--accent); }
+/* Where an option's value comes from: the cue's (with a way back), the
+   project's default, or the motion's own. */
+.field > label .from { margin-left: auto; padding-left: 8px; font-size: 11px; color: var(--line); white-space: nowrap; }
+.field > label .from.set { color: var(--accent); }
+.field > label .from a { color: var(--muted); text-decoration: underline; cursor: pointer; }
+.field > label .from a:hover { color: var(--text); }
+/* The library's four shelves, two by two. */
+#library .tabs { display: grid; grid-template-columns: 1fr 1fr; }
+/* Where the video ends: the tracks go on a little, to drag what ends with
+   it longer. */
+.end { position: absolute; top: 20px; bottom: 0; width: 0; border-left: 1px dashed var(--line); pointer-events: none; z-index: 2; }
+/* What animates everything: across all the picture's rows. */
+.lane.things > .blk.mark.all, .lane.things > .blk.move.all { top: 0; bottom: 0; z-index: 3; }
+/* Below the card's row, whose chips are the card's. */
+.lane.things.carded > .blk.mark.all, .lane.things.carded > .blk.move.all { top: 28px; }
+.lane.things > .blk.mark.all { border-style: solid; }
+.lane.things > .blk.mark.all.auto { border-style: dashed; }
+/* How a card or a scene comes in has its edge at its start, and how it goes
+   out at its end; where one scene turns into the next at once, both. */
+.blk.mark.in { border-left-width: 3px; }
+.blk.mark.out { border-right-width: 3px; }
+.blk.mark.cross { border-left-width: 3px; border-right-width: 3px; }
+/* Animations have a colour of their own, oxblood, apart from the picture's
+   grey and the camera's walnut: how a scene or a card comes in and goes out,
+   how one thing changes, and what a surface does in place. One the video
+   does by itself is the same colour, paler and dashed. */
+:root { --anim: #3a1d1a; --anim-rule: #6e3129; --anim-text: #efb3a8; }
+.lane[data-part="camera"] .blk.move { background: var(--set); border-color: #4a4036; color: var(--accent); }
+.lane.things .blk.mark, .lane.things .blk.move.own, .lane.things .blk.move.all { background: var(--anim); border-color: var(--anim-rule); color: var(--anim-text); }
+.lane.things .blk.mark.auto { background: #1f1413; border-color: #4d2a25; color: #b88a82; }
+.lane.things .blk.mark:hover, .lane.things .blk.move.own:hover, .lane.things .blk.move.all:hover { border-color: #c4574b; color: #ffd0c7; }
+.lane.things .blk.mark.sel, .lane.things .blk.move.own.sel, .lane.things .blk.move.all.sel { border-color: #e06a5c; box-shadow: 0 0 0 1px #e06a5c; color: #fff; }
+.lane.things .blk.mark.sel, .lane.things .blk.move.own.sel, .lane.things .blk.move.all.sel { outline-color: #e06a5c; background: #4a221e; }
+/* A surface's own animation is over the chips that stand across the rows. */
+.lane.things .row .blk.move { z-index: 4; }
+/* The calls: where steps are left out of the video, a mark on the Steps
+   track, and the Steps tab, which lists every step with the calls between. */
+.blk.leftout { top: 4px; bottom: 4px; width: auto; padding: 0 6px; gap: 3px; border: 1px dashed #5a5a5e; border-radius: 4px; background: transparent; color: var(--muted); font-size: 10.5px; z-index: 2; cursor: pointer; }
+.blk.leftout:hover { border-color: var(--accent); color: var(--accent); }
+.blk.leftout svg, .blk.call svg { width: 12px; height: 12px; stroke: currentColor; fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+/* The feature file, with what changed since the studio opened. */
+header #file { display: inline-flex; align-items: center; gap: 6px; }
+header #file svg { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 1.5; stroke-linejoin: round; }
+header #file em { font-style: normal; font-size: 11px; color: var(--seen); }
+.filedrawer { position: fixed; z-index: 25; top: 52px; right: 12px; bottom: 12px; width: min(720px, 60vw); display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6); overflow: hidden; }
+.filedrawer .fd-head { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-bottom: 1px solid var(--rule); }
+.filedrawer .fd-head b { font: 12.5px var(--font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.filedrawer .fd-sum { flex: 1; font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+.filedrawer .fd-sum i { font-style: normal; }
+.filedrawer .fd-sum .add { color: var(--seen); } .filedrawer .fd-sum .del { color: var(--failed); }
+.filedrawer .segs { display: flex; border: 1px solid var(--rule); border-radius: 6px; overflow: hidden; }
+.filedrawer .segs button { border: 0; border-radius: 0; padding: 4px 9px; font-size: 11.5px; background: none; color: var(--muted); }
+.filedrawer .segs button.on { background: var(--set); color: var(--accent); }
+.filedrawer .fd-close { padding: 2px 9px; font-size: 16px; }
+.filedrawer .fd-body { flex: 1; overflow: auto; padding: 6px 0; font: 12px/1.55 var(--font); }
+.filedrawer .dl { display: grid; grid-template-columns: 38px 38px 16px 1fr; white-space: pre; }
+.filedrawer .dl .ln { color: #55555a; text-align: right; padding-right: 8px; user-select: none; }
+.filedrawer .dl .sg { text-align: center; user-select: none; }
+.filedrawer .dl code { font: inherit; white-space: pre-wrap; padding-right: 12px; }
+.filedrawer .dl.add { background: rgba(123, 199, 146, 0.12); } .filedrawer .dl.add .sg, .filedrawer .dl.add code { color: #a5e0b6; }
+.filedrawer .dl.del { background: rgba(228, 138, 138, 0.12); } .filedrawer .dl.del .sg, .filedrawer .dl.del code { color: #f0a9a9; text-decoration: line-through; text-decoration-color: rgba(240, 169, 169, 0.5); }
+.filedrawer .dl.gap { display: block; padding: 2px 0 2px 92px; color: #55555a; }
+.filedrawer[hidden], .flyout[hidden] { display: none; }
+.flyout .fsegs { display: flex; margin-bottom: 8px; border: 1px solid var(--rule); border-radius: 7px; overflow: hidden; }
+.flyout .fsegs button { flex: 1; display: flex; align-items: center; justify-content: center; gap: 5px; padding: 5px 4px; border: 0; border-radius: 0; background: none; color: var(--muted); font-size: 11.5px; }
+.flyout .fsegs button + button { border-left: 1px solid var(--rule); }
+.flyout .fsegs button svg { width: 13px; height: 13px; stroke: currentColor; fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.flyout .fsegs button.on { background: var(--anim, #3a1d1a); color: var(--anim-text, #efb3a8); }
+/* The side: a title, and its actions as icons in the corner, named on
+   hover; short labels; what is folded says what it holds in a line. */
+#inspector { position: relative; }
+#inspector .what { padding-right: 104px; }
+#inspector .acts { position: absolute; top: 12px; right: 12px; display: flex; gap: 4px; margin: 0; }
+#inspector .acts button { width: 28px; height: 28px; padding: 0; display: grid; place-items: center; color: var(--muted); }
+#inspector .acts button:hover { color: var(--accent); border-color: var(--accent); }
+#inspector .acts button.del { color: #e48a8a; }
+#inspector .acts button.del:hover { border-color: #e48a8a; background: #3a1d1a; }
+#inspector .acts button svg, .chips button.ic svg { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.chips button.ic { display: inline-flex; align-items: center; gap: 5px; }
+.chips button.ic svg { width: 13px; height: 13px; }
+#inspector .hint:not(.keep), #library .hint { display: none; }
+#inspector .big { padding: 6px 8px; gap: 10px; }
+#inspector .big .th { width: 46px; height: 30px; }
+#inspector .field label { font-size: 11.5px; }
+#inspector .from { font-size: 10.5px; }
+#inspector .from.set a { color: var(--accent); text-decoration: none; font-size: 13px; cursor: pointer; }
+details.sec { margin-top: 10px; border-top: 1px solid var(--rule); }
+details.sec summary { display: flex; align-items: baseline; gap: 6px; padding: 8px 0 6px; cursor: pointer; list-style: none; font-size: 12px; font-weight: 600; color: var(--text); }
+details.sec summary::-webkit-details-marker { display: none; }
+details.sec summary::before { content: "▸"; width: 10px; color: var(--muted); font-weight: 400; }
+details.sec[open] summary::before { content: "▾"; }
+details.sec summary em { margin-left: auto; max-width: 62%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-style: normal; font-weight: 400; font-size: 11.5px; color: var(--muted); }
+details.sec .quiet { margin-top: 2px; }
+/* The recordings: a row for each track, a block for each take. */
+.lane.recs { height: calc(var(--rows) * 26px + 4px); padding: 2px 0; background: none; }
+.lane.recs .row { position: relative; height: 24px; margin-bottom: 2px; border-radius: 5px; background: var(--surface); overflow: hidden; }
+.blk.take { top: 3px; bottom: 3px; padding: 0 6px; border: 1px solid #5a5236; border-radius: 5px; background: #2b2a22; color: #d8cfa0; font-size: 10.5px; cursor: grab; }
+.blk.take.voice { background: #23281f; border-color: #46553a; color: #b9d4a4; }
+.blk.take.face { background: #2a2520; border-color: #4a4036; color: var(--accent); }
+.blk.take.sel { outline: 1.5px solid #f0e4b8; outline-offset: -1.5px; }
+.blk.take.live { padding: 0; border: 0; background: var(--mark); }
+.lane.things .blk.move.own.auto { border-style: dashed; background: #1f1413; border-color: #4d2a25; color: #b88a82; }
+/* The timeline's two views: the video, and the whole run. */
+.views { display: flex; padding: 2px; border: 1px solid var(--rule); border-radius: 6px; background: var(--background); }
+.zoom .views button { width: auto; height: 16px; padding: 0 6px; border: 0; border-radius: 4px; background: none; font-size: 10.5px; color: var(--muted); }
+.zoom .views button.on { background: var(--set); color: var(--accent); font-weight: 600; }
+.zoom { align-items: center; }
+.zoom.right { left: auto; right: 16px; }
+.lane .none { position: absolute; left: 8px; top: 0; bottom: 0; display: flex; align-items: center; font-size: 11px; color: var(--line); }
+/* The run: every step, the ones the video leaves out hatched. */
+.blk.step.run { border-right: 1px solid #0c0c0d; }
+.blk.step.run.out { background: repeating-linear-gradient(135deg, #18181a 0 5px, #1f1f22 5px 10px); color: #6b6b70; font-style: italic; }
+.blk.step.run.norun { background: none; border: 1px dashed #4a4a4f; color: #6b6b70; }
+.blk.step.run.failed { box-shadow: inset 0 -2px 0 var(--failed); }
+.blk.call { top: 4px; bottom: 4px; width: auto; margin-left: -1px; padding: 0 6px; gap: 4px; border: 1px solid #4a4036; border-radius: 4px; background: var(--set); color: var(--accent); font-family: var(--font); font-size: 10.5px; z-index: 2; cursor: grab; }
+.blk.call.action { border-color: #2f4a37; background: #17241b; color: var(--seen); }
+.blk.call:hover { border-color: var(--accent); }
+.blk.call.sel { outline: 1.5px solid var(--accent); outline-offset: 1px; }
+.blk.invideo { top: 6px; bottom: 6px; border-radius: 4px; background: #232326; color: var(--muted); font-family: var(--font); font-size: 10.5px; }
+.blk.card.laid { background: color-mix(in srgb, var(--set) 60%, #1c1c1f); border: 1px solid #4a4036; border-radius: 4px; top: 3px; bottom: 3px; }
+header .toggle { color: var(--muted); }
+header .toggle.on { border-color: var(--accent); color: var(--accent); background: var(--set); }
