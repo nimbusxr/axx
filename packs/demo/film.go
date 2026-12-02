@@ -242,11 +242,33 @@ func stageMux(projectDir string, st Settings, staged func() *Staged, sh *show) (
 addEventListener('error', (e) => { if (/hand\.js|three\.(module|core)\.js/.test((e.filename || '') + ((e.target && e.target.src) || ''))) { axxStage.handProblem = e.message || 'the hand\'s script did not load'; window.axxHandIs(null); } }, true);</script>`+"\n"+`<script type="module" src="hand.js"></script>`, 1)
 		}
 		out = strings.Replace(out, "<!--scenes-->", scenes.String(), 1)
+		if sh != nil {
+			// A show's page is in the person's own browser, which drops what is
+			// on its way when the machine's networks change (Docker starting
+			// the demo's services as the show opens): it loads itself again.
+			out = strings.Replace(out, "<!--again-->", showLoadsAgain, 1)
+		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		_, _ = w.Write([]byte(out))
 	})
 	return mux, prefix
 }
+
+// showLoadsAgain is what has a show's stage page load itself again, where
+// one of its scripts or stylesheets did not load and the show's server has it
+// now (the network lost it on its way): three times at the most, counted in
+// its address (again=), whose other words it keeps (the presenter's mirror).
+const showLoadsAgain = `<script>
+addEventListener('load', async () => {
+	const lost = window.__axxLost || [];
+	const url = new URL(location.href), tries = +url.searchParams.get('again') || 0;
+	if (!lost.length || tries >= 3) return;
+	const there = await Promise.all(lost.map((u) => fetch(u, { method: 'HEAD', cache: 'no-store' }).then((r) => r.ok, () => false)));
+	if (!there.some(Boolean)) return;
+	url.searchParams.set('again', String(tries + 1));
+	location.replace(url.href);
+});
+</script>`
 
 // studio is the stage open in a page of a browser of its own, to take
 // pictures of.

@@ -84,8 +84,23 @@
 		restarting: () => 'Running again from the top. The stage says "One moment".',
 		done: () => 'The scenario passed. Back and forward show it again.',
 	};
+	// What the show is now, asked again where the network dropped the asking
+	// (a browser drops what is on its way when the machine's networks change):
+	// four tries, a second or so.
+	async function now() {
+		for (let tries = 1; ; tries++) {
+			try {
+				const r = await fetch('demo.json', { cache: 'no-store' });
+				if (!r.ok) throw new Error('demo.json: ' + r.status);
+				return await r.json();
+			} catch (e) {
+				if (tries >= 4) throw e;
+				await new Promise((done) => setTimeout(done, 300));
+			}
+		}
+	}
 	async function draw() {
-		const d = await (await fetch('demo.json')).json(), l = d.live;
+		const d = await now(), l = d.live;
 		document.getElementById('state').textContent = (states[l.mode] || (() => ''))(l);
 		document.getElementById('failure').hidden = !l.failure;
 		if (l.failure) {
@@ -310,7 +325,10 @@
 	const events = new EventSource('events');
 	events.onmessage = () => { if (!ended) draw(); };
 	events.addEventListener('over', over);
-	events.onerror = () => fetch('demo.json').catch(over);
+	// A show whose server does not answer, asked again for a second or so, is
+	// over; a connection the network dropped is not, and the browser connects
+	// again by itself.
+	events.onerror = () => now().catch(over);
 	draw();
 </script>
 </body>

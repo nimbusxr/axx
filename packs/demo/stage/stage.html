@@ -18,7 +18,10 @@ addEventListener('error', (e) => {
 		// is an error of the stage, which cannot start without it; a picture
 		// is not (the screen's scene draws nothing for it).
 		const file = String(el.src || el.href).split('?')[0].split('/').pop();
-		if ((el.tagName === 'SCRIPT' || el.tagName === 'LINK') && !hand.test(file)) window.__axxErrors.push(file + ' did not load');
+		if (el.tagName === 'SCRIPT' || el.tagName === 'LINK') {
+			(window.__axxLost = window.__axxLost || []).push(String(el.src || el.href));
+			if (!hand.test(file)) window.__axxErrors.push(file + ' did not load');
+		}
 		return;
 	}
 	if (hand.test(from)) return;
@@ -30,6 +33,7 @@ addEventListener('unhandledrejection', (e) => {
 	window.__axxErrors.push(String((e.reason && e.reason.message) || e.reason) + (at ? ' (' + at[1] + ', line ' + at[2] + ')' : ''));
 });
 </script>
+<!--again-->
 <link rel="stylesheet" href="stage.css">
 <!--theme-->
 </head>

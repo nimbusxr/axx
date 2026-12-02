@@ -494,6 +494,91 @@ func TestAStageTheNetworkLostIsLoadedAgain(t *testing.T) {
 	}
 }
 
+// A show's pages are in the person's own browser, which drops what is on its
+// way when the machine's networks change, as Docker starts the demo's
+// services while the show opens. The audience's page that lost a script on
+// its way loads itself again, and a dropped connection to the show, and a
+// dropped asking after it, are no end of the show; the presenter's page too.
+func TestAShowsPagesGetPastTheNetworkDroppingThem(t *testing.T) {
+	script, err := ParseScript("features/hold.demo.feature", []byte(holdFeature), Known{})
+	if err != nil || len(script.Problems) > 0 {
+		t.Fatal(err, script.Problems)
+	}
+	sh := newShow(script, Settings{}, []*Take{holdTake()}, "Hold a parcel")
+	sh.mu.Lock()
+	sh.playFallback()
+	sh.mu.Unlock()
+	sh.dir, sh.projectDir, sh.ctx = t.TempDir(), t.TempDir(), context.Background()
+	mux, _ := stageMux(sh.projectDir, sh.st, sh.staged, sh)
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	defer sh.end()
+	suite := core.NewSuite(core.SuiteOptions{ProjectDir: sh.projectDir})
+	defer func() { _ = suite.Close(context.Background()) }()
+	// The first time each, the network drops: a script of the stage's, the
+	// connection that follows the show, and the asking after it that follows.
+	var mu sync.Mutex
+	dropped := map[string]int{}
+	drop := func(page playwright.Page, pattern string, times int) {
+		_ = page.Route(pattern, func(r playwright.Route) {
+			mu.Lock()
+			d := dropped[pattern] < times
+			if d {
+				dropped[pattern]++
+			}
+			mu.Unlock()
+			if d {
+				_ = r.Abort("connectionreset")
+				return
+			}
+			_ = r.Continue()
+		})
+	}
+	for _, at := range []string{"/", "/presenter"} {
+		page, err := webcore.OwnPage(suite, 1280, 720, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		mu.Lock()
+		dropped = map[string]int{}
+		mu.Unlock()
+		if at == "/" {
+			drop(page, "**/said.js", 1)
+		}
+		if _, err := page.Goto(srv.URL + at); err != nil {
+			t.Fatal(err)
+		}
+		ready := `() => window.axxReady === true && new URL(location.href).searchParams.get('again') === '1'`
+		if at == "/presenter" {
+			ready = `() => document.getElementById('beats').children.length > 0`
+		}
+		if _, err := page.WaitForFunction(ready, nil, playwright.PageWaitForFunctionOptions{Timeout: playwright.Float(10000)}); err != nil {
+			got, _ := page.Evaluate(`() => ({ url: location.href, ready: window.axxReady, errors: window.__axxErrors })`)
+			t.Fatalf("%s: the page did not get past a script the network dropped: %v", at, got)
+		}
+		// The connection that follows the show is dropped, and so is each
+		// one the browser makes again; and the first two times the page asks
+		// what the show is after that.
+		drop(page, "**/demo.json", 2)
+		if err := page.Route("**/events", func(r playwright.Route) { _ = r.Abort("connectionreset") }); err != nil {
+			t.Fatal(err)
+		}
+		srv.CloseClientConnections()
+		time.Sleep(2 * time.Second)
+		over, err := page.Evaluate(`() => document.body.innerText.includes('The show is over')`)
+		if err != nil || over != false {
+			t.Errorf("%s: a connection the network dropped ended the show: %v %v", at, over, err)
+		}
+		mu.Lock()
+		asked := dropped["**/demo.json"]
+		mu.Unlock()
+		if asked < 1 {
+			t.Errorf("%s: the page did not ask after the show when its connection dropped", at)
+		}
+		_ = page.Close()
+	}
+}
+
 // A project's scene that fails leaves the stage without a picture: the video
 // is not made, at once, and what failed is said with where.
 func TestAProjectsSceneThatFails(t *testing.T) {

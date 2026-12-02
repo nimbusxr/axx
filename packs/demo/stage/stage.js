@@ -234,6 +234,22 @@
 		},
 		// mark puts a word in the stage's corner, or takes it away.
 		mark(word) { if (data) data.mark = word; },
+		// what asks the stage's server for what it plays (demo.json), and asks
+		// again where the network dropped the asking: a browser drops what is
+		// on its way when the machine's networks change (Docker starting a
+		// demo's services). It gives up after four tries, a second or so.
+		async what() {
+			for (let tries = 1; ; tries++) {
+				try {
+					const r = await fetch('demo.json', { cache: 'no-store' });
+					if (!r.ok) throw new Error('demo.json: ' + r.status);
+					return await r.json();
+				} catch (e) {
+					if (tries >= 4) throw e;
+					await new Promise((done) => setTimeout(done, 300));
+				}
+			}
+		},
 		// slot tells a surface what room it has among those shown with it
 		// ("solo", or "half" beside another) and what stands beside it: its
 		// stylesheet goes by that.

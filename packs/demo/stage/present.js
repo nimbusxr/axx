@@ -265,10 +265,13 @@
 			}, 400);
 		};
 		const events = new EventSource('events');
-		events.onmessage = async () => { if (!ended) apply(await (await fetch('demo.json')).json()); };
+		events.onmessage = async () => { if (!ended) apply(await axxStage.what()); };
 		events.addEventListener('over', over);
-		// A show that went without a word (its process was stopped) is over too.
-		events.onerror = () => fetch('demo.json').catch(over);
+		// A show that went without a word (its process was stopped) is over too:
+		// one whose server does not answer, asked again for a second or so. A
+		// connection the network dropped (the machine's networks changed) is
+		// not, and the browser connects again by itself.
+		events.onerror = () => axxStage.what().catch(over);
 		apply(first).then(() => requestAnimationFrame(tick));
 	};
 })();

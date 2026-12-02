@@ -5,7 +5,7 @@
 // beat. With ?embed it is in a frame of another page, which drives it.
 (async () => {
 	axxStage.starting = 'asking for what it plays';
-	const data = await (await fetch('demo.json', { cache: 'no-store' })).json();
+	const data = await axxStage.what();
 	if (data.live) {
 		// A show before an audience plays as its run goes on (present.js).
 		await axxStage.load(data);
@@ -47,7 +47,7 @@
 				// with it where everything stands.
 				loading = true;
 				try {
-					const next = await (await fetch('demo.json', { cache: 'no-store' })).json();
+					const next = await axxStage.what();
 					await axxStage.load(next);
 					stage = next;
 					t = Math.min(t, stage.timeline.duration);
