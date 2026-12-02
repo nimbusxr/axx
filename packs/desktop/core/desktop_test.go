@@ -27,6 +27,8 @@ import (
 
 // fakeDriver runs fake apps on this machine's OS.
 type fakeDriver struct {
+	// scale is the scale its desk's display draws at: 1 when it is 0.
+	scale                                     float64
 	claims, releases, resets, starts, watches int
 	proc                                      *fakeProc
 	// envs are what each start gave the app in its environment.
@@ -75,7 +77,7 @@ func (k *fakeDesk) Screen() (Screen, error) {
 	if p := k.d.proc; p != nil && p.changing {
 		img.Set(int(p.looks.Add(1)%60), 20, color.RGBA{250, 250, 250, 255})
 	}
-	return Screen{Image: img, Scale: 1, Pointer: image.Pt(30, 20), HasPointer: true}, nil
+	return Screen{Image: img, Scale: max(1, k.d.scale), Pointer: image.Pt(30, 20), HasPointer: true, Windows: []image.Rectangle{image.Rect(8, 6, 56, 42)}}, nil
 }
 
 func (k *fakeDesk) Watch(*core.Scenario, *App) (Process, error) {
@@ -966,6 +968,103 @@ func samePixels(a, b image.Image) bool {
 		}
 	}
 	return true
+}
+
+// What watches a scenario's screens (a demo) is shown its desktop without
+// the pointer, whatever the settings keep, and is told where the pointer is
+// and where the scenario's windows are: it shows the windows, not the
+// screen, and draws the pointer itself.
+func TestWhatWatchesADesktopIsToldWhereItsWindowsAre(t *testing.T) {
+	type shown struct {
+		surface string
+		look    recording.Look
+		about   func() recording.About
+	}
+	got := make(chan shown, 1)
+	recording.Watch(func(*core.Scenario) bool { return true }, func(_ *core.Scenario, surface string, look recording.Look, about func() recording.About) {
+		got <- shown{surface, look, about}
+	})
+	t.Cleanup(func() { recording.Watch(nil, nil) })
+	p, _, _ := desk()
+	d := &fakeDriver{proc: p}
+	h := cloudtest.NewWith(t, map[string]any{"desktop-core": map[string]any{"videos": "never"}}, appcore.Pack(), Pack(), files.Pack(), fakeOS{})
+	h.Start(&core.Plan{})
+	if err := registerFake(h, &App{Name: "depot", App: "depot", Driver: d, Dir: h.Dir}); err != nil {
+		t.Fatal(err)
+	}
+	h.OK("the depot app is launched")
+	var s shown
+	select {
+	case s = <-got:
+	case <-time.After(5 * time.Second):
+		t.Fatal("what watches was shown no screen")
+	}
+	if s.surface != "desktop" || s.about == nil {
+		t.Fatalf("shown a %q, saying of itself: %v", s.surface, s.about != nil)
+	}
+	img := s.look()
+	if img == nil {
+		t.Fatal("no picture of the desktop")
+	}
+	// The fake desk's screen is of one color: a pointer drawn on it would
+	// show at its place, (30, 20).
+	if at := img.RGBAAt(31, 24); at != (color.RGBA{40, 60, 90, 255}) {
+		t.Errorf("the picture has the pointer drawn in: %v at its place", at)
+	}
+	said := s.about()
+	if said.Pointer == nil || *said.Pointer != image.Pt(30, 20) {
+		t.Errorf("the pointer: %v, want (30,20)", said.Pointer)
+	}
+	if len(said.Screens) != 1 || said.Screens[0] != image.Rect(8, 6, 56, 42) {
+		t.Errorf("the windows: %v, want the one at (8,6)-(56,42)", said.Screens)
+	}
+	if err := h.End("passed"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A display that draws at a scale has several pixels to a point. A video
+// has a pixel a point; what watches and wants the screen as fine as it is
+// (a demo) gets its every pixel, and is told the scale.
+func TestWhatWatchesADesktopGetsItsEveryPixel(t *testing.T) {
+	for _, fine := range []bool{false, true} {
+		got := make(chan func() (*image.RGBA, recording.About), 1)
+		recording.Watch(func(*core.Scenario) bool { return true }, func(_ *core.Scenario, _ string, look recording.Look, about func() recording.About) {
+			got <- func() (*image.RGBA, recording.About) { img := look(); return img, about() }
+		})
+		recording.WatchFine(func(*core.Scenario) bool { return fine })
+		p, _, _ := desk()
+		d := &fakeDriver{proc: p, scale: 2}
+		h := cloudtest.NewWith(t, map[string]any{"desktop-core": map[string]any{"videos": "never"}}, appcore.Pack(), Pack(), files.Pack(), fakeOS{})
+		h.Start(&core.Plan{})
+		if err := registerFake(h, &App{Name: "depot", App: "depot", Driver: d, Dir: h.Dir}); err != nil {
+			t.Fatal(err)
+		}
+		h.OK("the depot app is launched")
+		var see func() (*image.RGBA, recording.About)
+		select {
+		case see = <-got:
+		case <-time.After(5 * time.Second):
+			t.Fatal("what watches was shown no screen")
+		}
+		img, said := see()
+		// The fake desk's screen is 64 by 48 pixels, at a scale of 2.
+		size, scale, window, pointer := image.Pt(32, 24), 0.0, image.Rect(4, 3, 28, 21), image.Pt(15, 10)
+		if fine {
+			size, scale, window, pointer = image.Pt(64, 48), 2, image.Rect(8, 6, 56, 42), image.Pt(30, 20)
+		}
+		if img == nil || img.Bounds().Size() != size || said.Scale != scale {
+			t.Errorf("fine %v: a picture of %v at a scale of %v, want %v at %v", fine, img.Bounds().Size(), said.Scale, size, scale)
+		}
+		if len(said.Screens) != 1 || said.Screens[0] != window || said.Pointer == nil || *said.Pointer != pointer {
+			t.Errorf("fine %v: the window at %v and the pointer at %v, want %v and %v", fine, said.Screens, said.Pointer, window, pointer)
+		}
+		if err := h.End("passed"); err != nil {
+			t.Fatal(err)
+		}
+		recording.Watch(nil, nil)
+		recording.WatchFine(nil)
+	}
 }
 
 // TestRecordings keeps a trace of the app (its window after each step) and

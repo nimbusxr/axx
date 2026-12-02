@@ -1,0 +1,30 @@
+/* The queue's look: a window of the stage's colors, with a topic's records
+   in a lane and the one the step is about under it. A project's stylesheet
+   changes the colors of what it is made of (--qu-sent and the others). */
+.surface-queue { --qu-sent: var(--accent); --qu-read: var(--seen); }
+/* With the diagram it stands right under it, as wide as it. */
+.surface-queue[data-with] { justify-content: flex-start; }
+.surface-queue[data-with] .qu { max-width: none; }
+.qu { width: 100%; max-width: 150vmin; max-height: 100%; }
+/* The lane: the records in their order, the newest at its end, where the
+   next one comes. */
+.qu-lane { flex: none; display: flex; align-items: stretch; gap: 0.7vmin; padding: 1.1vmin 1.8vmin 0.9vmin; overflow: hidden; }
+.qu-more { align-self: center; font-family: var(--font); font-size: 1.3vmin; color: var(--muted); padding-right: 0.6vmin; white-space: nowrap; }
+.qu-cell { flex: 0 1 17vmin; min-width: 0; padding: 0.7vmin 1.1vmin; border: 1px solid var(--rule); border-radius: 0.7vmin; background: color-mix(in srgb, var(--background) 45%, var(--surface)); font-family: var(--font); }
+.qu-cell b { display: block; font-size: 1.25vmin; font-weight: 500; color: var(--muted); }
+.qu-cell span { display: block; margin-top: 0.2vmin; font-size: 1.5vmin; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* One the scenario published, one it found, and the one the step is about. */
+.qu-cell.sent { border-color: color-mix(in srgb, var(--qu-sent) 60%, var(--rule)); }
+.qu-cell.sent b { color: var(--qu-sent); }
+.qu-cell.read { border-color: color-mix(in srgb, var(--qu-read) calc(var(--reads, 1) * 75%), var(--rule)); background: color-mix(in srgb, var(--qu-read) calc(var(--reads, 1) * 9%), color-mix(in srgb, var(--background) 45%, var(--surface))); }
+.qu-cell.read b { color: color-mix(in srgb, var(--qu-read) calc(var(--reads, 1) * 100%), var(--muted)); }
+.qu-cell.about { box-shadow: 0 0 0 0.15vmin color-mix(in srgb, var(--text) 30%, transparent); }
+.qu-end { flex: 1 1 4vmin; min-width: 2vmin; align-self: center; height: 0; border-top: 0.2vmin dashed var(--rule); }
+/* The record the step is about: its key, where it is, and its payload. */
+.qu-about { flex: none; display: flex; align-items: baseline; gap: 1.2vmin; margin: 0.3vmin 1.8vmin 0; padding-top: 1vmin; border-top: 1px solid var(--rule); font-family: var(--font); font-size: 1.55vmin; white-space: nowrap; overflow: hidden; }
+.qu-about b { font-weight: 600; color: var(--text); }
+.qu-about span { color: var(--muted); }
+.qu-about em { margin-left: auto; font-style: normal; font-size: 1.4vmin; }
+.qu-about em.sent { color: var(--qu-sent); }
+.qu-about em.read { color: var(--qu-read); }
+.qu-body { flex: none; margin: 0.7vmin 1.8vmin 1.1vmin; font-family: var(--font); font-size: 1.4vmin; line-height: 1.34; color: var(--text); opacity: 0.9; white-space: pre; overflow: hidden; -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 6vmin), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 6vmin), transparent); }

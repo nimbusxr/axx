@@ -29,6 +29,27 @@ type Command struct {
 	// Run runs it. A returned error is reported as axx reports its own, with
 	// the command's exit code.
 	Run func(call *CommandCall) error `json:"-"`
+	// Scenarios says the command runs scenarios, as `axx run` does (its Run
+	// calls CommandCall.Run): what a pack does for every run of scenarios it
+	// then does for this command too. desktop-macos runs it under axx's
+	// launcher, as it runs `axx run` (Relauncher, RunsScenarios).
+	Scenarios bool `json:"-"`
+}
+
+type scenariosKey struct{}
+
+// WithScenarios is ctx for a command that runs scenarios: axx's own that do,
+// and a pack's that says so (Command.Scenarios).
+func WithScenarios(ctx context.Context) context.Context {
+	return context.WithValue(ctx, scenariosKey{}, true)
+}
+
+// RunsScenarios reports whether the command ctx is of runs scenarios: a
+// pack that relaunches such commands (Relauncher) asks it of the context it
+// is given.
+func RunsScenarios(ctx context.Context) bool {
+	runs, _ := ctx.Value(scenariosKey{}).(bool)
+	return runs
 }
 
 // Flag is a flag of a pack's command.

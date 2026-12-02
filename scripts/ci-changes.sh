@@ -40,7 +40,7 @@ while ! $all && ! $none && IFS= read -r f; do
       go=true
       case "$f" in
         # The demo pack films its stage in a browser: its tests run in the web job.
-        packs/web/* | packs/models/web/* | packs/demo/*) web=true ;;
+        packs/web/* | packs/models/web/* | packs/demo/* | packs/demostudio/*) web=true ;;
         packs/mobile/* | packs/models/ios/* | packs/models/android/*) mobile=true ;;
         packs/models/internal/apple/*) mobile=true desktop=true ;;
         packs/models/macos/* | packs/models/linux/* | packs/models/windows/*) desktop=true ;;

@@ -11,6 +11,10 @@
 	let data = null;
 	let mounted = {};
 	let lastSegment = -1;
+	// What changed() goes by: how many times a scene drew on a canvas, and
+	// the picture's elements as they last were.
+	let touched = 0;
+	let last = null;
 
 	const emit = (name, detail) => (handlers[name] || []).forEach((fn) => fn(detail));
 
@@ -18,7 +22,10 @@
 	const acts = (step) => (step.exchanges || []).filter((x) => x.sent || x.seen);
 	// What the scenario looks at, rather than calls: what it finds there got
 	// there by a line of the system's own.
-	const looked = (kind) => ['database', 'topic', 'broker', 'mock'].includes(kind);
+	const looked = (kind) => ['database', 'topic', 'broker', 'mock', 'log', 'trace'].includes(kind);
+	// What is no part of the system the scenario talks to, but a look at what
+	// the system did: a log, a trace. A map of the system has no box for it.
+	const beside = (kind) => ['log', 'trace'].includes(kind);
 
 	// What is happening at a moment: the exchange that plays, how far along it
 	// is, and what of it shows. Every scene draws from this, so that the video's
@@ -84,11 +91,27 @@
 		// What the scenario found there, rather than asked for.
 		now.found = !!x && (!!x.from || looked(x.kind));
 		// What of the exchange shows by now.
+		const back = now.found ? 0.38 : x && x.sent ? 0.62 : 0.36;
 		now.sent = x && x.sent && (now.over || now.phase > 0.05) ? x.sent : null;
-		now.seen = x && x.seen && (now.over || now.phase >= (now.found ? 0.38 : x.sent ? 0.62 : 0.36)) ? x.seen : null;
+		now.seen = x && x.seen && (now.over || now.phase >= back) ? x.seen : null;
+		// How far each has come into the picture, from 0 to 1: what shows it
+		// has it come in over a moment, not all at once.
+		const come = (from) => (now.over ? 1 : Math.max(0, Math.min(1, (now.phase - from) / 0.09)));
+		now.sentIn = now.sent ? come(0.05) : 0;
+		now.seenIn = now.seen ? come(back) : 0;
 		return now;
 	}
 
+	// The card before a segment that stays over it a while: until its last
+	// animation ends (until).
+	function lingeringAt(tl, index, t) {
+		for (let i = index - 1; i >= 0; i--) {
+			const s = tl.segments[i];
+			if (s.kind !== 'card') continue;
+			return s.until > t ? s : null;
+		}
+		return null;
+	}
 	// The state of a moment: everything a scene draws from.
 	function stateAt(t) {
 		const tl = data.timeline;
@@ -99,8 +122,9 @@
 		}
 		const seg = index >= 0 ? tl.segments[index] : { kind: 'hold', step: -1, start: 0, end: 0 };
 		const playing = seg.kind === 'step';
-		const span = seg.end - seg.start;
-		const progress = playing && span > 0 ? Math.min(1, (t - seg.start) / span) : 1;
+		// A step the camera comes to waits for it (lead), and plays from then.
+		const lead = playing ? seg.lead || 0 : 0, span = seg.end - seg.start - lead;
+		const progress = playing && span > 0 ? Math.max(0, Math.min(1, (t - seg.start - lead) / span)) : 1;
 		const subtitle = tl.subtitles.find((s) => s.start <= t && (t < s.end || s.end >= tl.duration));
 		const state = {
 			t, duration: tl.duration, segment: seg, segmentIndex: index,
@@ -114,6 +138,9 @@
 			// seconds: a screen shows its picture of that moment.
 			runTime: (seg.from || 0) + progress * ((seg.to || 0) - (seg.from || 0)),
 			card: seg.kind === 'card' ? seg.text : null,
+			// A card whose animations go on past its end, over what came after
+			// it, until they end.
+			lingering: seg.kind === 'card' ? null : lingeringAt(tl, index, t),
 			subtitle: subtitle ? subtitle.text : null,
 			show: seg.show && seg.show.length ? seg.show : ['diagram'],
 			take: data.take, timeline: tl, theme: data.theme || {},
@@ -121,6 +148,8 @@
 		// The steps the video has shown by now: those with time of their own in it.
 		state.filmed = new Set(tl.segments.filter((s) => s.kind === 'step' && s.start <= t).map((s) => s.step));
 		state.now = happening(state);
+		// Where the camera is, in a look that has one (camera.js).
+		state.camera = S.camera ? S.camera.at(state, data) : null;
 		return state;
 	}
 
@@ -130,6 +159,10 @@
 		mounted = {};
 		lastSegment = -1;
 		const theme = data.theme || {};
+		root.dataset.look = (data.timeline && data.timeline.look) || 'flat';
+		// Dark or light: the stylesheet has the pack's colors for each, and a
+		// project's own colors over either.
+		document.documentElement.dataset.mode = theme.mode === 'light' ? 'light' : 'dark';
 		for (const [k, v] of Object.entries(theme.colors || {})) root.style.setProperty('--' + k, v);
 		if (theme.font) root.style.setProperty('--font', theme.font);
 	}
@@ -193,17 +226,63 @@
 		},
 		// mark puts a word in the stage's corner, or takes it away.
 		mark(word) { if (data) data.mark = word; },
-		seek(t) {
+		// slot tells a surface what room it has among those shown with it
+		// ("solo", or "half" beside another) and what stands beside it: its
+		// stylesheet goes by that.
+		slot(el, name, shown) {
+			el.dataset.slot = shown.length > 1 ? 'half' : 'solo';
+			el.dataset.beside = shown.filter((n) => n !== name).join(' ');
+		},
+		// touch says that the picture changed where the page's elements do not
+		// show it: a scene that draws on a canvas calls it when it has drawn.
+		touch() { touched++; },
+		// upright reports whether the video is an upright one (a phone's): its
+		// page is taller than it is wide, and has more room down it than a
+		// wide video's.
+		upright() { return innerHeight > innerWidth; },
+		// tall reports whether a window that stands with a surface has room
+		// down the page: under it in an upright video, or at its right in a
+		// wide one (the camera says so on the window's surface: data-side).
+		tall(el) { return innerHeight > innerWidth || !!el.dataset.side; },
+		// lines is how many lines a window has room for in its surface: of
+		// the surface's height, what is left after what the window always
+		// has (taken), in lines of a height (each), both in the stage's unit
+		// (a hundredth of the page's short side) as the window draws them.
+		lines(el, win, taken, each, least, most) {
+			const unit = Math.min(innerWidth, innerHeight) / 100 * (parseFloat(getComputedStyle(win).zoom) || 1);
+			return Math.max(least, Math.min(most, Math.floor((el.clientHeight / unit - taken) / each)));
+		},
+		// changed reports whether the picture is another than when it was
+		// last asked: a video has a frame for each picture that is.
+		changed() {
+			const now = touched + ' ' + document.getElementById('stage').outerHTML;
+			const is = now !== last;
+			last = now;
+			return is;
+		},
+		// seek draws a moment. Before an audience the show's time stops at a
+		// beat and waits for the presenter, but the room does not: around is
+		// the time that goes on meanwhile, for what is only around the demo
+		// (the wind behind it). A video has one time, and around is it.
+		seek(t, around) {
 			if (!data) return;
 			const state = stateAt(t);
+			state.around = around === undefined ? state.t : around;
 			S.state = state;
 			const root = document.getElementById('stage');
-			// The surfaces the moment shows, side by side; the others are hidden.
-			for (const m of Object.values(mounted)) m.el.hidden = true;
-			if (!state.card) {
+			// With a camera, every surface stands where the camera sees it.
+			if (state.camera) {
+				S.camera.backdrop(root, state);
+				S.camera.draw(root, state, mounted, surface);
+			}
+			// Without one, the surfaces the moment shows stand side by side, and
+			// the others are hidden.
+			if (!state.camera) for (const m of Object.values(mounted)) m.el.hidden = true;
+			if (!state.camera && !state.card) {
 				for (const name of state.show) {
 					const m = surface(name, state);
 					m.el.hidden = false;
+					S.slot(m.el, name, state.show);
 					m.scene.render(m.el, state);
 				}
 			}
@@ -212,6 +291,7 @@
 			// beside it has the room it leaves.
 			root.dataset.show = state.card ? '' : state.show.join(' ');
 			(scenes.card || {}).render?.(root.querySelector('.card'), state);
+			if (state.camera) S.camera.card(root, state);
 			(scenes.subtitle || {}).render?.(root.querySelector('.subtitle'), state);
 			(scenes.ticker || {}).render?.(root.querySelector('.ticker'), state);
 			const mark = root.querySelector('.mark');
@@ -232,10 +312,23 @@
 	};
 	window.axxStage = S;
 
+	// stateAt is the state of a moment, without drawing it.
+	S.stateAt = stateAt;
+	// sceneOf is the scene that draws a surface, as it was registered.
+	S.sceneOf = (name) => scenes[name] || null;
+	// standing are the surfaces that stand with one, in a look with a camera:
+	// those its scene names (with), and those whose scenes name it
+	// (standsWith), which is how a module adds one.
+	S.standing = (name) => {
+		const named = (scenes[name] || {}).with || [];
+		return [...named, ...Object.keys(scenes).filter((n) => scenes[n].standsWith === name && !named.includes(n))].filter((n) => scenes[n]);
+	};
+
 	const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 	S.escape = esc;
 	S.acts = acts;
 	S.looked = looked;
+	S.besideTheSystem = beside;
 	// A message's body as a few lines to read: JSON laid out, long lines and
 	// long bodies cut.
 	S.pretty = (m, lines = 9, width = 56) => {
@@ -252,10 +345,29 @@
 
 	S.scene('card', {
 		render(el, state) {
-			el.hidden = !state.card;
-			if (state.card && el.dataset.text !== state.card) {
-				el.dataset.text = state.card;
-				el.innerHTML = '<p>' + esc(state.card) + '</p>';
+			// A card smaller than the picture is a surface beside the others:
+			// its words on what is behind them, as large and where its cue
+			// says. Where it goes, it keeps the words it had.
+			if (el.classList.contains('surface')) {
+				const k = state.segment && state.segment.card;
+				if (!k) return;
+				el.dataset.bg = k.background || 'blur';
+				el.dataset.place = k.place || 'right';
+				el.style.setProperty('--card-scale', String(k.scale || 0.5));
+				if (el.parentElement) el.parentElement.style.setProperty('--card-scale-of', String(k.scale || 0.5));
+				if (el.dataset.text !== k.text) {
+					el.dataset.text = k.text;
+					el.innerHTML = '<div class="laid"><p>' + esc(k.text) + '</p></div>';
+				}
+				return;
+			}
+			// A card stays over what comes after it while its animations go on,
+			// in a look that animates it.
+			const text = state.card || (state.camera && state.lingering ? state.lingering.text : null);
+			el.hidden = !text;
+			if (text && el.dataset.text !== text) {
+				el.dataset.text = text;
+				el.innerHTML = '<p>' + esc(text) + '</p>';
 			}
 		},
 	});

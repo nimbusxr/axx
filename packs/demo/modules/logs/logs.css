@@ -1,0 +1,22 @@
+/* The logs' look: a window of the stage's colors, with what was searched
+   for and the log's lines, the entry that was found marked. A project's
+   stylesheet changes the color of the mark (--lg-found). */
+.surface-logs { --lg-found: var(--seen); }
+/* With the diagram it stands right under it, as wide as it. */
+.surface-logs[data-with] { justify-content: flex-start; }
+.surface-logs[data-with] .lg { max-width: none; }
+.lg { width: 100%; max-width: 150vmin; max-height: 100%; }
+.lg-count { color: var(--lg-found); }
+/* What was searched for, as in a search field. */
+.lg-ask { flex: none; margin: 1.1vmin 1.8vmin 0.9vmin; padding: 0.7vmin 1.2vmin; border: 1px solid var(--rule); border-radius: 0.7vmin; background: color-mix(in srgb, var(--background) 45%, var(--surface)); font-family: var(--font); font-size: 1.5vmin; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lg-what { color: var(--muted); }
+.lg-pattern { color: var(--accent); }
+/* The log's lines: one that is no entry is quieter, and the entry has a
+   mark at its start. */
+.lg-lines { flex: none; padding: 0 0 1.1vmin; font-family: var(--font); font-size: 1.4vmin; line-height: 1.42; white-space: pre; overflow: hidden; -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 6vmin), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 6vmin), transparent); }
+.lg-line { display: flex; padding: 0 1.8vmin 0 0; }
+.lg-line i { flex: none; width: 0.4vmin; margin-right: 1.4vmin; }
+.lg-line span { opacity: 0.62; }
+.lg-line.found { background: color-mix(in srgb, var(--lg-found) calc(var(--found, 1) * 11%), transparent); }
+.lg-line.found i { background: color-mix(in srgb, var(--lg-found) calc(var(--found, 1) * 100%), transparent); }
+.lg-line.found span { opacity: calc(0.62 + var(--found, 1) * 0.38); }

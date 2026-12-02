@@ -45,6 +45,10 @@ func packCommand(app *App, pack string, experimental bool, c core.Command) *cobr
 		use += " " + c.Args
 	}
 	cmd := &cobra.Command{Use: use, Short: c.Short, Long: c.Long, Annotations: map[string]string{"pack": pack}}
+	if c.Scenarios {
+		// For the packs that run again the commands that run scenarios.
+		cmd.Annotations[runsScenarios] = "true"
+	}
 	values := map[string]func() string{}
 	lists := map[string]func() []string{}
 	for _, f := range c.Flags {

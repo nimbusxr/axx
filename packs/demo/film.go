@@ -48,6 +48,8 @@ type Staged struct {
 	// Diagrams are the project's diagrams, the first the one a demo starts
 	// on. With none, the diagram is of what the scenario talked to.
 	Diagrams []Diagram `json:"diagrams,omitempty"`
+	// Modules is what the modules add for their scripts, by module.
+	Modules map[string]any `json:"modules,omitempty"`
 }
 
 // stageServer serves the stage to a page, on this machine only: the pack's
@@ -62,6 +64,26 @@ func (s *stageServer) Close() { s.close() }
 // serveStage starts the stage's server. What it plays comes from staged each
 // time the page asks, so a show can change it.
 func serveStage(projectDir string, st Settings, staged func() *Staged, sh *show) (*stageServer, error) {
+	mux, prefix := stageMux(projectDir, st, staged, sh)
+	l, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		return nil, fmt.Errorf("cannot serve the demo's stage on this machine: %w", err)
+	}
+	var handler http.Handler = mux
+	if prefix != "" {
+		handler = http.StripPrefix(prefix, mux)
+	}
+	srv := &http.Server{Handler: handler, ReadHeaderTimeout: 10 * time.Second}
+	go func() { _ = srv.Serve(l) }()
+	return &stageServer{
+		URL:   "http://" + l.Addr().String() + prefix + "/",
+		close: func() { _ = srv.Close() },
+	}, nil
+}
+
+// stageMux is what the stage's server serves, and for a show the word its
+// address has, which only its pages know.
+func stageMux(projectDir string, st Settings, staged func() *Staged, sh *show) (*http.ServeMux, string) {
 	files, _ := fs.Sub(stageFiles, "stage")
 	mux := http.NewServeMux()
 	// A show's pages follow it as it changes, and take the presenter's word.
@@ -104,6 +126,7 @@ func serveStage(projectDir string, st Settings, staged func() *Staged, sh *show)
 			sh.say(r.PathValue("word"))
 			w.WriteHeader(http.StatusNoContent)
 		})
+		sh.recordRoutes(mux)
 		mux.HandleFunc("/presenter", func(w http.ResponseWriter, _ *http.Request) {
 			page, _ := fs.ReadFile(files, "presenter.html")
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -133,6 +156,17 @@ func serveStage(projectDir string, st Settings, staged func() *Staged, sh *show)
 		}
 		http.ServeFile(w, r, st.mermaid)
 	})
+	// What draws the hand that works a phone: three.js's library and the
+	// hand's model, from axx's cache (hand.go).
+	for _, name := range []string{"three.module.js", "three.core.js", "hand.glb"} {
+		mux.HandleFunc("/"+name, func(w http.ResponseWriter, r *http.Request) {
+			if st.hand == "" {
+				http.NotFound(w, r)
+				return
+			}
+			http.ServeFile(w, r, filepath.Join(st.hand, name))
+		})
+	}
 	// The pictures of the take's screens, from the demo's folder.
 	mux.HandleFunc("/footage/", func(w http.ResponseWriter, r *http.Request) {
 		rel := strings.TrimPrefix(r.URL.Path, "/footage/")
@@ -141,6 +175,17 @@ func serveStage(projectDir string, st Settings, staged func() *Staged, sh *show)
 		for _, shot := range staged().Take.Footage {
 			if shot.File == rel {
 				http.ServeFileFS(w, r, os.DirFS(st.footage), shot.File)
+				return
+			}
+		}
+		http.NotFound(w, r)
+	})
+	// What a module keeps for the demo, from its folder in the demo's.
+	mux.HandleFunc("/kept/{module}/{file...}", func(w http.ResponseWriter, r *http.Request) {
+		for _, m := range Modules() {
+			if m.Name == r.PathValue("module") && m.Data != nil && st.footage != "" {
+				w.Header().Set("Cache-Control", "no-store")
+				http.ServeFileFS(w, r, os.DirFS(filepath.Join(st.footage, m.Name)), r.PathValue("file"))
 				return
 			}
 		}
@@ -185,24 +230,20 @@ func serveStage(projectDir string, st Settings, staged func() *Staged, sh *show)
 		if st.mermaid != "" {
 			out = strings.Replace(out, "<!--mermaid-->", `<script src="mermaid.min.js"></script>`, 1)
 		}
+		if st.hand != "" {
+			// The stage waits for the hand before its first picture (the
+			// phone's scene asks for axxHand): the script that draws it is a
+			// module, which a page runs after its other scripts. A script
+			// that cannot be loaded or read leaves the stage without it,
+			// with the pointer: it does not leave the stage waiting.
+			out = strings.Replace(out, "<!--hand-->", `<script>window.axxHand = new Promise((done) => { window.axxHandIs = done; });
+addEventListener('error', (e) => { if (/hand\.js|three\.(module|core)\.js/.test((e.filename || '') + ((e.target && e.target.src) || ''))) { axxStage.handProblem = e.message || 'the hand\'s script did not load'; window.axxHandIs(null); } }, true);</script>`+"\n"+`<script type="module" src="hand.js"></script>`, 1)
+		}
 		out = strings.Replace(out, "<!--scenes-->", scenes.String(), 1)
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		_, _ = w.Write([]byte(out))
 	})
-	l, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", "127.0.0.1:0")
-	if err != nil {
-		return nil, fmt.Errorf("cannot serve the demo's stage on this machine: %w", err)
-	}
-	var handler http.Handler = mux
-	if prefix != "" {
-		handler = http.StripPrefix(prefix, mux)
-	}
-	srv := &http.Server{Handler: handler, ReadHeaderTimeout: 10 * time.Second}
-	go func() { _ = srv.Serve(l) }()
-	return &stageServer{
-		URL:   "http://" + l.Addr().String() + prefix + "/",
-		close: func() { _ = srv.Close() },
-	}, nil
+	return mux, prefix
 }
 
 // studio is the stage open in a page of a browser of its own, to take
@@ -216,7 +257,13 @@ type studio struct {
 
 // openStudio opens the stage with what it plays.
 func openStudio(ctx context.Context, projectDir string, st Settings, staged *Staged) (*studio, error) {
-	srv, err := serveStage(projectDir, st, func() *Staged { return staged }, nil)
+	return openStudioOf(ctx, projectDir, st, func() *Staged { return staged })
+}
+
+// openStudioOf opens the stage with what it plays, which may change: the
+// stage's server serves what staged gives as the page asks.
+func openStudioOf(ctx context.Context, projectDir string, st Settings, staged func() *Staged) (*studio, error) {
+	srv, err := serveStage(projectDir, st, staged, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -225,6 +272,13 @@ func openStudio(ctx context.Context, projectDir string, st Settings, staged *Sta
 	s := &studio{}
 	s.close = func() {
 		if s.page != nil {
+			// A show's page opens the presenter's in a window of its own: left
+			// open, it keeps the browser from closing for half a minute.
+			for _, other := range s.page.Context().Pages() {
+				if other != s.page {
+					_ = other.Close()
+				}
+			}
 			_ = s.page.Close()
 		}
 		_ = suite.Close(context.WithoutCancel(ctx))
@@ -239,7 +293,16 @@ func openStudio(ctx context.Context, projectDir string, st Settings, staged *Sta
 		s.close()
 		return nil, fmt.Errorf("the demo's stage did not open: %w", err)
 	}
-	if _, err := s.page.WaitForFunction("() => window.axxReady === true", nil); err != nil {
+	// The stage is ready with its first picture. One of its scripts that
+	// fails before that (a mistake in a project's own scene) leaves it
+	// without one: it says what failed then, and is not waited for.
+	const ready, failed = "() => window.axxReady === true", "() => window.axxReady === true || (window.__axxErrors || []).length > 0"
+	_, err = s.page.WaitForFunction(failed, nil)
+	if err == nil {
+		// What failed may be none of what the first picture needs.
+		_, err = s.page.WaitForFunction(ready, nil, playwright.PageWaitForFunctionOptions{Timeout: playwright.Float(3000)})
+	}
+	if err != nil {
 		err = fmt.Errorf("the demo's stage did not start: %w", stageError(s.page, err))
 		s.close()
 		return nil, err
@@ -259,13 +322,7 @@ func openStudio(ctx context.Context, projectDir string, st Settings, staged *Sta
 func (s *studio) seek(at time.Duration) (bool, error) {
 	// A frame is a picture only where the stage changed: a still stretch is
 	// one frame that lasts.
-	const seek = `(t) => {
-		axxStage.seek(t);
-		const now = document.getElementById('stage').innerHTML;
-		const changed = now !== window.__axxLast;
-		window.__axxLast = now;
-		return changed;
-	}`
+	const seek = `(t) => { axxStage.seek(t); return axxStage.changed(); }`
 	changed, err := s.page.Evaluate(seek, at.Seconds())
 	if err != nil {
 		return false, fmt.Errorf("the demo's stage failed at %s: %w", at.Round(time.Millisecond), err)
@@ -408,7 +465,8 @@ func opaque(img image.Image) image.Image {
 func stageError(page playwright.Page, err error) error {
 	said, eerr := page.Evaluate(`() => window.__axxErrors ? window.__axxErrors.join("; ") : ""`)
 	if s, _ := said.(string); eerr == nil && s != "" {
-		return fmt.Errorf("%w (%s)", err, s)
+		// What the page said is the reason; that the wait ended is not.
+		return errors.New(s)
 	}
 	return err
 }

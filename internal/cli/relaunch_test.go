@@ -24,14 +24,18 @@ var relaunchCalls struct {
 	relaunches map[string]int
 	failing    []string
 	seen       []string // each call's command and arguments
+	scenarios  []string // the commands that were said to run scenarios
 }
 
 func (relaunchProbe) Manifest() core.Manifest { return core.Manifest{Name: "relaunch-probe"} }
 
-func (relaunchProbe) Relaunch(_ context.Context, command string, args []string) (int, bool, error) {
+func (relaunchProbe) Relaunch(ctx context.Context, command string, args []string) (int, bool, error) {
 	relaunchCalls.Lock()
 	defer relaunchCalls.Unlock()
 	relaunchCalls.seen = append(relaunchCalls.seen, command+": "+strings.Join(args, " "))
+	if core.RunsScenarios(ctx) {
+		relaunchCalls.scenarios = append(relaunchCalls.scenarios, command)
+	}
 	if slices.Contains(relaunchCalls.failing, command) {
 		return 0, false, errors.New("the probe was told it cannot")
 	}
@@ -53,7 +57,7 @@ func relaunchProject(t *testing.T, packs string, relaunches map[string]int, fail
 	relaunchCalls.Unlock()
 	t.Cleanup(func() {
 		relaunchCalls.Lock()
-		relaunchCalls.relaunches, relaunchCalls.failing, relaunchCalls.seen = nil, nil, nil
+		relaunchCalls.relaunches, relaunchCalls.failing, relaunchCalls.seen, relaunchCalls.scenarios = nil, nil, nil, nil
 		relaunchCalls.Unlock()
 	})
 	takeHookEvents()
@@ -63,6 +67,25 @@ func relaunchesSeen() []string {
 	relaunchCalls.Lock()
 	defer relaunchCalls.Unlock()
 	return slices.Clone(relaunchCalls.seen)
+}
+
+// A pack that relaunches is told which of the packs' commands run scenarios
+// (core.Command.Scenarios), as `axx run` does: desktop-macos runs those under
+// axx's launcher too, and cannot tell them by their names.
+func TestAPackThatRelaunchesIsToldWhichCommandsRunScenarios(t *testing.T) {
+	relaunchProject(t, "packs:\n  - ./relaunch-probe\n  - ./command-probe\n", map[string]int{"parcels show": 0, "parcels label": 0})
+	if _, _, code := run(t, "parcels", "show", "features/none.feature"); code != 0 {
+		t.Fatalf("parcels show: exit %d", code)
+	}
+	if _, _, code := run(t, "parcels", "label", "PX-1042"); code != 0 {
+		t.Fatalf("parcels label: exit %d", code)
+	}
+	relaunchCalls.Lock()
+	said := slices.Clone(relaunchCalls.scenarios)
+	relaunchCalls.Unlock()
+	if !slices.Equal(said, []string{"parcels show"}) {
+		t.Errorf("said to run scenarios: %q, want the one that does, parcels show", said)
+	}
 }
 
 // A command a pack relaunches runs there, not here, before its hooks, and

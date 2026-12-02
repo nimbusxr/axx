@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -17,7 +18,7 @@ import (
 )
 
 func demoCommand() core.Command {
-	return core.Command{
+	c := core.Command{
 		Name: "demo", Args: "<file>",
 		Short: "Make a demo of a scenario: a video of what it did, or a live presentation",
 		Long: `Make the demo of a feature file named *.demo.feature.
@@ -50,8 +51,15 @@ The video and the take are in .axx/demo, in a folder named after the file.`,
 			{Name: "out", Short: "o", Usage: "where to write the video (default: .axx/demo/<name>/<name>.mp4)"},
 			{Name: "profile", Usage: "the profile of axx.yaml to run with"},
 		},
-		Run: runDemo,
+		// It runs its scenario, as `axx run` does.
+		Scenarios: true,
+		Run:       runDemo,
 	}
+	// The tools of the packs that build on this one, each a flag.
+	for _, t := range Tools() {
+		c.Flags = append(c.Flags, core.Flag{Name: t.Name, Bool: true, Usage: t.Usage})
+	}
+	return c
 }
 
 // Made is what `axx demo` reports.
@@ -84,6 +92,9 @@ func runDemo(call *core.CommandCall) error {
 	if err := call.Settings(&st); err != nil {
 		return err
 	}
+	if problem := st.Defaults.check(st.known().own()); problem != "" {
+		return errors.New(problem)
+	}
 	file := call.Args[0]
 	abs, err := filepath.Abs(file)
 	if err != nil {
@@ -104,6 +115,17 @@ func runDemo(call *core.CommandCall) error {
 	script, err := ParseScript(uri, src, st.known())
 	if err != nil {
 		return err
+	}
+	// A pack's tool does its own thing with the demo, mistakes in its cues
+	// and all: it may be there to mend them.
+	for _, t := range Tools() {
+		if call.Flags[t.Name] == "true" {
+			o, err := open(call, st, abs, uri, script)
+			if err != nil {
+				return err
+			}
+			return t.Run(call, o)
+		}
 	}
 	if len(script.Problems) > 0 {
 		var b strings.Builder
@@ -126,6 +148,9 @@ func runDemo(call *core.CommandCall) error {
 		}
 	}
 	if call.Flags["present"] == "true" || call.Flags["recorded"] == "true" {
+		// A show has the hand that works a phone where a video made here
+		// before has brought it.
+		st.hand = handCached()
 		return present(call, st, script, diagrams, dir, uri, abs)
 	}
 	var takes []string
@@ -145,7 +170,7 @@ func runDemo(call *core.CommandCall) error {
 		for _, f := range footage {
 			_ = os.RemoveAll(f)
 		}
-		begin(&session{dir: dir, feature: uri, stamp: stamp()})
+		begin(&session{dir: dir, feature: uri, stamp: stamp(), fine: st.fine()})
 		args := []string{abs, "--workers", "1"}
 		if p := call.Flags["profile"]; p != "" {
 			args = append(args, "--profile", p)
@@ -190,6 +215,17 @@ func runDemo(call *core.CommandCall) error {
 		rows[key] = len(films)
 		films = append(films, []*Take{take})
 	}
+	// A phone that was touched is worked by a hand, a model the stage draws:
+	// downloaded once. Without it the phone has a pointer instead.
+	if slices.ContainsFunc(films, func(of []*Take) bool { return slices.ContainsFunc(of, touched) }) {
+		hand, err := handFiles(call.Context, func() {
+			fmt.Fprintf(call.Stderr, "axx: downloading three.js %s and a hand's model, once: they draw the hand that works a phone\n", threeVersion)
+		})
+		if err != nil {
+			fmt.Fprintf(call.Stderr, "axx: the phone has a pointer instead of the hand that works it: %v\n", err)
+		}
+		st.hand = hand
+	}
 	for _, of := range films {
 		// A demo of one scenario is named after its file; of several, each
 		// video after its scenario too.
@@ -205,8 +241,8 @@ func runDemo(call *core.CommandCall) error {
 		for i, take := range of {
 			pace := st.pace()
 			pace.Row = i
-			tl := Cut(take, script, pace)
-			parts = append(parts, &Staged{Take: take, Timeline: tl, Theme: st.Theme, Diagrams: diagrams})
+			tl := CutWith(take, script, pace, st.style())
+			parts = append(parts, (&Staged{Take: take, Timeline: tl, Theme: st.Theme, Diagrams: diagrams}).with(call.ProjectDir, dir))
 			titles = append(titles, fmt.Sprintf("%s (%d of %d)", take.Scenario, i+1, len(of)))
 			seconds += tl.Duration
 		}
@@ -225,8 +261,19 @@ func runDemo(call *core.CommandCall) error {
 			return err
 		}
 		film := MadeFilm{Scenario: of[0].Scenario, Film: out, Subtitles: subtitles, Take: filepath.Join(dir, fmt.Sprintf("take-%d.json", of[0].Line)), Seconds: seconds, Chapters: len(of)}
-		if st.Soundtrack.Command != "" {
-			// The picture is made: the project's command makes its sound.
+		// The picture is made. Its sound is a pack's, where one has it (a voice
+		// recorded over the demo in the studio), or the project's command's.
+		voiced, err := voiceOf(call.Context, Voiced{ProjectDir: call.ProjectDir, Dir: dir, Video: out, Seconds: clip.Length().Seconds(), Said: Said(parts), Parts: voicedParts(parts)}, clip.Length(), call.Stderr)
+		if err != nil {
+			return fmt.Errorf("%w\n  the video is made, without sound: %s", err, out)
+		}
+		if voiced != nil {
+			if err := writeFilm(out, clip, voiced, chapters); err != nil {
+				return err
+			}
+			film.Sound = true
+		} else if st.Soundtrack.Command != "" {
+			// The project's command makes its sound.
 			fmt.Fprintf(call.Stderr, "axx: making the soundtrack of %q\n", of[0].Scenario)
 			sound, err := soundtrackOf(call.Context, call.ProjectDir, st.Soundtrack, out, subtitles, clip.Length(), call.Stderr)
 			if err != nil {
@@ -293,6 +340,7 @@ func present(call *core.CommandCall, st Settings, script *Script, diagrams []Dia
 	title := strings.TrimSuffix(filepath.Base(uri), Suffix)
 	sh := newShow(script, st, fallbacks, title)
 	sh.diagrams = diagrams
+	sh.dir, sh.projectDir, sh.ctx, sh.said = dir, call.ProjectDir, call.Context, call.Stderr
 	if recorded {
 		sh.mu.Lock()
 		sh.playFallback()
@@ -319,7 +367,7 @@ func present(call *core.CommandCall, st Settings, script *Script, diagrams []Dia
 		cancel()
 	}()
 	for !recorded {
-		begin(&session{dir: dir, feature: uri, stamp: stamp(), show: sh})
+		begin(&session{dir: dir, feature: uri, stamp: stamp(), show: sh, fine: st.fine()})
 		sh.start()
 		// Nobody but the presenter says how long a scenario may take.
 		args := []string{abs, "--workers", "1", "--set", "run.timeouts.scenario=0"}
@@ -344,9 +392,53 @@ func present(call *core.CommandCall, st Settings, script *Script, diagrams []Dia
 	sh.wait(ctx)
 	sh.end()
 	// The pages are told over the connections they hold: a moment for that,
-	// before the server goes.
+	// before the server goes. A recording that goes on is stopped, and the
+	// presenter's page sends what it recorded (the voice, the face): a few
+	// seconds for that.
 	time.Sleep(300 * time.Millisecond)
-	return nil
+	sh.mu.Lock()
+	going := sh.recording != nil
+	sh.mu.Unlock()
+	if going {
+		sh.stopRecording()
+		time.Sleep(3 * time.Second)
+	}
+	// The last recording has its video, made to its end.
+	sh.mu.Lock()
+	var pending string
+	if sh.made != nil && !sh.made.Making && !sh.made.Canceled && sh.made.File == "" && sh.made.Error == "" {
+		pending = sh.made.Stamp
+	}
+	making := sh.made != nil && sh.made.Making
+	sh.mu.Unlock()
+	if pending != "" {
+		if err := sh.makeVideo(pending); err == nil {
+			making = true
+		} else {
+			fmt.Fprintf(call.Stderr, "axx: the presentation's recording has no video: %v\n", err)
+		}
+	}
+	if making {
+		fmt.Fprintln(call.Stderr, "axx: the show is over; the presenter's page stays open while the video of its recording is made (Ctrl+C here cancels it)")
+	}
+	sh.making.Wait()
+	// The presenter's page shows what became of the video, and links it:
+	// the server stays while it is open, until it says it is done.
+	for {
+		sh.mu.Lock()
+		looked := sh.made != nil && time.Since(sh.looked) < 3*time.Second
+		sh.mu.Unlock()
+		if !looked {
+			return nil
+		}
+		select {
+		case <-sh.closed:
+			return nil
+		case <-call.Context.Done():
+			return nil
+		case <-time.After(500 * time.Millisecond):
+		}
+	}
 }
 
 // openBrowser opens an address in the person's browser, when it can.

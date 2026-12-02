@@ -80,7 +80,7 @@ func TestFeedDrawsTheScreenAndItsTouches(t *testing.T) {
 	now := time.Now()
 	f.touch(appium.Touch{From: appium.Point{X: 100, Y: 200}, To: appium.Point{X: 100, Y: 200}, At: now})
 	out := image.NewRGBA(image.Rect(0, 0, slotWidth*2, slotHeight))
-	if !f.draw(out, image.Rect(slotWidth, 0, 2*slotWidth, slotHeight), now) {
+	if !f.draw(out, image.Rect(slotWidth, 0, 2*slotWidth, slotHeight), now, true) {
 		t.Fatal("no screen drawn")
 	}
 	// 200x400 fits a 592x1280 place as 592x1184, 48 from the top.
@@ -96,9 +96,43 @@ func TestFeedDrawsTheScreenAndItsTouches(t *testing.T) {
 		t.Errorf("no tap where the finger was: %v", tap)
 	}
 	later := image.NewRGBA(out.Bounds())
-	f.draw(later, image.Rect(slotWidth, 0, 2*slotWidth, slotHeight), now.Add(time.Second))
+	f.draw(later, image.Rect(slotWidth, 0, 2*slotWidth, slotHeight), now.Add(time.Second), true)
 	if c := later.RGBAAt(slotWidth+148, 48+296); c.B < 200 || c.R < 200 {
 		t.Errorf("a tap still shows a second after: %v", c)
+	}
+}
+
+// What draws the finger itself (a demo's stage) gets the screen without the
+// touches, and where the finger is: at a tap, and as far as it has got along
+// a swipe, with how many touches there were.
+func TestAFeedSaysWhereTheFingerIs(t *testing.T) {
+	f := &feed{window: appium.Rect{Width: 400, Height: 800}}
+	f.add(testJPEG(t, 200, 400, color.RGBA{250, 250, 250, 255}))
+	place := image.Rect(slotWidth, 0, 2*slotWidth, slotHeight)
+	now := time.Now()
+	if _, _, n := f.finger(place, now); n != 0 {
+		t.Errorf("%d touches before any", n)
+	}
+	f.touch(appium.Touch{From: appium.Point{X: 100, Y: 200}, To: appium.Point{X: 100, Y: 200}, At: now})
+	out := image.NewRGBA(image.Rect(0, 0, slotWidth*2, slotHeight))
+	if !f.draw(out, place, now, false) {
+		t.Fatal("no screen drawn")
+	}
+	if tap := out.RGBAAt(slotWidth+148, 48+296); tap.R < 200 || tap.B < 200 {
+		t.Errorf("a tap is drawn in the picture without touches: %v", tap)
+	}
+	// (100, 200) of a 400x800 window is a quarter across, a quarter down
+	// its screen, which is 592x1184, 48 from the place's top.
+	if at, when, n := f.finger(place, now); at != image.Pt(slotWidth+148, 48+296) || !when.Equal(now) || n != 1 {
+		t.Errorf("the finger at %v since %v after %d touches, want %v and 1", at, when, n, image.Pt(slotWidth+148, 48+296))
+	}
+	// A swipe down the screen, half done.
+	f.touch(appium.Touch{From: appium.Point{X: 200, Y: 200}, To: appium.Point{X: 200, Y: 600}, At: now, Length: time.Second})
+	if at, _, n := f.finger(place, now.Add(500*time.Millisecond)); at != image.Pt(slotWidth+296, 48+592) || n != 2 {
+		t.Errorf("half along the swipe: the finger at %v after %d touches, want %v and 2", at, n, image.Pt(slotWidth+296, 48+592))
+	}
+	if at, _, _ := f.finger(place, now.Add(3*time.Second)); at != image.Pt(slotWidth+296, 48+888) {
+		t.Errorf("after the swipe: the finger at %v, want its end, %v", at, image.Pt(slotWidth+296, 48+888))
 	}
 }
 

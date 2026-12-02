@@ -1,0 +1,44 @@
+/* The API call's look: a window of the stage's colors, with the request in
+   a line and its body beside what came back. A project's stylesheet changes
+   the colors of the methods (--ap-get and the others). */
+.surface-api { --ap-get: var(--seen); --ap-post: var(--accent); --ap-put: var(--code-name); --ap-delete: var(--failed); }
+.ap { width: 100%; max-width: 150vmin; max-height: 100%; }
+/* The request: its method, where it goes, and the status that came back. */
+.ap-line { flex: none; display: flex; align-items: center; gap: 1.2vmin; margin: 1.5vmin 1.8vmin; padding: 0.9vmin 1.2vmin; border: 1px solid var(--rule); border-radius: 0.8vmin; background: color-mix(in srgb, var(--background) 45%, var(--surface)); font-family: var(--font); font-size: 1.9vmin; }
+.ap-method { flex: none; padding: 0.2vmin 1vmin; border-radius: 0.5vmin; font-weight: 700; color: var(--background); background: var(--ap-put); }
+.ap-method[data-method="GET"], .ap-method[data-method="HEAD"] { background: var(--ap-get); }
+.ap-method[data-method="POST"] { background: var(--ap-post); }
+.ap-method[data-method="DELETE"] { background: var(--ap-delete); }
+.ap-address { flex: 1; min-width: 0; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ap-address span { color: var(--muted); }
+.ap-status { flex: none; font-style: normal; font-weight: 700; color: var(--seen); }
+.ap-status.error, .ap-status.failed { color: var(--failed); }
+/* What was sent, and what came back. */
+.ap-panes { flex: 1 1 auto; min-height: 0; display: flex; border-top: 1px solid var(--rule); }
+.ap-pane { flex: 1 1 0; min-width: 0; padding: 1.2vmin 1.8vmin 1.6vmin; overflow: hidden; }
+.ap-seen { border-left: 1px solid var(--rule); }
+.ap-pane h6 { margin: 0 0 0.9vmin; font-family: var(--text-font); font-size: 1.4vmin; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.ap-pane pre { margin: 0; font-family: var(--font); font-size: 1.7vmin; line-height: 1.4; color: var(--text); white-space: pre; overflow: hidden; -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 5vmin), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 5vmin), transparent); }
+.ap-none { color: var(--muted); font-style: italic; }
+/* With the diagram it stands right under it, as wide as it, and smaller. */
+.surface-api[data-with] { justify-content: flex-start; }
+.surface-api[data-with] .ap { max-width: none; }
+.surface-api[data-with] .ap-line { margin: 1vmin 1.8vmin; padding: 0.6vmin 1vmin; font-size: 1.5vmin; }
+.surface-api[data-with] .ap-pane { padding: 0.9vmin 1.8vmin 1.1vmin; }
+.surface-api[data-with] .ap-pane h6 { margin-bottom: 0.5vmin; font-size: 1.15vmin; }
+.surface-api[data-with] .ap-pane pre { font-size: 1.4vmin; line-height: 1.34; }
+.surface-api[data-with] .ap-panes { flex: none; }
+/* Beside another surface its letters are smaller. */
+#stage .surface[data-slot="half"] .ap-line { font-size: 1.5vmin; }
+#stage .surface[data-slot="half"] .ap-pane pre { font-size: 1.35vmin; }
+/* In an upright video what came back is under what was sent. */
+@media (orientation: portrait) {
+	.ap-panes { flex-direction: column; }
+	.ap-pane { flex: none; }
+	.ap-seen { border-left: 0; border-top: 1px solid var(--rule); }
+}
+/* At a surface's right, in a wide video, the window is narrow and high: what
+   came back is under what was sent there too. */
+.surface-api[data-side] .ap-panes { flex-direction: column; }
+.surface-api[data-side] .ap-pane { flex: none; }
+.surface-api[data-side] .ap-seen { border-left: 0; border-top: 1px solid var(--rule); }

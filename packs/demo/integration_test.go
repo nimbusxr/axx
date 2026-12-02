@@ -5,18 +5,33 @@ package demo
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
+	"image"
+	"image/color"
+	"image/draw"
+	"image/jpeg"
+	"image/png"
+	"io"
 	"math"
+	"mime/multipart"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"testing/fstest"
 	"time"
 
-	"github.com/nimbusxr/axx/core"
+	"github.com/mxschmitt/playwright-go"
 
+	"github.com/nimbusxr/axx/core"
 	"github.com/nimbusxr/axx/packs/internal/video"
+	webcore "github.com/nimbusxr/axx/packs/web/core"
 )
 
 // shown is what the stage shows at a moment: the texts of its parts that are
@@ -161,6 +176,274 @@ axxStage.on('direction', (d) => window.saidDirections.push(d.name + ' ' + d.args
 	}
 }
 
+// Behind the set, in a look with a camera, goes the wind of axx's landing
+// page, in characters of the theme's text color, faint on its background. It
+// is drawn from the moment, so the same moment has the same picture whenever
+// it is asked for, and it changes as the video goes on. A window stands in
+// from the picture's edges, with the wind round it, and is laid out at the
+// size it shows at, not scaled, so that its letters are sharp. The flat look
+// has no wind.
+func TestWhatIsBehindTheSet(t *testing.T) {
+	src := strings.Replace(holdFeature, "# demo: [action] Ms Okafor", "# demo: [action] [show terminal] Ms Okafor", 1)
+	script, err := ParseScript("features/hold.demo.feature", []byte(src), Known{Surfaces: []string{"terminal"}})
+	if err != nil || len(script.Problems) > 0 {
+		t.Fatal(err, script.Problems)
+	}
+	take := holdTake()
+	const look = `(t) => {
+		axxStage.seek(t);
+		const el = document.querySelector('.set-behind');
+		if (!el) return { none: true };
+		const canvas = el.querySelector('canvas');
+		const px = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+		let sum = 0, drawn = 0, red = 0, tint = 0;
+		for (let i = 0; i < px.length; i += 4) {
+			if (px[i + 3] < 200) continue;
+			drawn++;
+			sum = (sum * 31 + (i / 4) * 7 + px[i]) % 1000000007;
+			red += px[i] - px[i + 2];
+			tint = Math.max(tint, Math.abs(px[i] - px[i + 1]));
+		}
+		const surface = document.querySelector('.surface-terminal'), term = surface.querySelector('.term').getBoundingClientRect(), style = getComputedStyle(surface);
+		return { sum, drawn, tint, red: drawn ? red / drawn : 0, left: term.left / innerWidth, right: term.right / innerWidth, zoom: parseFloat(style.zoom), transform: style.transform };
+	}`
+	see := func(st Settings, lookName string, at float64) map[string]any {
+		t.Helper()
+		tl := CutWith(take, script, DefaultPace, Style{Look: lookName, Move: 0.9, Transition: 0.5, Card: "blur"})
+		s, err := openStudio(context.Background(), t.TempDir(), st, &Staged{Take: take, Timeline: tl, Theme: st.Theme})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer s.close()
+		var start float64
+		for _, seg := range tl.Segments {
+			if seg.Kind == "step" {
+				start = seg.Start + seg.Lead
+				break
+			}
+		}
+		got, err := s.page.Evaluate(look, start+at)
+		if err != nil {
+			t.Fatal(err)
+		}
+		first := got.(map[string]any)
+		// Elsewhere, and back: the same moment is the same picture.
+		later, err := s.page.Evaluate(look, start+at+0.7)
+		if err != nil {
+			t.Fatal(err)
+		}
+		again, err := s.page.Evaluate(look, start+at)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if first["none"] != true {
+			if fmt.Sprint(again.(map[string]any)["sum"]) != fmt.Sprint(first["sum"]) {
+				t.Errorf("%s: the same moment has another wind: %v, then %v", lookName, first["sum"], again.(map[string]any)["sum"])
+			}
+			if fmt.Sprint(later.(map[string]any)["sum"]) == fmt.Sprint(first["sum"]) {
+				t.Errorf("%s: the wind is the same 0.7 seconds on: %v", lookName, first["sum"])
+			}
+		}
+		return first
+	}
+	num := func(v any) float64 {
+		switch n := v.(type) {
+		case int:
+			return float64(n)
+		case float64:
+			return n
+		}
+		return -1
+	}
+	// The pack's own theme: characters in grey, and the terminal in from the
+	// edges, at its size by its layout and by no transform.
+	set := see(Settings{}, LookSet, 0.6)
+	if num(set["drawn"]) < 200 || num(set["tint"]) > 6 {
+		t.Errorf("behind the set: %v, want characters in grey", set)
+	}
+	if num(set["left"]) < 0.06 || num(set["right"]) > 0.94 {
+		t.Errorf("the terminal stands from %.3f to %.3f of the picture, want it in from the edges", num(set["left"]), num(set["right"]))
+	}
+	if set["transform"] != "none" || math.Abs(num(set["zoom"])-0.9) > 0.01 {
+		t.Errorf("the terminal at rest: a transform of %v and a zoom of %v, want it laid out at nine tenths and not scaled", set["transform"], set["zoom"])
+	}
+	// A project's colors are the wind's.
+	warm := see(Settings{Theme: Theme{Colors: map[string]string{"background": "#1a0d08", "text": "#ffb080"}}}, LookSet, 0.6)
+	if num(warm["red"]) < 4 {
+		t.Errorf("behind the set, with a project's warm colors: %v", warm)
+	}
+	// The flat look has no camera, and nothing behind.
+	if flat := see(Settings{}, LookFlat, 0.6); flat["none"] != true {
+		t.Errorf("the flat look has a backdrop: %v", flat)
+	}
+}
+
+// The camera is one over the whole video, and what is behind the set is in
+// its space: a move goes on across a change of scene, and the same moment
+// seen from a camera turned has another wind behind the set.
+func TestTheCameraGoesOnAcrossScenesAndTurnsTheWind(t *testing.T) {
+	src := strings.Replace(holdFeature, "# demo: [action] Ms Okafor", "# demo: [action] [show terminal] [camera rotate left 80deg at 0.2s for 10s] Ms Okafor", 1)
+	src = strings.Replace(src, "# demo: [2s] The depot's", "# demo: [2s] [show terminal + diagram] The depot's", 1)
+	script, err := ParseScript("features/hold.demo.feature", []byte(src), Known{Surfaces: []string{"terminal"}})
+	if err != nil || len(script.Problems) > 0 {
+		t.Fatal(err, script.Problems)
+	}
+	take := holdTake()
+	tl := CutWith(take, script, DefaultPace, Settings{}.style())
+	var selection *Segment
+	for i := range tl.Segments {
+		if seg := &tl.Segments[i]; seg.Kind == "step" && seg.Step == 3 {
+			selection = seg
+		}
+	}
+	if len(tl.Camera) != 1 || selection == nil || tl.Camera[0].Start+tl.Camera[0].Over <= selection.Start+0.5 {
+		t.Fatalf("the rotate %+v, which is to go on past the change of scene at %+v", tl.Camera, selection)
+	}
+	s, err := openStudio(context.Background(), t.TempDir(), Settings{}, &Staged{Take: take, Timeline: tl})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.close()
+	turned := func(at float64) float64 {
+		t.Helper()
+		got, err := s.page.Evaluate(`(t) => { axxStage.seek(t); return parseFloat(getComputedStyle(document.getElementById('stage')).getPropertyValue('--turned')) || 0; }`, at)
+		if err != nil {
+			t.Fatal(err)
+		}
+		switch n := got.(type) {
+		case int:
+			return float64(n)
+		case float64:
+			return n
+		}
+		return 0
+	}
+	before, after := turned(selection.Start-0.1), turned(selection.Start+0.4)
+	if before == 0 || math.Abs(after) <= math.Abs(before) {
+		t.Errorf("the camera's turn just before the change of scene %.2f°, and after it %.2f°: want it going on", before, after)
+	}
+	// The same moment, from the camera as it is and from one turned: the
+	// wind behind the set is another.
+	got, err := s.page.Evaluate(`(t) => {
+		axxStage.seek(t);
+		const root = document.getElementById('stage'), canvas = document.querySelector('.set-behind canvas');
+		const sum = () => { const px = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data; let h = 0; for (let i = 0; i < px.length; i += 4) if (px[i + 3] > 200) h = (h * 31 + i) % 1000000007; return h; };
+		const state = axxStage.stateAt(t), w = canvas.width / (window.devicePixelRatio || 1), h = canvas.height / (window.devicePixelRatio || 1);
+		const I = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], c = Math.cos(0.6), sn = Math.sin(0.6);
+		const Y = [c, 0, -sn, 0, 0, 1, 0, 0, sn, 0, c, 0, 0, 0, 0, 1];
+		axxStage.behind(root, state, { looked: 0, view: { V: I, far: w * 1.5, w, x: w / 2, y: h / 2 } });
+		const plain = sum();
+		axxStage.behind(root, state, { looked: 0, view: { V: Y, far: w * 1.5, w, x: w / 2, y: h / 2 } });
+		return [plain, sum()];
+	}`, selection.Start+0.4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sums := got.([]any); fmt.Sprint(sums[0]) == fmt.Sprint(sums[1]) {
+		t.Errorf("the wind behind the set is the same seen from a camera turned: %v", sums)
+	}
+}
+
+// A stage in the light mode has the pack's colors on a light ground: its
+// windows, its letters, and the wind behind them in graphite. What stands
+// aside is paler there, not darker. A color a project sets is its own in
+// either mode.
+func TestALightStage(t *testing.T) {
+	src := strings.Replace(holdFeature, "# demo: [action] Ms Okafor", "# demo: [action] [show terminal] Ms Okafor", 1)
+	// The diagram stands aside while the terminal shows, and has the picture after.
+	src = strings.Replace(src, "# demo: [2s] The depot's", "# demo: [show diagram] [2s] The depot's", 1)
+	script, err := ParseScript("features/hold.demo.feature", []byte(src), Known{Surfaces: []string{"terminal"}})
+	if err != nil || len(script.Problems) > 0 {
+		t.Fatal(err, script.Problems)
+	}
+	take := holdTake()
+	see := func(theme Theme) map[string]any {
+		t.Helper()
+		st := Settings{Theme: theme}
+		tl := CutWith(take, script, DefaultPace, Style{Look: LookSet, Move: 0.9, Transition: 0.5, Card: "blur"})
+		s, err := openStudio(context.Background(), t.TempDir(), st, &Staged{Take: take, Timeline: tl, Theme: st.Theme})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer s.close()
+		var at float64
+		for _, seg := range tl.Segments {
+			if seg.Kind == "step" {
+				at = seg.Start + seg.Lead + 0.6
+				break
+			}
+		}
+		got, err := s.page.Evaluate(`(t) => {
+			axxStage.seek(t);
+			const lum = (c) => { const m = /rgba?\(([\d.]+)[, ]+([\d.]+)[, ]+([\d.]+)/.exec(c); return m ? (+m[1] + +m[2] + +m[3]) / 3 : -1; };
+			const term = document.querySelector('.surface-terminal .term'), aside = document.querySelector('.surface-diagram');
+			const canvas = document.querySelector('.set-behind canvas'), px = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+			let wind = 0, n = 0;
+			for (let i = 0; i < px.length; i += 4) if (px[i + 3] > 200) { wind += px[i]; n++; }
+			return { ground: lum(getComputedStyle(document.getElementById('stage')).backgroundColor), window: lum(getComputedStyle(term).backgroundColor), letters: lum(getComputedStyle(term.querySelector('.term-lines')).color), wind: n ? wind / n : -1, aside: getComputedStyle(aside).filter };
+		}`, at)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got.(map[string]any)
+	}
+	num := func(v any) float64 {
+		switch n := v.(type) {
+		case int:
+			return float64(n)
+		case float64:
+			return n
+		}
+		return -1
+	}
+	dark := see(Theme{})
+	if num(dark["ground"]) > 30 || num(dark["letters"]) < 150 || !strings.Contains(fmt.Sprint(dark["aside"]), "brightness") {
+		t.Errorf("the dark stage: %v", dark)
+	}
+	light := see(Theme{Mode: "light"})
+	if num(light["ground"]) < 200 || num(light["window"]) < 190 || num(light["letters"]) > 90 || num(light["wind"]) > 140 || num(light["wind"]) < 0 {
+		t.Errorf("the light stage: %v, want a light ground and window, dark letters, and the wind in graphite", light)
+	}
+	if aside := fmt.Sprint(light["aside"]); !strings.Contains(aside, "opacity") || strings.Contains(aside, "brightness") {
+		t.Errorf("the light stage, what stands aside: %q, want it paler and not darker", aside)
+	}
+	own := see(Theme{Mode: "light", Colors: map[string]string{"background": "#102030"}})
+	if num(own["ground"]) > 60 {
+		t.Errorf("a project's own ground in the light mode: %v", own)
+	}
+}
+
+// A project's scene that fails leaves the stage without a picture: the video
+// is not made, at once, and what failed is said with where.
+func TestAProjectsSceneThatFails(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "demo"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	scene := `axxStage.on('frame', () => { document.querySelector('.nothing-of-this-name').textContent = 'drawn'; });`
+	if err := os.WriteFile(filepath.Join(dir, "demo", "scenes.js"), []byte(scene), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	st := Settings{Scenes: []string{"demo/scenes.js"}}
+	script, err := ParseScript("features/hold.demo.feature", []byte(holdFeature), st.known())
+	if err != nil || len(script.Problems) > 0 {
+		t.Fatal(err, script.Problems)
+	}
+	take := holdTake()
+	began := time.Now()
+	s, err := openStudio(context.Background(), dir, st, &Staged{Take: take, Timeline: Cut(take, script, DefaultPace)})
+	if err == nil {
+		s.close()
+		t.Fatal("a stage whose scene fails started")
+	}
+	if !strings.Contains(err.Error(), "the demo's stage did not start") || !strings.Contains(err.Error(), "scenes.js, line 1") || !strings.Contains(err.Error(), "null") {
+		t.Errorf("a scene that fails: %v", err)
+	}
+	if took := time.Since(began); took > 15*time.Second {
+		t.Errorf("a scene that fails was waited for: %s", took.Round(time.Second))
+	}
+}
+
 // A project's diagram, written in Mermaid, is the map the demo is drawn on,
 // in characters: every box of it, the scenario's exchanges on its lines, the
 // lines a cue lights, and another diagram where a cue goes to one. A cue that
@@ -254,6 +537,240 @@ func TestAProjectsDiagrams(t *testing.T) {
 	}
 	if _, err := openStudio(ctx, t.TempDir(), st, &Staged{Take: take, Timeline: tl, Diagrams: []Diagram{{Name: "system", Source: "flowchart LR\n  a --> "}}}); err == nil || !strings.Contains(err.Error(), "the diagram system cannot be read") {
 		t.Errorf("a diagram that is no Mermaid: %v", err)
+	}
+}
+
+// An upright video (a phone's) is the same stage on a page that is taller than
+// it is wide: its short side is the wide video's, a map that is too wide for it
+// is laid out from top to bottom, what stood side by side stands one over the
+// other, and nothing is wider than the page.
+func TestAnUprightVideo(t *testing.T) {
+	ctx := context.Background()
+	system := "flowchart LR\n  shop([shop]) --> parcels\n  parcels --> parcels-db[(parcels-db)]\n  parcels -.-> address\n  parcels-db --> reports[Monthly reports]\n  shop --> reports\n"
+	src := strings.Replace(holdFeature, "# demo: [action] Ms Okafor", "# demo: [action] [as shop] Ms Okafor", 1)
+	// The same, with a picture of two surfaces.
+	beside := strings.Replace(src, "# demo: [speed 4x]", "# demo: [show terminal + diagram] [speed 4x]", 1)
+	var st Settings
+	st.Diagrams = Diagrams{Names: []string{"system"}, Files: map[string]string{"system": "system.mmd"}}
+	var err error
+	if st.mermaid, err = mermaidFile(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	take := holdTake()
+	diagrams := []Diagram{{Name: "system", Source: system}}
+	// Where each of the map's boxes is named, by the line of the map it is on,
+	// and how the picture is laid out.
+	const look = `() => {
+		const grid = document.querySelector('.surface-diagram .grid');
+		const lines = grid.innerText.split('\n'), at = {};
+		for (const name of ['shop', 'parcels', 'parcels-db', 'address', 'Monthly reports']) at[name] = lines.findIndex((l) => new RegExp('[─═╌] ' + name + ' [─═╌]').test(l));
+		const box = (sel) => { const el = document.querySelector(sel); if (!el || el.hidden || el.closest('[hidden]')) return null; const r = el.getBoundingClientRect(); return r.width ? { left: r.left, right: r.right, top: r.top, bottom: r.bottom } : null; };
+		return { at, page: [innerWidth, innerHeight], map: box('.surface-diagram .grid'), terminal: box('.surface-terminal .term'), letters: parseFloat(getComputedStyle(grid).fontSize), subtitle: box('.subtitle p'),
+			call: box('.surface-api .ap'), sent: box('.surface-api .ap-sent'), seen: box('.surface-api .ap-seen'), said: box('.subtitle') };
+	}`
+	see := func(src, size, look2 string, at func(tl *Timeline) float64) map[string]any {
+		t.Helper()
+		st := st
+		st.Size = size
+		script, err := ParseScript("features/hold.demo.feature", []byte(src), st.known())
+		if err != nil || len(script.Problems) > 0 {
+			t.Fatal(err, script.Problems)
+		}
+		tl := CutWith(take, script, DefaultPace, Style{Look: look2, Move: 0.9, Transition: 0.5, Card: "blur"})
+		s, err := openStudio(ctx, t.TempDir(), st, &Staged{Take: take, Timeline: tl, Diagrams: diagrams})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer s.close()
+		if _, err := s.seek(time.Duration(at(tl) * float64(time.Second))); err != nil {
+			t.Fatal(err)
+		}
+		got, err := s.page.Evaluate(look)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got.(map[string]any)
+	}
+	num := func(v any) float64 {
+		switch n := v.(type) {
+		case int:
+			return float64(n)
+		case float64:
+			return n
+		}
+		return -1
+	}
+	request := func(tl *Timeline) float64 {
+		for _, seg := range tl.Segments {
+			if seg.Kind == "step" {
+				return seg.End - 0.1
+			}
+		}
+		return 0
+	}
+	both := func(tl *Timeline) float64 {
+		for _, seg := range tl.Segments {
+			if len(seg.Show) == 2 {
+				return seg.End - 0.05
+			}
+		}
+		t.Fatal("no picture of two surfaces")
+		return 0
+	}
+	for _, look2 := range []string{LookSet, LookFlat} {
+		// A wide video: the map from left to right, on a page 720 high.
+		wide := see(src, "1920x1080", look2, request)
+		at := wide["at"].(map[string]any)
+		if page := wide["page"].([]any); num(page[0]) != 1280 || num(page[1]) != 720 {
+			t.Errorf("%s: a wide video's page: %v", look2, page)
+		}
+		if num(at["shop"]) < 0 || num(at["shop"]) != num(at["parcels"]) {
+			t.Errorf("%s: a wide video's map, the lines its boxes are on: %v", look2, at)
+		}
+		// An upright one: a page 720 wide, the map from top to bottom, as wide
+		// as the page at the most, its letters larger than the wide layout's
+		// would be there.
+		up := see(src, "1080x1920", look2, request)
+		at = up["at"].(map[string]any)
+		if page := up["page"].([]any); num(page[0]) != 720 || num(page[1]) != 1280 {
+			t.Errorf("%s: an upright video's page: %v", look2, page)
+		}
+		if !(num(at["shop"]) >= 0 && num(at["shop"]) < num(at["parcels"]) && num(at["parcels"]) < num(at["parcels-db"]) && num(at["parcels-db"]) == num(at["address"]) && num(at["address"]) < num(at["Monthly reports"])) {
+			t.Errorf("%s: an upright video's map, the lines its boxes are on: %v", look2, at)
+		}
+		m := up["map"].(map[string]any)
+		if num(m["left"]) < 0 || num(m["right"]) > 720 || num(up["letters"]) < 9 {
+			t.Errorf("%s: an upright video's map from %v to %v of a page 720 wide, its letters %v", look2, m["left"], m["right"], up["letters"])
+		}
+		if sub := up["subtitle"].(map[string]any); num(sub["left"]) < 0 || num(sub["right"]) > 720 {
+			t.Errorf("%s: an upright video's subtitle from %v to %v", look2, sub["left"], sub["right"])
+		}
+		// With a camera the request's window stands under the map: what came
+		// back is under what was sent there, where a wide video has the two
+		// side by side, and the window ends over the subtitle.
+		if look2 == LookSet {
+			pane := func(of map[string]any, name string) map[string]any {
+				t.Helper()
+				m, ok := of[name].(map[string]any)
+				if !ok {
+					t.Fatalf("%s: no %s of the request's window: %v", look2, name, of)
+				}
+				return m
+			}
+			if sent, seen := pane(wide, "sent"), pane(wide, "seen"); num(seen["left"]) < num(sent["right"])-1 {
+				t.Errorf("a wide video's request: what was sent %v, what came back %v, want side by side", sent, seen)
+			}
+			sent, seen, call, m := pane(up, "sent"), pane(up, "seen"), pane(up, "call"), pane(up, "map")
+			if num(seen["top"]) < num(sent["bottom"])-1 || num(call["top"]) < num(m["bottom"]) || num(call["bottom"]) > num(pane(up, "said")["top"]) || num(call["left"]) < 0 || num(call["right"]) > 720 {
+				t.Errorf("an upright video's request: what was sent %v, what came back %v, in a window %v under a map %v", sent, seen, call, m)
+			}
+		}
+		// Two surfaces: one over the other, each in the page. The map has
+		// less room there, and is laid out the way that leaves its letters
+		// larger in it: from left to right.
+		two := see(beside, "1080x1920", look2, both)
+		if at := two["at"].(map[string]any); num(at["shop"]) < 0 || num(at["shop"]) != num(at["parcels"]) {
+			t.Errorf("%s: the map beside a terminal in an upright video, the lines its boxes are on: %v", look2, at)
+		}
+		term, m2 := two["terminal"], two["map"]
+		if term == nil || m2 == nil {
+			t.Fatalf("%s: two surfaces in an upright video: the terminal %v, the map %v", look2, term, m2)
+		}
+		tr, mr := term.(map[string]any), m2.(map[string]any)
+		if (num(tr["bottom"]) > num(mr["top"]) && num(mr["bottom"]) > num(tr["top"])) || num(tr["left"]) < 0 || num(tr["right"]) > 720 || num(mr["left"]) < 0 || num(mr["right"]) > 720 {
+			t.Errorf("%s: two surfaces in an upright video: the terminal %v, the map %v", look2, tr, mr)
+		}
+	}
+}
+
+// A cue has the window of what a step sent stand at the diagram's right, in
+// a wide video: the two side by side, neither over the other, the diagram
+// drawn in the room it has left, and in the window what came back under what
+// was sent. At its left and over it are the same, the other way round. An
+// upright video has no room at the side, and keeps it under.
+func TestTheWindowStandsBesideTheDiagram(t *testing.T) {
+	ctx := context.Background()
+	system := "flowchart LR\n  shop([shop]) --> parcels\n  parcels --> parcels-db[(parcels-db)]\n  parcels -.-> address\n  parcels-db --> reports[Monthly reports]\n"
+	var st Settings
+	st.Diagrams = Diagrams{Names: []string{"system"}, Files: map[string]string{"system": "system.mmd"}}
+	var err error
+	if st.mermaid, err = mermaidFile(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	take := holdTake()
+	see := func(size, where string) map[string]map[string]any {
+		t.Helper()
+		src := strings.Replace(holdFeature, "# demo: [action] Ms Okafor", "# demo: [action] [as shop] [window "+where+"] Ms Okafor", 1)
+		script, err := ParseScript("features/hold.demo.feature", []byte(src), st.known())
+		if err != nil || len(script.Problems) > 0 {
+			t.Fatal(err, script.Problems)
+		}
+		st := st
+		st.Size = size
+		tl := CutWith(take, script, DefaultPace, Style{Look: LookSet, Move: 0.9, Transition: 0.5, Card: "blur", Mapped: true})
+		s, err := openStudio(ctx, t.TempDir(), st, &Staged{Take: take, Timeline: tl, Diagrams: []Diagram{{Name: "system", Source: system}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer s.close()
+		var at float64
+		for _, seg := range tl.Segments {
+			if seg.Kind == "step" {
+				at = seg.End - 0.1
+				break
+			}
+		}
+		if _, err := s.seek(time.Duration(at * float64(time.Second))); err != nil {
+			t.Fatal(err)
+		}
+		got, err := s.page.Evaluate(`() => {
+			const box = (sel) => { const el = document.querySelector(sel); if (!el || el.hidden || el.closest('[hidden]')) return { none: true }; const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom }; };
+			return { board: box('.surface-diagram'), map: box('.surface-diagram .grid'), call: box('.surface-api .ap'), sent: box('.surface-api .ap-sent'), seen: box('.surface-api .ap-seen'), page: { right: innerWidth, bottom: innerHeight } };
+		}`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := map[string]map[string]any{}
+		for k, v := range got.(map[string]any) {
+			out[k], _ = v.(map[string]any)
+		}
+		return out
+	}
+	num := func(v any) float64 {
+		switch n := v.(type) {
+		case int:
+			return float64(n)
+		case float64:
+			return n
+		}
+		return -1
+	}
+	wide := see("1920x1080", "right")
+	board, m, call, sent, seen := wide["board"], wide["map"], wide["call"], wide["sent"], wide["seen"]
+	if call["none"] == true || num(call["left"]) < num(board["right"]) || num(call["right"]) > num(wide["page"]["right"]) || num(call["top"]) > num(board["bottom"]) {
+		t.Errorf("a wide video: the window %v, want it at the right of the diagram's board %v", call, board)
+	}
+	if num(m["left"]) < num(board["left"]) || num(m["right"]) > num(board["right"]) {
+		t.Errorf("a wide video: the map %v does not fit its board %v", m, board)
+	}
+	if num(seen["top"]) < num(sent["bottom"])-1 {
+		t.Errorf("a wide video: what came back %v is not under what was sent %v", seen, sent)
+	}
+	left := see("1920x1080", "left")
+	if board, call, m := left["board"], left["call"], left["map"]; call["none"] == true || num(call["right"]) > num(board["left"]) || num(call["left"]) < 0 || num(call["top"]) > num(board["bottom"]) || num(m["left"]) < num(board["left"]) || num(m["right"]) > num(board["right"]) {
+		t.Errorf("a wide video: the window %v, want it at the left of the diagram's board %v, with the map %v in it", call, board, m)
+	}
+	top := see("1920x1080", "top")
+	if board, call := top["board"], top["call"]; call["none"] == true || num(call["bottom"]) > num(board["top"]) || num(call["top"]) < 0 {
+		t.Errorf("a wide video: the window %v, want it over the diagram's board %v", call, board)
+	}
+	bottom := see("1920x1080", "bottom")
+	if board, call := bottom["board"], bottom["call"]; call["none"] == true || num(call["top"]) < num(board["bottom"]) {
+		t.Errorf("a wide video: the window %v, want it under the diagram's board %v", call, board)
+	}
+	up := see("1080x1920", "right")
+	if board, call := up["board"], up["call"]; call["none"] == true || num(call["top"]) < num(board["bottom"]) {
+		t.Errorf("an upright video: the window %v, want it under the diagram's board %v", call, board)
 	}
 }
 
@@ -488,6 +1005,919 @@ func TestTheTerminalTypesTheSteps(t *testing.T) {
 	}
 }
 
+// The table, a module of the pack's: what a step found in a database is a
+// window with what it asked and the rows that came back, a column for each
+// of theirs. A cue shows it ([show table]); in a look with a camera it also
+// stands under the diagram while a selection plays, in place of the API
+// call's window, which has a request there; and none of the windows there
+// covers another.
+func TestTheTableShowsWhatASelectionFound(t *testing.T) {
+	read := func(s *studio, at float64) map[string]any {
+		t.Helper()
+		if _, err := s.seek(time.Duration(at * float64(time.Second))); err != nil {
+			t.Fatal(err)
+		}
+		got, err := s.page.Evaluate(`() => {
+			const on = (el) => !!el && !el.hidden && !el.closest('[hidden]') && getComputedStyle(el.closest('.surface')).opacity > 0.5;
+			const all = (sel) => [...document.querySelectorAll('.surface-table ' + sel)].filter(on).map((e) => e.textContent);
+			const box = (sel) => { const el = document.querySelector(sel); return on(el) ? el.getBoundingClientRect() : null; };
+			const boxes = ['.surface-diagram', '.surface-api .ap', '.surface-sent .said', '.surface-seen .said', '.surface-table .tb'].map(box).filter((b) => b);
+			let covered = 0;
+			for (const a of boxes) for (const b of boxes) if (a !== b && a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1) covered++;
+			return {
+				peer: all('.tb-peer').join(), count: all('.tb-count').join(), ask: all('.tb-ask').join(), columns: all('th:not(.tb-rest)').join('|'), cells: all('tbody td:not(.tb-rest)').join('|'),
+				by: all('td.tb-by').join('|'), sent: on(document.querySelector('.surface-sent .said')), seen: on(document.querySelector('.surface-seen .said')),
+				table: on(document.querySelector('.surface-table .tb')), covered,
+				api: on(document.querySelector('.surface-api .ap')), method: (document.querySelector('.surface-api .ap-method') || {}).textContent || '', status: (document.querySelector('.surface-api .ap-status') || {}).textContent || '',
+				// The diagram is no larger than its board.
+				fits: (() => {
+					const board = box('.surface-diagram');
+					if (!board) return true;
+					const grid = document.querySelector('.surface-diagram .grid').getBoundingClientRect();
+					return grid.top >= board.top && grid.bottom <= board.bottom && grid.left >= board.left && grid.right <= board.right;
+				})(),
+			};
+		}`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got.(map[string]any)
+	}
+	step := func(tl *Timeline, n int) Segment {
+		for _, seg := range tl.Segments {
+			if seg.Kind == "step" && seg.Step == n {
+				return seg
+			}
+		}
+		t.Fatalf("no segment of step %d", n)
+		return Segment{}
+	}
+	take := holdTake()
+	// More came back than the take has of it.
+	take.Steps[3].Exchanges[0].Seen = &core.Message{Title: "3 rows", MediaType: "application/json", Body: `[{"parcel_ref":"PX-1","until":"2026-11-27T18:00:00Z","days":3,"note":null},{"parcel_ref":"PX-1","until":"2026-12-04T18:00:00Z","days":7,"note":"again"}]`}
+
+	// A cue shows it, alone.
+	src := strings.Replace(holdFeature, "# demo: [2s] The depot's", "# demo: [2s] [show table] The depot's", 1)
+	script, err := ParseScript("features/hold.demo.feature", []byte(src), Settings{}.known())
+	if err != nil || len(script.Problems) > 0 {
+		t.Fatal(err, script.Problems)
+	}
+	tl := Cut(take, script, DefaultPace)
+	s, err := openStudio(context.Background(), t.TempDir(), Settings{}, &Staged{Take: take, Timeline: tl})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sel := step(tl, 3)
+	got := read(s, sel.Start+0.95*(sel.End-sel.Start))
+	s.close()
+	for key, want := range map[string]string{
+		"peer": "parcels-db", "count": "3 rows", "ask": "select parcels.holds where parcel_ref = PX-1",
+		"columns": "|parcel_ref|until|days|note", "by": "PX-1|PX-1",
+		"cells": "1|PX-1|2026-11-27T18:00:00Z|3|null|2|PX-1|2026-12-04T18:00:00Z|7|again|…|1 more",
+	} {
+		if got[key] != want {
+			t.Errorf("the table's %s: %q, want %q", key, got[key], want)
+		}
+	}
+
+	// With a camera, nothing said: the request has the API call's window
+	// under the diagram, once, and the selection the table in its place.
+	plain, err := ParseScript("features/hold.demo.feature", []byte(holdFeature), Settings{}.known())
+	if err != nil || len(plain.Problems) > 0 {
+		t.Fatal(err, plain.Problems)
+	}
+	st := Settings{}
+	tl = CutWith(take, plain, DefaultPace, st.style())
+	s, err = openStudio(context.Background(), t.TempDir(), st, &Staged{Take: take, Timeline: tl})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.close()
+	put := step(tl, 2)
+	if got := read(s, put.Start+put.Lead+0.4*(put.End-put.Start-put.Lead)); got["api"] != true || got["method"] != "PUT" || got["sent"] != false || got["seen"] != false || got["table"] != false || fmt.Sprint(got["covered"]) != "0" || got["fits"] != true {
+		t.Errorf("a request, under the diagram: %v", got)
+	}
+	sel = step(tl, 3)
+	if got := read(s, sel.Start+sel.Lead+0.95*(sel.End-sel.Start-sel.Lead)); got["api"] != false || got["sent"] != false || got["seen"] != false || got["table"] != true || got["count"] != "3 rows" || fmt.Sprint(got["covered"]) != "0" || got["fits"] != true {
+		t.Errorf("a selection, under the diagram: %v", got)
+	}
+}
+
+// A desktop app is its windows on the stage, and nothing of the screen
+// around them: the take says where they are in each picture, and the stage
+// shows the part of the screen they are ever in, so that a dialog that comes
+// changes nothing of the picture's size. The pointer is the stage's to draw
+// there too.
+func TestADesktopAppIsItsWindows(t *testing.T) {
+	footage := t.TempDir()
+	file := filepath.Base(drawnScreen(t, footage, "desktop"))
+	const feature = `Feature: f
+  Scenario: s
+    # demo: The clerk registers the parcel.
+    When the "Register" button is clicked in the depot app
+`
+	script, err := ParseScript("f.demo.feature", []byte(feature), Settings{}.known())
+	if err != nil || len(script.Problems) > 0 {
+		t.Fatal(err, script.Problems)
+	}
+	// The screen is 1280 by 720. The app's window is there from the start,
+	// and a dialog comes over its corner, and beyond it.
+	window, dialog := [4]int{300, 150, 640, 420}, [4]int{800, 400, 300, 200}
+	take := &Take{
+		Version: TakeVersion, Feature: "f.demo.feature", Scenario: "s", Line: 2, Passed: true,
+		Steps: []TakeStep{{Keyword: "When", Text: `the "Register" button is clicked in the depot app`, Line: 4, Pack: "desktop-linux", Status: "passed", Start: 0, End: 2}},
+		Footage: []Shot{
+			{Surface: "desktop", File: file, At: 0.05, Screens: [][4]int{window}, Pointer: []int{320, 170}},
+			{Surface: "desktop", File: file, At: 1.6, Screens: [][4]int{dialog, window}, Pointer: []int{900, 500}},
+		},
+	}
+	tl := Cut(take, script, DefaultPace)
+	var step Segment
+	for _, seg := range tl.Segments {
+		if seg.Kind == "step" {
+			step = seg
+		}
+	}
+	if !slices.Equal(step.Show, []string{"desktop"}) {
+		t.Fatalf("the step shows %v, want the desktop", step.Show)
+	}
+	s, err := openStudio(context.Background(), t.TempDir(), Settings{footage: footage}, &Staged{Take: take, Timeline: tl})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.close()
+	read := func(run float64) []float64 {
+		t.Helper()
+		at := step.Start + (run-step.From)/(step.To-step.From)*(step.End-step.Start)
+		if _, err := s.seek(time.Duration(at * float64(time.Second))); err != nil {
+			t.Fatal(err)
+		}
+		got, err := s.page.Evaluate(`() => {
+			const c = document.querySelector('.surface-desktop canvas'), ctx = c.getContext('2d'), p = document.querySelector('.surface-desktop .pointer');
+			const there = (x, y) => ctx.getImageData(x, y, 1, 1).data[3] > 200 ? 1 : 0;
+			// In the window, beside both, where the dialog comes, and at the window's very corner.
+			return [c.width, c.height, there(100, 100), there(700, 100), there(700, 350), there(1, 1), p.hidden ? 0 : 1, parseFloat(p.style.left) || 0, parseFloat(p.style.top) || 0];
+		}`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []float64
+		for _, v := range got.([]any) {
+			switch x := v.(type) {
+			case int:
+				out = append(out, float64(x))
+			case float64:
+				out = append(out, x)
+			}
+		}
+		return out
+	}
+	// The part of the screen the two are ever in: 800 by 450, from the
+	// window's corner.
+	if got := read(0.4); !slices.Equal(got[:6], []float64{800, 450, 1, 0, 0, 0}) {
+		t.Errorf("the window alone: %v, want an 800 by 450 picture with the window in it, nothing beside it or where the dialog comes, and a round corner", got[:6])
+	}
+	got := read(1.95)
+	if !slices.Equal(got[:6], []float64{800, 450, 1, 0, 1, 0}) {
+		t.Errorf("with the dialog: %v, want the same picture with the dialog in it too", got[:6])
+	}
+	if got[6] != 1 || math.Abs(got[7]-75) > 0.01 || math.Abs(got[8]-(500.0-150)/450*100) > 0.01 {
+		t.Errorf("the pointer: shown %v at %v%%, %v%% of the picture, want 75%%, 77.78%%", got[6], got[7], got[8])
+	}
+}
+
+// A hand works a phone on the stage, where the take has the finger apart
+// from the phone's pictures: it is not there for what a step did with the
+// camera off, it comes for a touch and is there, touching, as the step
+// touches, and it goes again when it has nothing more to touch for a while.
+func TestAHandWorksAPhone(t *testing.T) {
+	footage := t.TempDir()
+	file := filepath.Base(drawnScreen(t, footage, "phone"))
+	const feature = `Feature: f
+  Scenario: s
+    # demo: [cut]
+    Given the "Sign in" button is tapped in the courier app
+    # demo: [action] The courier opens the parcel.
+    When the "PX-1" list item is tapped in the courier app
+    # demo: And marks it delivered.
+    And the "Mark delivered" button is tapped in the courier app
+`
+	script, err := ParseScript("f.demo.feature", []byte(feature), Settings{}.known())
+	if err != nil || len(script.Problems) > 0 {
+		t.Fatal(err, script.Problems)
+	}
+	step := func(line int, text string, start, end float64) TakeStep {
+		return TakeStep{Keyword: "When", Text: text, Line: line, Pack: "mobile-android", Status: "passed", Start: start, End: end}
+	}
+	// The phone's picture is 592 by 1280.
+	take := &Take{
+		Version: TakeVersion, Feature: "f.demo.feature", Scenario: "s", Line: 2, Passed: true,
+		Steps: []TakeStep{
+			step(4, `the "Sign in" button is tapped in the courier app`, 0, 1),
+			step(6, `the "PX-1" list item is tapped in the courier app`, 1, 6),
+			step(8, `the "Mark delivered" button is tapped in the courier app`, 6, 8),
+		},
+		Footage: []Shot{
+			{Surface: "phone", File: file, At: 0.05},
+			{Surface: "phone", File: file, At: 0.5, Pointer: []int{296, 1000}, Presses: 1},
+			{Surface: "phone", File: file, At: 1.6, Pointer: []int{148, 320}, Presses: 2},
+			{Surface: "phone", File: file, At: 6.8, Pointer: []int{296, 960}, Presses: 3},
+		},
+	}
+	tl := Cut(take, script, DefaultPace)
+	var opens, marks Segment
+	for _, seg := range tl.Segments {
+		switch {
+		case seg.Kind == "step" && seg.Step == 1:
+			opens = seg
+		case seg.Kind == "step" && seg.Step == 2:
+			marks = seg
+		case seg.Kind == "step" && seg.Step == 0:
+			t.Fatalf("the step the camera was off for has time in the video: %+v", seg)
+		}
+	}
+	at := func(seg Segment, run float64) float64 {
+		return seg.Start + (run-seg.From)/(seg.To-seg.From)*(seg.End-seg.Start)
+	}
+	if gap := at(marks, 6.8) - at(opens, 1.6); !(gap > 3.6) {
+		t.Fatalf("the two touches are %.1f s apart in the video: the test wants them further apart than a hand stays", gap)
+	}
+	s, err := openStudio(context.Background(), t.TempDir(), Settings{footage: footage}, &Staged{Take: take, Timeline: tl})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.close()
+	read := func(video float64) (shows bool, x, y float64, press bool) {
+		t.Helper()
+		if _, err := s.seek(time.Duration(video * float64(time.Second))); err != nil {
+			t.Fatal(err)
+		}
+		got, err := s.page.Evaluate(`() => {
+			const h = document.querySelector('.surface-phone .hand');
+			return [!h.hidden, parseFloat(h.style.left) || 0, parseFloat(h.style.top) || 0, h.dataset.press === 'on', !!h.closest('.phone-screen')];
+		}`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		a := got.([]any)
+		n := func(v any) float64 {
+			switch x := v.(type) {
+			case int:
+				return float64(x)
+			case float64:
+				return x
+			}
+			return 0
+		}
+		if a[4] != true {
+			t.Fatal("the hand is not on the phone's screen")
+		}
+		return a[0] == true, n(a[1]), n(a[2]), a[3] == true
+	}
+	near := func(a, b float64) bool { return math.Abs(a-b) < 0.01 }
+	// Nothing of the touch the camera was off for.
+	if shows, _, _, _ := read(at(opens, 1.6) - 0.9); shows {
+		t.Error("a hand where the camera was off for the touch")
+	}
+	// On its way for the first touch the video shows, and there as it is made.
+	if shows, _, _, press := read(at(opens, 1.6) - 0.3); !shows || press {
+		t.Errorf("coming for the touch: shown %v, touching %v", shows, press)
+	}
+	if shows, x, y, press := read(at(opens, 1.6) + 0.05); !shows || !near(x, 25) || !near(y, 25) || !press {
+		t.Errorf("at the touch: shown %v at %v%%, %v%% (want 25%%, 25%%), touching %v", shows, x, y, press)
+	}
+	// Gone, with nothing to touch for a while; and back for the next touch.
+	if shows, _, _, _ := read(at(opens, 1.6) + 2); shows {
+		t.Error("the hand stays over the screen with nothing to touch")
+	}
+	if shows, x, y, press := read(at(marks, 6.8) + 0.05); !shows || !near(x, 50) || !near(y, 75) || !press {
+		t.Errorf("at the next touch: shown %v at %v%%, %v%% (want 50%%, 75%%), touching %v", shows, x, y, press)
+	}
+}
+
+// Where the stage has the model of a hand (hand.go: downloaded once, and
+// pinned), that is the hand that works a phone: a hand sketched in
+// pencil, seen through, over the stage, with its forefinger's tip where the
+// run touched, and gone when it has nothing to touch. The pointer then
+// only marks the place. A hand that could not be drawn says why.
+func TestTheHandIsAModelOfOne(t *testing.T) {
+	ctx := context.Background()
+	hand, err := handFiles(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"three.module.js", "three.core.js", "hand.glb"} {
+		if info, err := os.Stat(filepath.Join(hand, name)); err != nil || info.Size() == 0 {
+			t.Fatalf("the hand's %s: %v", name, err)
+		}
+	}
+	footage := t.TempDir()
+	take := reelTake(t, footage)
+	tl := reelTimeline(LookSet)
+	var phone Segment
+	for _, seg := range tl.Segments {
+		if seg.Kind == "step" && seg.Step == 3 {
+			phone = seg
+		}
+	}
+	s, err := openStudio(ctx, t.TempDir(), Settings{footage: footage, hand: hand}, &Staged{Take: take, Timeline: tl})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.close()
+	at := func(run float64) float64 {
+		return phone.Start + (run-phone.From)/(phone.To-phone.From)*(phone.End-phone.Start)
+	}
+	// The nails and the wrinkles marked on the hand are drawn after the hand,
+	// which hides those behind it: a curled finger's nail does not show
+	// through the back of the hand.
+	order, err := s.page.Evaluate(`async () => {
+		const hand = (await window.axxHand).made.hand;
+		let marks = 0, after = 0;
+		hand.root.traverse((o) => { if (o.isMesh && o !== hand.mesh) { marks++; if (o.renderOrder > hand.mesh.renderOrder) after++; } });
+		return [marks, after];
+	}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, ok := order.([]any); !ok || len(got) != 2 || fmt.Sprint(got[0]) == "0" || fmt.Sprint(got[0]) != fmt.Sprint(got[1]) {
+		t.Errorf("the hand's marks, and those drawn after the hand: %v, want every one of them", order)
+	}
+	// What is drawn of the hand, which the screen shows through: whether its
+	// canvas shows, how much of it is painted at all, and whether it is
+	// painted just below and right of the finger's
+	// tip, where the finger is, and not further up and left of it, where
+	// nothing of a hand is.
+	read := func(video float64) map[string]any {
+		t.Helper()
+		if _, err := s.seek(time.Duration(video * float64(time.Second))); err != nil {
+			t.Fatal(err)
+		}
+		got, err := s.page.Evaluate(`() => {
+			const c = document.querySelector('.hand-model'), mark = document.querySelector('.surface-phone .hand');
+			if (!c || c.hidden) return { shown: false, problem: axxStage.handProblem || '', flat: !!mark && !mark.hidden && getComputedStyle(mark.querySelector('svg')).display !== 'none' };
+			const copy = document.createElement('canvas');
+			copy.width = c.width; copy.height = c.height;
+			const ctx = copy.getContext('2d');
+			ctx.drawImage(c, 0, 0);
+			const data = ctx.getImageData(0, 0, c.width, c.height).data;
+			let painted = 0;
+			for (let i = 3; i < data.length; i += 4) if (data[i] > 3) painted++;
+			const r = c.getBoundingClientRect(), m = mark.getBoundingClientRect(), k = c.width / r.width;
+			const there = (dx, dy) => data[(Math.round((m.top - r.top + dy) * k) * c.width + Math.round((m.left - r.left + dx) * k)) * 4 + 3] > 3;
+			return { shown: true, problem: axxStage.handProblem || '', share: painted / (c.width * c.height), finger: there(3, 8), beside: there(-45, -45), flat: getComputedStyle(mark.querySelector('svg')).display !== 'none' };
+		}`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got.(map[string]any)
+	}
+	if got := read(at(4.6) - 1.2); got["shown"] != false || got["flat"] != false {
+		t.Errorf("before the first touch: %v, want no hand", got)
+	}
+	got := read(at(4.6) + 0.05)
+	share, _ := got["share"].(float64)
+	if got["shown"] != true || got["finger"] != true || got["beside"] != false || got["flat"] != false || share < 0.02 || share > 0.5 {
+		t.Errorf("at the touch: %v, want the model's forefinger at the touch, of a hand's size, and no flat hand", got)
+	}
+}
+
+// A stage whose hand cannot be loaded (its library is not there, or cannot
+// be read) does not wait for it: it starts, says why, and draws the flat
+// hand.
+func TestAStageWhoseHandDoesNotLoad(t *testing.T) {
+	for name, files := range map[string]map[string]string{
+		"missing":    {},
+		"unreadable": {"three.module.js": "this is no script (", "three.core.js": "", "hand.glb": ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			hand := t.TempDir()
+			for file, body := range files {
+				if err := os.WriteFile(filepath.Join(hand, file), []byte(body), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			footage := t.TempDir()
+			take := reelTake(t, footage)
+			tl := reelTimeline(LookSet)
+			var phone Segment
+			for _, seg := range tl.Segments {
+				if seg.Kind == "step" && seg.Step == 3 {
+					phone = seg
+				}
+			}
+			s, err := openStudio(context.Background(), t.TempDir(), Settings{footage: footage, hand: hand}, &Staged{Take: take, Timeline: tl})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer s.close()
+			at := phone.Start + (4.6-phone.From)/(phone.To-phone.From)*(phone.End-phone.Start) + 0.05
+			if _, err := s.seek(time.Duration(at * float64(time.Second))); err != nil {
+				t.Fatal(err)
+			}
+			got, err := s.page.Evaluate(`() => {
+				const mark = document.querySelector('.surface-phone .hand');
+				return [!!mark && !mark.hidden && getComputedStyle(mark.querySelector('svg')).display !== 'none', !!document.querySelector('.hand-model'), axxStage.handProblem || ''];
+			}`)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if a := got.([]any); a[0] != true || a[1] != false || a[2] == "" {
+				t.Errorf("the flat hand shown: %v; a model's canvas: %v; why: %q", a[0], a[1], a[2])
+			}
+		})
+	}
+}
+
+// A page's pointer is the stage's to draw, where the take has it apart from
+// the page's pictures: it is not there before a step acted, it sets off
+// before the next step acts and is where that step acts as it does, and a
+// press leaves a ring for a moment.
+func TestTheStageMovesAPagesPointer(t *testing.T) {
+	footage := t.TempDir()
+	take := reelTake(t, footage)
+	tl := reelTimeline(LookSet)
+	var page Segment
+	for _, seg := range tl.Segments {
+		if seg.Kind == "step" && seg.Step == 2 {
+			page = seg
+		}
+	}
+	st := Settings{footage: footage}
+	s, err := openStudio(context.Background(), t.TempDir(), st, &Staged{Take: take, Timeline: tl})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.close()
+	// The moment of the video the page's picture is of a moment of the run.
+	at := func(run float64) float64 {
+		return page.Start + (run-page.From)/(page.To-page.From)*(page.End-page.Start)
+	}
+	read := func(video float64) (shows bool, x, y float64, press bool) {
+		t.Helper()
+		if _, err := s.seek(time.Duration(video * float64(time.Second))); err != nil {
+			t.Fatal(err)
+		}
+		got, err := s.page.Evaluate(`() => {
+			const p = document.querySelector('.surface-browser .pointer'), page = document.querySelector('.surface-browser .win-page');
+			return [!p.hidden, parseFloat(p.style.left) || 0, parseFloat(p.style.top) || 0, p.dataset.press === 'on', page.contains(p)];
+		}`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		a := got.([]any)
+		n := func(v any) float64 {
+			switch x := v.(type) {
+			case int:
+				return float64(x)
+			case float64:
+				return x
+			}
+			return 0
+		}
+		if a[4] != true {
+			t.Fatal("the pointer is not over the page")
+		}
+		return a[0] == true, n(a[1]), n(a[2]), a[3] == true
+	}
+	near := func(a, b float64) bool { return math.Abs(a-b) < 0.01 }
+	// The picture is 1280 by 720: the field is at 420, 200, the button at 900, 520.
+	fieldX, fieldY, buttonX, buttonY := 420.0/1280*100, 200.0/720*100, 900.0/1280*100, 520.0/720*100
+	if shows, _, _, _ := read(at(2.5) - 0.6); shows {
+		t.Error("a pointer before any step acted")
+	}
+	if shows, x, y, press := read(at(2.5) + 0.05); !shows || !near(x, fieldX) || !near(y, fieldY) || press {
+		t.Errorf("at the field: shows %v at %v, %v (want %v, %v), pressing %v", shows, x, y, fieldX, fieldY, press)
+	}
+	// On its way to the button, before the step that presses it acts.
+	if _, x, y, press := read(at(3.3) - 0.2); !(x > fieldX+1 && x < buttonX-1 && y > fieldY+1 && y < buttonY-1) || press {
+		t.Errorf("on its way: at %v, %v, between %v, %v and %v, %v; pressing %v", x, y, fieldX, fieldY, buttonX, buttonY, press)
+	}
+	if _, x, y, press := read(at(3.3) + 0.05); !near(x, buttonX) || !near(y, buttonY) || !press {
+		t.Errorf("at the button as the step acts: at %v, %v (want %v, %v), pressing %v", x, y, buttonX, buttonY, press)
+	}
+	if _, x, _, press := read(at(3.3) + 0.8); !near(x, buttonX) || press {
+		t.Errorf("after the press: at %v, pressing %v", x, press)
+	}
+}
+
+// The stage colors a text by its language (axxStage.colour): each piece of
+// it is what its language's rules say, a text that was cut short is still
+// what it began as, and a project's script adds a language of its own, which
+// a file's name then finds.
+func TestTheStageColorsATextByItsLanguage(t *testing.T) {
+	dir := t.TempDir()
+	own := `axxStage.language('ledger', { files: /\.ledger$/, rules: [['comment', /;.*/], ['number', /-?\d+\.\d\d/]] });`
+	if err := os.WriteFile(filepath.Join(dir, "ledger.js"), []byte(own), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	st := Settings{Scenes: []string{"ledger.js"}}
+	script, err := ParseScript("features/hold.demo.feature", []byte(holdFeature), st.known())
+	if err != nil || len(script.Problems) > 0 {
+		t.Fatal(err, script.Problems)
+	}
+	take := holdTake()
+	s, err := openStudio(context.Background(), dir, st, &Staged{Take: take, Timeline: Cut(take, script, DefaultPace)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.close()
+	// Each text as its pieces: what each is, and its text.
+	read := func(text, language string) string {
+		t.Helper()
+		got, err := s.page.Evaluate(`([text, language]) => {
+			const el = document.createElement('div');
+			el.innerHTML = axxStage.colour(text, language);
+			return [...el.childNodes].filter((n) => n.textContent.trim()).map((n) => (n.className ? n.className.slice(2) : 'plain') + ':' + n.textContent.trim()).join(' ');
+		}`, []any{text, language})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got.(string)
+	}
+	for _, c := range []struct{ language, text, want string }{
+		{"json", `{"until": "Friday", "days": 3, "held": true}`, `sign:{ name:"until" sign:: string:"Friday" sign:, name:"days" sign:: number:3 sign:, name:"held" sign:: value:true sign:}`},
+		// A line that was cut is still a string.
+		{"json", `  "reason": "Recipient is aw…`, `name:"reason" sign:: string:"Recipient is aw…`},
+		{"yaml", "packs:\n  - name: demo # ours\n    size: 1080", `name:packs sign:: sign:- name:name sign:: plain:demo comment:# ours name:size sign:: number:1080`},
+		{"go", "func hold(ref string) error { return nil } // held", `keyword:func call:hold sign:( plain:ref type:string sign:) type:error sign:{ keyword:return value:nil sign:} comment:// held`},
+		{"shell", `curl -X PUT 'http://localhost:8080/hold' | jq .status # ask`, `call:curl type:-X plain:PUT string:'http://localhost:8080/hold' sign:| call:jq plain:.status comment:# ask`},
+		// A command as far as it is typed.
+		{"shell", `curl -d '{"until"`, `call:curl type:-d string:'{"until"`},
+		{"sql", "SELECT ref, count(*) FROM holds WHERE day = 'Friday' -- all", `keyword:SELECT plain:ref sign:, call:count sign:( sign:* sign:) keyword:FROM plain:holds keyword:WHERE plain:day sign:= string:'Friday' comment:-- all`},
+		{"javascript", "const held = await hold(`PX-${n}`); // go", "keyword:const plain:held sign:= keyword:await call:hold sign:( string:`PX-${n}` sign:) sign:; comment:// go"},
+		{"python", "@retry\ndef hold(ref):\n    return None  # held", `meta:@retry keyword:def call:hold sign:( plain:ref sign:) sign:: keyword:return value:None comment:# held`},
+		{"xml", `<hold ref="PX-1">away &amp; back</hold>`, `keyword:<hold name:ref plain:= string:"PX-1" keyword:> plain:away value:&amp; plain:back keyword:</hold keyword:>`},
+		{"toml", "[hold]\ndays = 3 # at most", `keyword:[hold] name:days sign:= number:3 comment:# at most`},
+		{"diff", "--- a/hold.go\n+++ b/hold.go\n@@ -1 +1 @@\n-old\n+new", `meta:--- a/hold.go meta:+++ b/hold.go meta:@@ -1 +1 @@ removed:-old added:+new`},
+		{"log", `2026-11-27T18:00:00Z ERROR hold failed ref=PX-1`, `comment:2026-11-27T18:00:00Z removed:ERROR plain:hold failed name:ref plain:=PX-1`},
+		{"http", "HTTP/1.1 404 Not Found\nContent-Type: text/plain", `meta:HTTP/1.1 removed:404 Not Found name:Content-Type plain:: text/plain`},
+		{"output", `hold (30 seconds): .axx/demo/hold/hold.mp4, 2 passed`, `plain:hold ( number:30 plain:seconds): call:.axx/demo/hold/hold.mp4 plain:, number:2 added:passed`},
+		{"ledger", "12.50 ; paid", `number:12.50 comment:; paid`},
+		// A text of no known language is as it is.
+		{"", `{"a": <1>}`, `plain:{"a": <1>}`},
+	} {
+		if got := read(strings.ReplaceAll(c.text, "\\n", "\n"), c.language); got != c.want {
+			t.Errorf("%s: %s\n got %s\nwant %s", c.language, c.text, got, c.want)
+		}
+	}
+	// A text's language is found by its file's name, its media type, or how
+	// it begins.
+	got, err := s.page.Evaluate(`() => [['hold.go', '', ''], ['Dockerfile', '', ''], ['book.ledger', '', ''], ['', 'application/json', ''], ['', '', ' [1]'], ['', '', '<a/>'], ['notes.txt', 'text/plain', 'hello']].map((a) => axxStage.languageOf(...a) || '-').join(' ')`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "go shell ledger json json xml -"; got != want {
+		t.Errorf("languages: %v, want %v", got, want)
+	}
+}
+
+// The queue, a module of the pack's: what a step published to a topic and
+// what it found there are the topic's records in a lane, and the one the
+// step is about with its key, its place and its payload. An event the
+// scenario published and then found is one record, marked as read. A cue
+// shows it ([show queue]); in a look with a camera it also stands under the
+// diagram while a record plays, in place of the two windows that say what
+// was sent and what came back.
+func TestTheQueueShowsATopicsRecords(t *testing.T) {
+	const feature = `Feature: f
+  Scenario: s
+    # demo: [show queue] The shop's system announces the parcel.
+    When the registered event is published to the parcel-events topic
+    # demo: [show queue] And the depots hear of it, and of the one before.
+    Then the parcel-events topic has the events
+`
+	event := &core.Message{Title: "key PX-2", MediaType: "application/json", Body: `{"reference":"PX-2","status":"REGISTERED"}`}
+	take := &Take{
+		Version: TakeVersion, Feature: "f.demo.feature", Scenario: "s", Line: 2, Passed: true,
+		Peers: []Peer{{"parcel-events", "topic"}},
+		Steps: []TakeStep{
+			{Keyword: "When", Text: "the registered event is published to the parcel-events topic", Line: 4, Pack: "kafka", Status: "passed", End: 0.1, Exchanges: []core.Exchange{
+				{Peer: "parcel-events", Kind: "topic", Sent: event},
+			}},
+			{Keyword: "Then", Text: "the parcel-events topic has the events", Line: 6, Pack: "kafka", Status: "passed", Start: 0.1, End: 0.2, Exchanges: []core.Exchange{
+				{Peer: "parcel-events", Kind: "topic", Seen: &core.Message{Title: "key PX-1, partition 0, offset 6", MediaType: "application/json", Body: `{"reference":"PX-1"}`}},
+				{Peer: "parcel-events", Kind: "topic", Seen: &core.Message{Title: "key PX-2, partition 0, offset 7", MediaType: event.MediaType, Body: event.Body}},
+			}},
+		},
+	}
+	read := func(s *studio, at float64) map[string]any {
+		t.Helper()
+		if _, err := s.seek(time.Duration(at * float64(time.Second))); err != nil {
+			t.Fatal(err)
+		}
+		got, err := s.page.Evaluate(`() => {
+			const on = (el) => !!el && !el.hidden && !el.closest('[hidden]') && getComputedStyle(el.closest('.surface')).opacity > 0.5;
+			const all = (sel) => [...document.querySelectorAll('.surface-queue ' + sel)].filter(on).map((e) => e.textContent);
+			const cells = [...document.querySelectorAll('.surface-queue .qu-cell')].filter(on).map((e) => e.textContent + (e.classList.contains('sent') ? ' sent' : '') + (e.classList.contains('read') ? ' read' : '') + (e.classList.contains('about') ? ' about' : ''));
+			return {
+				peer: all('.qu-peer').join(), kind: all('.qu-kind').join(), count: all('.qu-count').join(), cells: cells.join('|'), about: all('.qu-about > *').join('|'),
+				body: all('.qu-body').join().replace(/\s+/g, ''), names: document.querySelectorAll('.surface-queue .qu-body .c-name').length,
+				queue: on(document.querySelector('.surface-queue .qu')), sent: on(document.querySelector('.surface-sent .said')), seen: on(document.querySelector('.surface-seen .said')),
+			};
+		}`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got.(map[string]any)
+	}
+	step := func(tl *Timeline, n int) Segment {
+		for _, seg := range tl.Segments {
+			if seg.Kind == "step" && seg.Step == n {
+				return seg
+			}
+		}
+		t.Fatalf("no segment of step %d", n)
+		return Segment{}
+	}
+	script, err := ParseScript("f.demo.feature", []byte(feature), Settings{}.known())
+	if err != nil || len(script.Problems) > 0 {
+		t.Fatal(err, script.Problems)
+	}
+	tl := Cut(take, script, DefaultPace)
+	s, err := openStudio(context.Background(), t.TempDir(), Settings{}, &Staged{Take: take, Timeline: tl})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Published: one record, with no place on the topic yet.
+	pub := step(tl, 0)
+	got := read(s, pub.Start+0.95*(pub.End-pub.Start))
+	for key, want := range map[string]string{
+		"peer": "parcel-events", "kind": "topic", "count": "1 record", "cells": "newkey PX-2 sent about", "about": "key PX-2|published",
+		"body": `{"reference":"PX-2","status":"REGISTERED"}`,
+	} {
+		if got[key] != want {
+			t.Errorf("published, the queue's %s: %q, want %q", key, got[key], want)
+		}
+	}
+	if fmt.Sprint(got["names"]) != "2" {
+		t.Errorf("the payload's colors: %v names, want its two", got["names"])
+	}
+	// Found: the one before it, and the published one, read where it is.
+	found := step(tl, 1)
+	got = read(s, found.Start+0.99*(found.End-found.Start))
+	s.close()
+	for key, want := range map[string]string{
+		"count": "2 records", "cells": "7key PX-2 sent read about|6key PX-1 read",
+		"about": "key PX-2|partition 0|offset 7|published, and found on the topic",
+	} {
+		if got[key] != want {
+			t.Errorf("found, the queue's %s: %q, want %q", key, got[key], want)
+		}
+	}
+
+	// With a camera, nothing said: the queue stands under the diagram while
+	// a record plays, in place of the windows of what was sent and seen.
+	plain, err := ParseScript("f.demo.feature", []byte(strings.ReplaceAll(feature, "[show queue] ", "")), Settings{}.known())
+	if err != nil || len(plain.Problems) > 0 {
+		t.Fatal(err, plain.Problems)
+	}
+	st := Settings{}
+	tl = CutWith(take, plain, DefaultPace, st.style())
+	s, err = openStudio(context.Background(), t.TempDir(), st, &Staged{Take: take, Timeline: tl})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.close()
+	pub = step(tl, 0)
+	if got := read(s, pub.Start+pub.Lead+0.95*(pub.End-pub.Start-pub.Lead)); got["queue"] != true || got["sent"] != false || got["seen"] != false || got["count"] != "1 record" {
+		t.Errorf("a published event, under the diagram: %v", got)
+	}
+}
+
+// The logs and the trace, modules of the pack's: the entry a step found in a
+// log is marked among the log's lines round it, under what was searched
+// for; and the trace's spans are bars, a child under its parent, the span a
+// step is about marked. Cues show them ([show logs], [show trace]); in a
+// look with a camera each also stands under the diagram while a step looks
+// at a log or at the trace, and neither is a box on the map of the system.
+func TestTheLogsAndTheTraceShowWhatAStepFound(t *testing.T) {
+	const feature = `Feature: f
+  Scenario: s
+    # demo: The shop registers a parcel.
+    When a POST request to /api/parcels
+    # demo: [show logs] The service says so in its log,
+    Then the parcels log has an entry matching 'registered reference=PX-1'
+    # demo: [show trace] and its trace shows where the time went.
+    And the "store parcel" span is a child of the "POST /api/parcels" span
+`
+	take := &Take{
+		Version: TakeVersion, Feature: "f.demo.feature", Scenario: "s", Line: 2, Passed: true,
+		Peers: []Peer{{"parcels", "service"}, {"trace", "trace"}},
+		Steps: []TakeStep{
+			{Keyword: "When", Text: "a POST request to /api/parcels", Line: 4, Pack: "rest", Status: "passed", End: 0.1, Exchanges: []core.Exchange{
+				{Peer: "parcels", Kind: "service", Sent: &core.Message{Title: "POST /api/parcels"}, Seen: &core.Message{Title: "201 Created"}},
+			}},
+			{Keyword: "Then", Text: "the parcels log has an entry matching 'registered reference=PX-1'", Line: 6, Pack: "logs", Status: "passed", Start: 0.1, End: 0.2, Exchanges: []core.Exchange{{
+				Peer: "parcels", Kind: "log", Sent: &core.Message{Title: "entry matching registered reference=PX-1"},
+				Seen: &core.Message{Title: "10:00:03 INFO parcel registered reference=PX-1 took=18ms", MediaType: "text/plain", Body: "10:00:01 INFO request received method=POST path=/api/parcels\n10:00:02 DEBUG address checked postcode=10115\n10:00:03 INFO parcel registered reference=PX-1 took=18ms\n10:00:03 INFO event published topic=parcel-events"},
+			}}},
+			{Keyword: "And", Text: `the "store parcel" span is a child of the "POST /api/parcels" span`, Line: 8, Pack: "otel", Status: "passed", Start: 0.2, End: 0.3, Exchanges: []core.Exchange{{
+				Peer: "trace", Kind: "trace", Sent: &core.Message{Title: `"store parcel" is a child of "POST /api/parcels"`},
+				Seen: &core.Message{Title: "store parcel (parcels-api, 8ms)", MediaType: "application/json", Body: `[{"id":"a","name":"POST /api/parcels","service":"parcels-api","status":"OK","start":0,"duration":20,"about":true},{"id":"c","parent":"a","name":"check address","service":"parcels-api","start":1,"duration":3},{"id":"b","parent":"a","name":"store parcel","service":"parcels-api","start":5,"duration":7.5,"about":true},{"id":"d","parent":"b","name":"INSERT parcels","service":"parcels-db","status":"ERROR","start":6,"duration":1200}]`},
+			}}},
+		},
+	}
+	step := func(tl *Timeline, n int) Segment {
+		for _, seg := range tl.Segments {
+			if seg.Kind == "step" && seg.Step == n {
+				return seg
+			}
+		}
+		t.Fatalf("no segment of step %d", n)
+		return Segment{}
+	}
+	read := func(s *studio, at float64) map[string]any {
+		t.Helper()
+		if _, err := s.seek(time.Duration(at * float64(time.Second))); err != nil {
+			t.Fatal(err)
+		}
+		got, err := s.page.Evaluate(`() => {
+			const on = (el) => !!el && !el.hidden && !el.closest('[hidden]') && getComputedStyle(el.closest('.surface')).opacity > 0.5;
+			const all = (sel) => [...document.querySelectorAll(sel)].filter(on).map((e) => e.textContent);
+			return {
+				log: all('.surface-logs .lg-peer').join(), searched: all('.surface-logs .lg-ask').join(), lines: all('.surface-logs .lg-line').length,
+				found: all('.surface-logs .lg-line.found').join('|'), state: all('.surface-logs .lg-count').join(),
+				asked: all('.surface-trace .tr-ask').join(), count: all('.surface-trace .tr-count').join(),
+				spans: [...document.querySelectorAll('.surface-trace .tr-span')].filter(on).map((e) => e.querySelector('b').textContent + '@' + parseFloat(e.querySelector('.tr-name').style.paddingLeft) + (e.classList.contains('about') ? '*' : '') + (e.classList.contains('error') ? '!' : '')).join('|'),
+				times: all('.surface-trace .tr-time em').join('|'),
+				logs: on(document.querySelector('.surface-logs .lg')), trace: on(document.querySelector('.surface-trace .tr')), sent: on(document.querySelector('.surface-sent .said')),
+				map: [...document.querySelectorAll('.surface-diagram .grid')].map((e) => e.innerText).join(),
+			};
+		}`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got.(map[string]any)
+	}
+	// A still of the moment, where AXX_DEMO_REEL names a folder for them.
+	still := func(s *studio, name string) {
+		dir := os.Getenv("AXX_DEMO_REEL")
+		if dir == "" {
+			return
+		}
+		img, err := s.shot()
+		if err != nil {
+			t.Fatal(err)
+		}
+		f, err := os.Create(filepath.Join(dir, name+".png"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		if err := png.Encode(f, img); err != nil {
+			t.Fatal(err)
+		}
+	}
+	script, err := ParseScript("f.demo.feature", []byte(feature), Settings{}.known())
+	if err != nil || len(script.Problems) > 0 {
+		t.Fatal(err, script.Problems)
+	}
+	tl := Cut(take, script, DefaultPace)
+	s, err := openStudio(context.Background(), t.TempDir(), Settings{}, &Staged{Take: take, Timeline: tl})
+	if err != nil {
+		t.Fatal(err)
+	}
+	logs := step(tl, 1)
+	got := read(s, logs.Start+0.99*(logs.End-logs.Start))
+	still(s, "logs-alone")
+	for key, want := range map[string]string{
+		"log": "parcels", "searched": "entry matching registered reference=PX-1", "found": "10:00:03 INFO parcel registered reference=PX-1 took=18ms", "state": "found",
+	} {
+		if got[key] != want {
+			t.Errorf("the logs' %s: %q, want %q", key, got[key], want)
+		}
+	}
+	if fmt.Sprint(got["lines"]) != "4" {
+		t.Errorf("%v lines of the log, want the four the step saw", got["lines"])
+	}
+	trace := step(tl, 2)
+	got = read(s, trace.Start+0.99*(trace.End-trace.Start))
+	still(s, "trace-alone")
+	s.close()
+	for key, want := range map[string]string{
+		"asked": `"store parcel" is a child of "POST /api/parcels"`, "count": "4 spans, 1.21 s",
+		// A child is under its parent, however the trace has them in time.
+		"spans": "POST /api/parcels@0*|check address@1.6|store parcel@1.6*|INSERT parcels@3.2!",
+		"times": "20 ms|3 ms|7.5 ms|1.20 s",
+	} {
+		if got[key] != want {
+			t.Errorf("the trace's %s: %q, want %q", key, got[key], want)
+		}
+	}
+
+	// With a camera, nothing said: each stands under the diagram while its
+	// step plays, in place of the windows of what was sent and seen; and
+	// the map has no box for the trace, and none for the log.
+	plain, err := ParseScript("f.demo.feature", []byte(strings.NewReplacer("[show logs] ", "", "[show trace] ", "").Replace(feature)), Settings{}.known())
+	if err != nil || len(plain.Problems) > 0 {
+		t.Fatal(err, plain.Problems)
+	}
+	st := Settings{}
+	tl = CutWith(take, plain, DefaultPace, st.style())
+	s, err = openStudio(context.Background(), t.TempDir(), st, &Staged{Take: take, Timeline: tl})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.close()
+	logs = step(tl, 1)
+	got = read(s, logs.Start+logs.Lead+0.99*(logs.End-logs.Start-logs.Lead))
+	still(s, "logs-with-the-diagram")
+	if got["logs"] != true || got["trace"] != false || got["sent"] != false || got["state"] != "found" {
+		t.Errorf("a look at a log, under the diagram: %v", got)
+	}
+	trace = step(tl, 2)
+	got = read(s, trace.Start+trace.Lead+0.99*(trace.End-trace.Start-trace.Lead))
+	still(s, "trace-with-the-diagram")
+	if got["trace"] != true || got["logs"] != false || got["sent"] != false || got["count"] != "4 spans, 1.21 s" {
+		t.Errorf("a look at the trace, under the diagram: %v", got)
+	}
+	if m := fmt.Sprint(got["map"]); !strings.Contains(m, "parcels") || strings.Contains(m, "trace") {
+		t.Errorf("the map of the system:\n%s", m)
+	}
+}
+
+// The API call, a module of the pack's: a request a step made is its method
+// and its address in a line, with the status that came back, and under it
+// what was sent beside what came back. A response that is held for the step
+// after shows with that step, as in every scene.
+func TestTheAPICallShowsARequestAndWhatCameBack(t *testing.T) {
+	src := strings.Replace(holdFeature, "# demo: [action] Ms Okafor", "# demo: [action] [show api] [hold response] Ms Okafor", 1)
+	src = strings.Replace(src, "# demo: [2s] The depot's", "# demo: [2s] [show api] The depot's", 1)
+	script, err := ParseScript("features/hold.demo.feature", []byte(src), Settings{}.known())
+	if err != nil || len(script.Problems) > 0 {
+		t.Fatal(err, script.Problems)
+	}
+	take := holdTake()
+	tl := Cut(take, script, DefaultPace)
+	var put, sel Segment
+	for _, seg := range tl.Segments {
+		if seg.Kind == "step" && seg.Step == 2 {
+			put = seg
+		}
+		if seg.Kind == "step" && seg.Step == 3 {
+			sel = seg
+		}
+	}
+	s, err := openStudio(context.Background(), t.TempDir(), Settings{}, &Staged{Take: take, Timeline: tl})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.close()
+	read := func(at float64) map[string]any {
+		t.Helper()
+		if _, err := s.seek(time.Duration(at * float64(time.Second))); err != nil {
+			t.Fatal(err)
+		}
+		got, err := s.page.Evaluate(`() => {
+			const text = (sel) => { const el = document.querySelector('.surface-api ' + sel); return el && !el.closest('[hidden]') ? el.textContent : ''; };
+			return {
+				peer: text('.ap-peer'), method: text('.ap-method'), address: text('.ap-address'), status: text('.ap-status'),
+				shows: parseFloat(getComputedStyle(document.querySelector('.surface-api .ap-status')).opacity) > 0.5,
+				sent: text('.ap-sent pre').replace(/\s+/g, ''), seen: text('.ap-seen pre').replace(/\s+/g, ''),
+				names: document.querySelectorAll('.surface-api .ap-sent .c-name').length,
+			};
+		}`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got.(map[string]any)
+	}
+	// As the step plays: the request, and nothing of what came back, which
+	// is held.
+	got := read(put.Start + 0.3*(put.End-put.Start))
+	for key, want := range map[string]string{
+		"peer": "parcels", "method": "PUT", "address": "http://localhost:8080/api/parcels/PX-1/hold",
+		"sent": `{"until":"2026-11-27T18:00:00Z","reason":"Recipientisaway"}`, "seen": "", "status": "",
+	} {
+		if got[key] != want {
+			t.Errorf("the request's %s: %q, want %q", key, got[key], want)
+		}
+	}
+	if fmt.Sprint(got["names"]) != "2" {
+		t.Errorf("the request's colors: %v names, want its two", got["names"])
+	}
+	// With the step after it, what came back.
+	got = read(sel.Start + 0.95*(sel.End-sel.Start))
+	if got["status"] != "200 OK" || got["shows"] != true || !strings.HasPrefix(fmt.Sprint(got["seen"]), `{"reference":"PX-1","status":"AT_DEPOT"`) {
+		t.Errorf("what came back, with the step after: %v", got)
+	}
+	if dir := os.Getenv("AXX_DEMO_REEL"); dir != "" {
+		img, err := s.shot()
+		if err != nil {
+			t.Fatal(err)
+		}
+		f, err := os.Create(filepath.Join(dir, "api.png"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		if err := png.Encode(f, img); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 // A project's own surface: a name in packs.demo.surfaces, and a scene one of
 // its scripts registers under it, which [show ...] puts on the stage, alone or
 // beside another. A surface no scene draws makes no film.
@@ -610,6 +2040,701 @@ func TestAResponseIsHeldBeforeAnAudience(t *testing.T) {
 	}
 	if now, ok := got.([]any); !ok || len(now) != 3 || !strings.Contains(now[0].(string), "select parcels.holds") || now[1] != "" || strings.Contains(now[2].(string), "1 row") {
 		t.Errorf("at the selection's end, before the presenter goes on: %v", got)
+	}
+}
+
+// Before an audience the camera moves as in a video, in the presenter's
+// time: a move plays as its step begins, the step does not wait for it, and
+// going back to a beat shows the picture the camera had there.
+func TestAShowMovesTheCamera(t *testing.T) {
+	src := strings.Replace(holdFeature, "# demo: [2s] The depot's", "# demo: [show terminal] The depot's", 1)
+	script, err := ParseScript("features/hold.demo.feature", []byte(src), Known{Surfaces: []string{"terminal"}})
+	if err != nil || len(script.Problems) > 0 {
+		t.Fatal(err, script.Problems)
+	}
+	// The run as it stands after the selection: the check has not run.
+	take := holdTake()
+	take.Steps[4].Status = ""
+	pace := DefaultPace
+	pace.Live, pace.Card, pace.Entered = true, 0.6, 3
+	tl := CutWith(take, script, pace, Style{Look: LookSet, Move: 0.9, Transition: 0.5, Card: "blur"})
+	var request, selection *Segment
+	for i := range tl.Segments {
+		if seg := &tl.Segments[i]; seg.Kind == "step" && seg.Step == 2 {
+			request = seg
+		} else if seg.Kind == "step" && seg.Step == 3 {
+			selection = seg
+		}
+	}
+	if request == nil || selection == nil {
+		t.Fatalf("the show's steps: %+v", tl.Segments)
+	}
+	if selection.Camera == nil || selection.Camera.Move != "swing" || selection.Camera.Over != 0.9 || selection.Lead != 0 {
+		t.Fatalf("the selection, which shows the terminal after the diagram: a camera of %+v and a lead of %v, want a sweep the step does not wait for", selection.Camera, selection.Lead)
+	}
+	live := &Live{Mode: "live", Cursor: 2, Entered: 3, Waiting: true, Beats: []string{}}
+	s, err := openStudio(context.Background(), t.TempDir(), Settings{}, &Staged{Take: take, Timeline: tl, Live: live})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.close()
+	// A show's page plays in its own time: the moment is asked for and read
+	// in one go, with no picture of its own between.
+	see := func(at float64) map[string]any {
+		t.Helper()
+		got, err := s.page.Evaluate(`(t) => {
+			axxStage.seek(t);
+			const c = axxStage.stateAt(t).camera;
+			const of = (name) => { const el = document.querySelector('.surface-' + name); const r = el.getBoundingClientRect(); const st = getComputedStyle(el); return { left: r.left, right: r.right, blurred: /blur\((?!0px)/.test(st.filter), seen: !el.hidden && st.opacity !== '0' }; };
+			return { raw: c.raw, look: document.getElementById('stage').dataset.look || '', terminal: of('terminal'), diagram: of('diagram'), wide: innerWidth };
+		}`, at)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got.(map[string]any)
+	}
+	num := func(v any) float64 {
+		switch n := v.(type) {
+		case int:
+			return float64(n)
+		case float64:
+			return n
+		}
+		return -1
+	}
+	front := func(now map[string]any, name string) bool {
+		m := now[name].(map[string]any)
+		return m["seen"] == true && m["blurred"] == false && num(m["left"]) >= 0 && num(m["right"]) <= num(now["wide"])
+	}
+	// As the selection begins the camera is on its way from the diagram.
+	if now := see(selection.Start + 0.3); now["look"] != "set" || !(num(now["raw"]) > 0.1 && num(now["raw"]) < 0.9) {
+		t.Errorf("as the selection begins: %v", now)
+	}
+	// Once it is there the terminal is in front, sharp and whole, and the
+	// diagram stands aside, out of focus.
+	if now := see(selection.Start + 1.2); num(now["raw"]) != 1 || !front(now, "terminal") || now["diagram"].(map[string]any)["blurred"] != true {
+		t.Errorf("once the camera is at the terminal: %v", now)
+	}
+	// Back at the request the diagram is in front again.
+	if now := see(request.End - 0.05); !front(now, "diagram") || front(now, "terminal") {
+		t.Errorf("back at the request: %v", now)
+	}
+}
+
+// Animations on the stage: a card that slides off to the right (reverse)
+// stays over the step after it until its slide ends; merge has what is in
+// both scenes make room before what comes fades in, beside it; and a slide
+// in reverse takes a surface that shows off to the right.
+func TestAnimationsOnTheStage(t *testing.T) {
+	src := holdFeature
+	for _, r := range [][2]string{
+		{"# demo: [card 3s] Holding", "# demo: [card 2s solid] [animate slide card reverse at 1.5s for 1s] Holding"},
+		{"# demo: [action] Ms Okafor", "# demo: [action] [show terminal] Ms Okafor"},
+		{"# demo: [2s] The depot's", "# demo: [2s] [show terminal + diagram] [animate merge everything for 1s] The depot's"},
+		{"# demo: [speed 4x] [pause 2s] And nothing", "# demo: [pause 2s] [animate slide terminal reverse at 0.1s for 0.4s] And nothing"},
+	} {
+		if !strings.Contains(src, r[0]) {
+			t.Fatalf("the sample has no %q", r[0])
+		}
+		src = strings.Replace(src, r[0], r[1], 1)
+	}
+	script, err := ParseScript("features/hold.demo.feature", []byte(src), Known{Surfaces: []string{"terminal"}})
+	if err != nil || len(script.Problems) > 0 {
+		t.Fatal(err, script.Problems)
+	}
+	take := holdTake()
+	tl := CutWith(take, script, DefaultPace, Settings{}.style())
+	var card, selection, check *Segment
+	for i := range tl.Segments {
+		switch seg := &tl.Segments[i]; {
+		case seg.Kind == "card":
+			card = seg
+		case seg.Kind == "step" && seg.Step == 3:
+			selection = seg
+		case seg.Kind == "step" && seg.Step == 4:
+			check = seg
+		}
+	}
+	if card == nil || selection == nil || check == nil || card.Until != card.Start+2.5 {
+		t.Fatalf("the card %+v, the selection %+v, the check %+v", card, selection, check)
+	}
+	s, err := openStudio(context.Background(), t.TempDir(), Settings{}, &Staged{Take: take, Timeline: tl})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.close()
+	type seen struct {
+		Shown          bool
+		X, Left, Right float64
+		Opacity        float64
+	}
+	look := func(at float64, what string) seen {
+		t.Helper()
+		got, err := s.page.Evaluate(`([t, what]) => {
+			axxStage.seek(t);
+			const el = document.querySelector(what === 'card' ? '#stage .card' : '.surface-' + what);
+			const st = getComputedStyle(el), r = el.getBoundingClientRect();
+			const m = st.transform && st.transform !== 'none' ? new DOMMatrix(st.transform) : new DOMMatrix();
+			return { shown: !el.hidden && st.display !== 'none', x: m.m41, left: r.left, right: r.right, opacity: parseFloat(st.opacity) };
+		}`, []any{at, what})
+		if err != nil {
+			t.Fatal(err)
+		}
+		m := got.(map[string]any)
+		f := func(k string) float64 {
+			switch n := m[k].(type) {
+			case int:
+				return float64(n)
+			case float64:
+				return n
+			}
+			return -1
+		}
+		return seen{Shown: m["shown"] == true, X: f("x"), Left: f("left"), Right: f("right"), Opacity: f("opacity")}
+	}
+	// The card slides off to the right, and stays over what comes after it
+	// until its slide ends.
+	if a, b, c := look(card.Start+1.9, "card"), look(card.End+0.2, "card"), look(card.Start+2.7, "card"); !a.Shown || a.X <= 0 || !b.Shown || b.X <= a.X || c.Shown {
+		t.Errorf("the card at 1.9 s %+v, after its end %+v, after its slide %+v: want it going right, still there after its end, and gone after its slide", a, b, c)
+	}
+	// By the merge, the terminal makes room, and the diagram fades in beside
+	// it once there is room.
+	before, early, after := look(selection.Start-0.05, "terminal"), look(selection.Start+0.1, "diagram"), look(selection.Start+1.2, "terminal")
+	diagram := look(selection.Start+1.2, "diagram")
+	if after.Right-after.Left > 0.9*(before.Right-before.Left) || early.Opacity > 0.2 || diagram.Opacity < 0.95 || diagram.Left < after.Right-1 {
+		t.Errorf("the merge: the terminal before %+v and after %+v, the diagram as it begins %+v and after %+v", before, after, early, diagram)
+	}
+	// The slide in reverse takes the terminal off to the right.
+	start, mid, gone := look(check.Start+0.12, "terminal"), look(check.Start+0.3, "terminal"), look(check.Start+0.7, "terminal")
+	if mid.Left <= start.Left || (gone.Shown && gone.Opacity > 0.01 && gone.Left < start.Left+200) {
+		t.Errorf("the terminal sliding off: as it starts %+v, on its way %+v, after %+v", start, mid, gone)
+	}
+}
+
+// A card smaller than the picture stands beside what the picture shows,
+// where its cue says: at its left, and above it.
+func TestACardBesideTheOthers(t *testing.T) {
+	for _, tc := range []struct {
+		place string
+		ok    func(card, term map[string]float64) bool
+	}{
+		{"left", func(c, m map[string]float64) bool { return c["right"] <= m["left"]+1 && c["width"] > 0.3*m["width"] }},
+		{"top", func(c, m map[string]float64) bool { return c["bottom"] <= m["top"]+1 && c["height"] > 0.2*m["height"] }},
+	} {
+		src := strings.Replace(holdFeature, "# demo: [action] Ms Okafor", "# demo: [action] [show terminal] [card 4s 0.4x "+tc.place+" solid] Ms Okafor", 1)
+		script, err := ParseScript("features/hold.demo.feature", []byte(src), Known{Surfaces: []string{"terminal"}})
+		if err != nil || len(script.Problems) > 0 {
+			t.Fatal(err, script.Problems)
+		}
+		take := holdTake()
+		tl := CutWith(take, script, DefaultPace, Settings{}.style())
+		var at float64
+		for _, seg := range tl.Segments {
+			if seg.Card != nil {
+				at = seg.Start + 0.5
+				break
+			}
+		}
+		if at == 0 {
+			t.Fatalf("%s: no segment has the card: %+v", tc.place, tl.Segments)
+		}
+		s, err := openStudio(context.Background(), t.TempDir(), Settings{}, &Staged{Take: take, Timeline: tl})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := s.page.Evaluate(`(t) => {
+			axxStage.seek(t);
+			const box = (el) => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height }; };
+			const card = document.querySelector('.surface-card');
+			return { card: card && !card.hidden ? box(card) : null, text: card ? card.innerText : '', term: box(document.querySelector('.surface-terminal')) };
+		}`, at)
+		s.close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		m := got.(map[string]any)
+		if m["card"] == nil || !strings.Contains(fmt.Sprint(m["text"]), "Ms Okafor") {
+			t.Errorf("%s: the card beside the terminal: %v", tc.place, m)
+			continue
+		}
+		nums := func(v any) map[string]float64 {
+			out := map[string]float64{}
+			for k, x := range v.(map[string]any) {
+				switch n := x.(type) {
+				case int:
+					out[k] = float64(n)
+				case float64:
+					out[k] = n
+				}
+			}
+			return out
+		}
+		if card, term := nums(m["card"]), nums(m["term"]); !tc.ok(card, term) {
+			t.Errorf("%s: the card %v, the terminal %v", tc.place, card, term)
+		}
+	}
+}
+
+// A card beside the others is in the set only while it is on: once its
+// animation has taken it away, it does not stand aside in the set as a
+// surface does, after another card came and went before it too.
+func TestACardThatWentStaysGone(t *testing.T) {
+	src := strings.Replace(holdFeature, "# demo: [card 3s] Holding", "# demo: [card 3s] [animate dissolve card for 0.4s] [animate dissolve card at 2.4s for 0.4s] Holding", 1)
+	src = strings.Replace(src, "    # demo: [action] Ms Okafor", "    # demo: [card 2s 0.4x right solid] [animate slide card reverse for 0.4s] [animate slide card at 1.6s for 0.4s] A note beside\n    # demo: [action] Ms Okafor", 1)
+	script, err := ParseScript("features/hold.demo.feature", []byte(src), Known{})
+	if err != nil || len(script.Problems) > 0 {
+		t.Fatal(err, script.Problems)
+	}
+	take := holdTake()
+	tl := CutWith(take, script, DefaultPace, Settings{}.style())
+	on, after := -1.0, -1.0
+	for i, seg := range tl.Segments {
+		if seg.Card != nil && on < 0 {
+			on = seg.Start + 1
+		}
+		if on >= 0 && seg.Card == nil && i > 0 && tl.Segments[i-1].Card != nil {
+			after = (seg.Start + seg.End) / 2
+		}
+	}
+	if on < 0 || after < 0 {
+		t.Fatalf("no segment has the card, or none comes after it: %+v", tl.Segments)
+	}
+	s, err := openStudio(context.Background(), t.TempDir(), Settings{}, &Staged{Take: take, Timeline: tl})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.close()
+	seen := func(at float64) float64 {
+		t.Helper()
+		got, err := s.page.Evaluate(`(t) => {
+			axxStage.seek(t);
+			const card = document.querySelector('.surface-card');
+			return !card || card.hidden ? 0 : Number(getComputedStyle(card).opacity);
+		}`, at)
+		if err != nil {
+			t.Fatal(err)
+		}
+		switch n := got.(type) {
+		case int:
+			return float64(n)
+		case float64:
+			return n
+		}
+		return -1
+	}
+	if o := seen(on); o < 0.5 {
+		t.Fatalf("the card is not seen while it is on (%.1fs): opacity %v", on, o)
+	}
+	if o := seen(after); o > 0.01 {
+		t.Errorf("the card stands in the set after it went (%.1fs): opacity %v", after, o)
+	}
+}
+
+// A show is recorded from its presenter's page, and its video made: the
+// show as it went at the presenter's pace, with the voice as its sound.
+// Here what the pages would send is sent as they send it: where the show
+// was, a pen's stroke, and a voice of two seconds.
+func TestAShowIsRecordedAndMadeIntoAVideo(t *testing.T) {
+	script, err := ParseScript("features/hold.demo.feature", []byte(holdFeature), Known{})
+	if err != nil || len(script.Problems) > 0 {
+		t.Fatal(err, script.Problems)
+	}
+	sh := newShow(script, Settings{}, []*Take{holdTake()}, "Hold a parcel")
+	sh.mu.Lock()
+	sh.playFallback()
+	sh.mu.Unlock()
+	sh.dir, sh.projectDir, sh.ctx = t.TempDir(), t.TempDir(), context.Background()
+	said := &lockedText{}
+	sh.said = said
+	mux, _ := stageMux(sh.projectDir, sh.st, sh.staged, sh)
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	post := func(path, kind string, body []byte) *http.Response {
+		t.Helper()
+		res, err := http.Post(srv.URL+path, kind, bytes.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.StatusCode >= 300 {
+			said, _ := io.ReadAll(res.Body)
+			t.Fatalf("%s: %s %s", path, res.Status, said)
+		}
+		return res
+	}
+	var started struct {
+		Stamp string `json:"stamp"`
+		Since int64  `json:"since"`
+	}
+	if err := json.NewDecoder(post("/record/start", "application/json", []byte(`{"tracks":["voice","pen"]}`)).Body).Decode(&started); err != nil {
+		t.Fatal(err)
+	}
+	if l := sh.staged().Live; l.Recording == nil || l.Recording.Stamp != started.Stamp {
+		t.Fatalf("the show's pages are not told it records: %+v", l.Recording)
+	}
+	// The recording began two seconds ago: the pages' clock says where the
+	// show was over them.
+	sh.mu.Lock()
+	sh.recording.Since -= 2000
+	since := sh.recording.Since
+	sh.mu.Unlock()
+	var samples [][5]float64
+	for k := 0; k <= 60; k++ {
+		samples = append(samples, [5]float64{float64(since) + float64(k)*1000/30, float64(k) / 30, float64(k) / 30, 0, 0})
+	}
+	// What the pages send as the show records. Here the face and the
+	// strokes come before where the show was, which the video waits for:
+	// the pages send them as they go, and the video is made a moment
+	// behind. A stroke as it is drawn, and once it is done, is one stroke.
+	post("/record/strokes?stamp="+started.Stamp, "application/json", []byte(fmt.Sprintf(`[{"id":"a","tool":"pen","points":[[%d,0.2,0.5]]}]`, since+500)))
+	post("/record/strokes?stamp="+started.Stamp, "application/json", []byte(fmt.Sprintf(`[{"id":"a","tool":"pen","points":[[%d,0.2,0.5],[%d,0.8,0.5]]}]`, since+500, since+900)))
+	// The face: twelve pictures a second, as the pages take them.
+	var form bytes.Buffer
+	mw := multipart.NewWriter(&form)
+	var times []int64
+	for k := range 24 {
+		times = append(times, since+int64(k)*1000/12)
+		img := image.NewRGBA(image.Rect(0, 0, 480, 480))
+		draw.Draw(img, img.Bounds(), image.NewUniform(color.RGBA{R: uint8(100 + k*6), G: 60, B: 50, A: 255}), image.Point{}, draw.Src)
+		fw, _ := mw.CreateFormFile("frame", "face.jpg")
+		_ = jpeg.Encode(fw, img, nil)
+	}
+	tw, _ := json.Marshal(times)
+	_ = mw.WriteField("times", string(tw))
+	_ = mw.Close()
+	post("/record/face?stamp="+started.Stamp, mw.FormDataContentType(), form.Bytes())
+	body, _ := json.Marshal(samples)
+	post("/record/show?stamp="+started.Stamp, "application/json", body)
+	// The video is made as it records: once it stops, what is left of it
+	// is the last seconds, and the voice, which the presenter's page sends
+	// then.
+	post("/record/stop", "", nil)
+	voice := &video.Sound{Rate: 48000, Channels: 1, Samples: make([]int16, 96000)}
+	for i := range voice.Samples {
+		voice.Samples[i] = int16(8000 * math.Sin(float64(i)*2*math.Pi*440/48000))
+	}
+	post("/record/voice?stamp="+started.Stamp+"&begin="+strconv.FormatInt(since, 10), "audio/wav", voice.WAV())
+	began := time.Now()
+	sh.making.Wait()
+	t.Logf("a video of %.1f seconds, with a face, done %s after the recording stopped", 2.0, time.Since(began).Round(time.Millisecond))
+	made := sh.staged().Live.Made
+	if made == nil || made.Error != "" || made.File == "" || made.Seconds < 1.9 || made.Note != "" {
+		t.Fatalf("the video of the recording: %+v", made)
+	}
+	if strings.Contains(said.String(), "made again") {
+		t.Errorf("the video was made again, as something came late:\n%s", said.String())
+	}
+	sh.mu.Lock()
+	strokes := len(sh.recs[0].Strokes)
+	sh.mu.Unlock()
+	if strokes != 1 {
+		t.Errorf("a stroke sent as it is drawn is kept as %d", strokes)
+	}
+	data, err := os.ReadFile(made.File)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(data, []byte("soun")) || len(data) < 10000 {
+		t.Errorf("the video, %d bytes, has no sound", len(data))
+	}
+	// What was recorded is kept beside the demo's takes.
+	for _, name := range []string{"show.json", "voice.wav", "staged-0.json"} {
+		if _, err := os.Stat(filepath.Join(sh.dir, "presentations", started.Stamp, name)); err != nil {
+			t.Errorf("the recording has no %s: %v", name, err)
+		}
+	}
+	res, err := http.Get(srv.URL + "/" + made.Video)
+	if err != nil || res.StatusCode != http.StatusOK {
+		t.Errorf("the video is not served: %v %v", err, res)
+	}
+	// A video canceled is made again, from all that was recorded.
+	sh.mu.Lock()
+	sh.made.File, sh.made.Video, sh.made.Canceled = "", "", true
+	sh.mu.Unlock()
+	_ = os.Remove(made.File)
+	post("/record/video?stamp="+started.Stamp, "", nil)
+	sh.making.Wait()
+	if again := sh.staged().Live.Made; again == nil || again.File == "" || again.Error != "" {
+		t.Fatalf("the video made again: %+v", again)
+	}
+	if _, err := os.Stat(made.File); err != nil {
+		t.Errorf("the video made again is not there: %v", err)
+	}
+}
+
+// lockedText is what is written to it, from any goroutine.
+type lockedText struct {
+	mu sync.Mutex
+	b  strings.Builder
+}
+
+func (l *lockedText) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.Write(p)
+}
+
+func (l *lockedText) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.String()
+}
+
+// While the presenter's face is recorded, the audience sees it, in a circle
+// at the bottom right, as large and where the video of the presentation has
+// it: from the camera, or, where the page cannot have one (as here), the
+// pictures the presenter's page sends it.
+func TestTheFaceShowsToTheAudience(t *testing.T) {
+	script, err := ParseScript("features/hold.demo.feature", []byte(holdFeature), Known{})
+	if err != nil || len(script.Problems) > 0 {
+		t.Fatal(err, script.Problems)
+	}
+	sh := newShow(script, Settings{}, []*Take{holdTake()}, "Hold a parcel")
+	sh.mu.Lock()
+	sh.playFallback()
+	sh.mu.Unlock()
+	sh.dir, sh.projectDir = t.TempDir(), t.TempDir()
+	ctx, cancel := context.WithCancel(context.Background())
+	sh.ctx = ctx
+	mux, _ := stageMux(sh.projectDir, sh.st, sh.staged, sh)
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	defer func() { cancel(); sh.making.Wait() }()
+	defer sh.end()
+	suite := core.NewSuite(core.SuiteOptions{ProjectDir: sh.projectDir})
+	defer func() { _ = suite.Close(context.Background()) }()
+	page, err := webcore.OwnPage(suite, 1280, 720, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := page.Goto(srv.URL + "/"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := page.WaitForFunction(`() => window.axxReady === true`, nil); err != nil {
+		t.Fatal(err)
+	}
+	res, err := http.Post(srv.URL+"/record/start", "application/json", strings.NewReader(`{"tracks":["face"]}`))
+	if err != nil || res.StatusCode != http.StatusOK {
+		t.Fatalf("record: %v %v", err, res)
+	}
+	if _, err := page.WaitForFunction(`() => !document.querySelector('.face-live').hidden && !!document.querySelector('.face-live').dataset.from`, nil); err != nil {
+		t.Fatalf("the audience sees no circle for the face: %v", err)
+	}
+	// The presenter's page sends a picture of the face; where the page has
+	// no camera of its own, it shows that.
+	if _, err := page.Evaluate(`async () => {
+		const c = document.createElement('canvas');
+		c.width = c.height = 64;
+		const g = c.getContext('2d');
+		g.fillStyle = '#e00';
+		g.fillRect(0, 0, 64, 64);
+		const blob = await new Promise((done) => c.toBlob(done, 'image/jpeg'));
+		new BroadcastChannel('axx-show-pen').postMessage({ face: blob });
+	}`); err != nil {
+		t.Fatal(err)
+	}
+	got, err := page.WaitForFunction(`() => {
+		const f = document.querySelector('.face-live'), img = f.querySelector('img');
+		if (f.dataset.from === 'sent' && !(img.complete && img.naturalWidth > 0)) return false;
+		const r = f.getBoundingClientRect(), unit = Math.min(innerWidth, innerHeight);
+		return { from: f.dataset.from, size: r.width / unit, right: (innerWidth - r.right) / unit, bottom: (innerHeight - r.bottom) / unit, round: getComputedStyle(f).borderRadius };
+	}`, nil)
+	if err != nil {
+		t.Fatalf("the face's picture is not shown: %v", err)
+	}
+	v, _ := got.JSONValue()
+	m := v.(map[string]any)
+	num := func(k string) float64 { f, _ := m[k].(float64); return f }
+	if math.Abs(num("size")-0.22) > 0.01 || math.Abs(num("right")-0.035) > 0.01 || math.Abs(num("bottom")-0.035) > 0.01 || m["round"] != "50%" {
+		t.Errorf("the face's circle: %v, want 0.22 of the picture's short side, 0.035 in from the bottom right", m)
+	}
+	// Stopped, it goes.
+	if res, err := http.Post(srv.URL+"/record/stop", "", nil); err != nil || res.StatusCode != http.StatusOK {
+		t.Fatalf("stop: %v %v", err, res)
+	}
+	if _, err := page.WaitForFunction(`() => document.querySelector('.face-live').hidden`, nil); err != nil {
+		t.Errorf("the face's circle stays after the recording: %v", err)
+	}
+}
+
+// The audience's page, in front, takes the face's pictures for the video,
+// twelve a second, and sends them as it goes, with where the show is: the
+// video is made as the show records, and is done a moment after it stops.
+func TestTheAudiencesPageTakesTheFace(t *testing.T) {
+	script, err := ParseScript("features/hold.demo.feature", []byte(holdFeature), Known{})
+	if err != nil || len(script.Problems) > 0 {
+		t.Fatal(err, script.Problems)
+	}
+	sh := newShow(script, Settings{}, []*Take{holdTake()}, "Hold a parcel")
+	sh.mu.Lock()
+	sh.playFallback()
+	sh.mu.Unlock()
+	sh.dir, sh.projectDir = t.TempDir(), t.TempDir()
+	ctx, cancel := context.WithCancel(context.Background())
+	sh.ctx = ctx
+	said := &lockedText{}
+	sh.said = said
+	mux, _ := stageMux(sh.projectDir, sh.st, sh.staged, sh)
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	defer func() { cancel(); sh.making.Wait() }()
+	defer sh.end()
+	suite := core.NewSuite(core.SuiteOptions{ProjectDir: sh.projectDir})
+	defer func() { _ = suite.Close(context.Background()) }()
+	page, err := webcore.OwnPage(suite, 1280, 720, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A camera of the page's own: a picture that changes, as a face does.
+	camera := `navigator.mediaDevices.getUserMedia = async () => {
+		const c = document.createElement('canvas');
+		c.width = 640; c.height = 480;
+		const g = c.getContext('2d');
+		let k = 0;
+		setInterval(() => { g.fillStyle = 'rgb(' + (k++ * 7 % 255) + ',90,60)'; g.fillRect(0, 0, 640, 480); }, 30);
+		return c.captureStream(30);
+	};`
+	if err := page.AddInitScript(playwright.Script{Content: &camera}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := page.Goto(srv.URL + "/"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := page.WaitForFunction(`() => window.axxReady === true`, nil); err != nil {
+		t.Fatal(err)
+	}
+	res, err := http.Post(srv.URL+"/record/start", "application/json", strings.NewReader(`{"tracks":["face"]}`))
+	if err != nil || res.StatusCode != http.StatusOK {
+		t.Fatalf("record: %v %v", err, res)
+	}
+	if _, err := page.WaitForFunction(`() => document.querySelector('.face-live').dataset.from === 'camera'`, nil); err != nil {
+		t.Fatalf("the audience's page has no camera: %v", err)
+	}
+	time.Sleep(3 * time.Second)
+	res, err = http.Post(srv.URL+"/record/stop", "", nil)
+	if err != nil || res.StatusCode != http.StatusOK {
+		t.Fatalf("stop: %v %v", err, res)
+	}
+	stopped := time.Now()
+	sh.making.Wait()
+	t.Logf("the video was done %s after the recording stopped", time.Since(stopped).Round(time.Millisecond))
+	sh.mu.Lock()
+	rec, made := sh.recs[0], *sh.made
+	sh.mu.Unlock()
+	// Twelve a second, from when the camera was there.
+	if n := len(rec.Face); float64(n) < 8*(rec.Seconds-0.5) {
+		t.Errorf("the audience's page took %d pictures of the face in %.1f seconds, want about twelve a second", n, rec.Seconds)
+	}
+	if len(rec.Samples) == 0 {
+		t.Error("the audience's page said nothing of where the show was")
+	}
+	if made.File == "" || made.Error != "" {
+		t.Fatalf("the video: %+v\n%s", made, said.String())
+	}
+	if strings.Contains(said.String(), "made again") {
+		t.Errorf("the video was made again, as something came late:\n%s", said.String())
+	}
+}
+
+// Before an audience the show waits at a beat, and the wind behind it does
+// not: the same moment of the show has another wind as time goes on around
+// it. A video has one time, and the same moment is the same picture.
+func TestTheWindGoesOnWhileAShowWaits(t *testing.T) {
+	script, err := ParseScript("features/hold.demo.feature", []byte(holdFeature), Known{})
+	if err != nil || len(script.Problems) > 0 {
+		t.Fatal(err, script.Problems)
+	}
+	take := holdTake()
+	pace := DefaultPace
+	pace.Live, pace.Card, pace.Entered = true, 0.6, 3
+	tl := CutWith(take, script, pace, Style{Look: LookSet, Move: 0.9, Transition: 0.5, Card: "blur"})
+	live := &Live{Mode: "live", Cursor: 2, Entered: 3, Waiting: true, Beats: []string{}}
+	s, err := openStudio(context.Background(), t.TempDir(), Settings{}, &Staged{Take: take, Timeline: tl, Live: live})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.close()
+	const look = `([t, around]) => {
+		if (around === null) axxStage.seek(t); else axxStage.seek(t, around);
+		const canvas = document.querySelector('.set-behind canvas'), px = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+		let sum = 0;
+		for (let i = 0; i < px.length; i += 4) if (px[i + 3] > 200) sum = (sum * 31 + (i / 4) * 7 + px[i]) % 1000000007;
+		return sum;
+	}`
+	see := func(at float64, around any) string {
+		t.Helper()
+		got, err := s.page.Evaluate(look, []any{at, around})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return fmt.Sprint(got)
+	}
+	at := tl.Duration
+	if a, b := see(at, 10.0), see(at, 12.5); a == b {
+		t.Errorf("the show waits at %.1f s: the wind is the same 2.5 seconds on (%s)", at, a)
+	}
+	// The same moment drawn twice is the same picture. The two are drawn in
+	// one go: the show's page draws by itself too, in its own time, and a
+	// picture of its own between the two would be another moment's.
+	twice := func(around any) (string, string) {
+		t.Helper()
+		got, err := s.page.Evaluate(`(args) => { const look = `+look+`; return [look(args), look(args)]; }`, []any{at, around})
+		if err != nil {
+			t.Fatal(err)
+		}
+		both, _ := got.([]any)
+		if len(both) != 2 {
+			t.Fatalf("the two pictures: %v", got)
+		}
+		return fmt.Sprint(both[0]), fmt.Sprint(both[1])
+	}
+	if a, b := twice(10.0); a != b {
+		t.Errorf("the same moment, with the same time around it: %s, then %s", a, b)
+	}
+	if a, b := twice(nil); a != b {
+		t.Errorf("a video's moment: %s, then %s", a, b)
+	}
+}
+
+// Before an audience a card goes when the presenter goes on from it: the
+// introduction after it is read over the picture, not over the card, though
+// time stops at the beat's end.
+func TestAShowsCardGoes(t *testing.T) {
+	script, err := ParseScript("features/hold.demo.feature", []byte(holdFeature), Known{})
+	if err != nil || len(script.Problems) > 0 {
+		t.Fatal(err, script.Problems)
+	}
+	intro := strings.Replace(holdFeature, "  Scenario: A shop holds a parcel", "  # demo: This is what we are about to see.\n  Scenario: A shop holds a parcel", 1)
+	if script, err = ParseScript("features/hold.demo.feature", []byte(intro), Known{}); err != nil || len(script.Problems) > 0 {
+		t.Fatal(err, script.Problems)
+	}
+	take := holdTake()
+	pace := DefaultPace
+	pace.Live, pace.Card, pace.Entered = true, 0.6, 2
+	tl := CutWith(take, script, pace, Style{Look: LookSet, Move: 0.9, Transition: 0.5, Card: "blur"})
+	if len(tl.Beats) < 2 || len(tl.Segments) < 2 || tl.Segments[0].Kind != "card" || tl.Segments[1].Kind != "hold" {
+		t.Fatalf("the show's opening: beats %v, segments %+v", tl.Beats, tl.Segments)
+	}
+	if hold := tl.Segments[1]; hold.End-hold.Start < 0.55 {
+		t.Fatalf("the picture after the card lasts %.2f s, want as long as the card takes to go", hold.End-hold.Start)
+	}
+	live := &Live{Mode: "live", Cursor: 1, Entered: 2, Waiting: true, Beats: []string{}}
+	s, err := openStudio(context.Background(), t.TempDir(), Settings{}, &Staged{Take: take, Timeline: tl, Live: live})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.close()
+	// The end of the introduction's beat, where a show's time stops.
+	end := tl.Segments[1].End - 0.001
+	got, err := s.page.Evaluate(`(t) => {
+		axxStage.seek(t);
+		const card = document.querySelector('#stage .card'), style = getComputedStyle(card);
+		return [card.hidden || style.display === 'none' || parseFloat(style.opacity) < 0.05, document.querySelector('#stage .subtitle').innerText];
+	}`, end)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if now, ok := got.([]any); !ok || len(now) != 2 || now[0] != true || !strings.Contains(fmt.Sprint(now[1]), "about to see") {
+		t.Errorf("at the end of the introduction's beat: the card gone %v, with %q under it", got.([]any)[0], got.([]any)[1])
 	}
 }
 
@@ -781,5 +2906,86 @@ func TestTheEditorShowsAFile(t *testing.T) {
 	// The terminal, when it comes on: the command, and nothing of the file.
 	if got := shown(t, s, tl.Duration); !strings.Contains(got["terminal"], "$ axx demo hold.demo.feature\nhold (30 seconds): hold.mp4") || strings.Contains(got["terminal"], "Feature:") || strings.Contains(got["terminal"], "read hold") {
 		t.Errorf("the terminal after the editor:\n%s", got["terminal"])
+	}
+}
+
+// Moves of the camera of different kinds at once combine, as the guide's
+// dolly zoom has them: the camera comes nearer as its lens goes wider, and
+// the one does not stop the other.
+func TestCameraMovesCombine(t *testing.T) {
+	src := strings.Replace(holdFeature, "# demo: [2s] The depot's", "# demo: [camera zoom 2x for 1s] [camera fov 80deg for 1s] [2s] The depot's", 1)
+	script, err := ParseScript("features/hold.demo.feature", []byte(src), Known{})
+	if err != nil || len(script.Problems) > 0 {
+		t.Fatal(err, script.Problems)
+	}
+	take := holdTake()
+	tl := CutWith(take, script, DefaultPace, Settings{}.style())
+	if len(tl.Camera) != 2 {
+		t.Fatalf("the moves the cut has: %+v", tl.Camera)
+	}
+	s, err := openStudio(context.Background(), t.TempDir(), Settings{}, &Staged{Take: take, Timeline: tl})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.close()
+	if _, err := s.seek(time.Duration((tl.Camera[0].Start + 1.5) * float64(time.Second))); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.page.Evaluate(`() => axxStage.camera.now.z`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// As near as the zoom, by the lens: the plain lens is 2·atan(1/3) wide.
+	lens := (1.0 / 3) / math.Tan(40*math.Pi/180)
+	if z, ok := got.(float64); !ok || math.Abs(z-2*lens) > 0.01 {
+		t.Errorf("the camera is %v as near, not %.3f: the zoom %+v and the lens %+v", got, 2*lens, tl.Camera[0], tl.Camera[1])
+	}
+}
+
+// A project's own moves of the camera and of a surface, as the guide "Build a
+// demo's scenes" writes them: its script registers them, axx.yaml names
+// them, a cue says them, and the picture has them.
+func TestAProjectsOwnMoves(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "demo"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	motion := `axxStage.cameraMove('lift', (m, was, { geo }) => ({ y: was.y - (m.by || 0.1) * geo.area.h, pitch: was.pitch - 4 }));
+axxStage.animation('lean', { place: (m, was) => ({ roll: (m.side === 'left' ? -1 : 1) * (m.angle || 8), y: was.y - 0.02 }) });`
+	if err := os.WriteFile(filepath.Join(dir, "demo", "motion.js"), []byte(motion), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var st Settings
+	st.Scenes = []string{"demo/motion.js"}
+	st.Own.Camera, st.Own.Animate = []string{"lift"}, []string{"lean"}
+	src := strings.Replace(holdFeature, "# demo: [2s] The depot's", "# demo: [camera lift 15% for 0.5s] [animate lean diagram left for 0.5s] [2s] The depot's", 1)
+	script, err := ParseScript("features/hold.demo.feature", []byte(src), st.known())
+	if err != nil || len(script.Problems) > 0 {
+		t.Fatal(err, script.Problems)
+	}
+	take := holdTake()
+	tl := CutWith(take, script, DefaultPace, st.style())
+	lean := slices.IndexFunc(tl.Animations, func(m Move) bool { return m.Kind == "lean" })
+	if len(tl.Camera) != 1 || tl.Camera[0].Kind != "lift" || tl.Camera[0].By != 0.15 || lean < 0 || tl.Animations[lean].Side != "left" {
+		t.Fatalf("the moves the cut has: %+v, %+v", tl.Camera, tl.Animations)
+	}
+	s, err := openStudio(context.Background(), dir, st, &Staged{Take: take, Timeline: tl})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.close()
+	if _, err := s.seek(time.Duration((tl.Camera[0].Start + 1) * float64(time.Second))); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.page.Evaluate(`() => ({ y: axxStage.camera.now.y, h: axxStage.camera.now.h, diagram: document.querySelector('.surface-diagram').style.transform })`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := got.(map[string]any)
+	y, h := m["y"].(float64), m["h"].(float64)
+	// The camera rose by 15% of the picture, and the diagram leans: turned
+	// in the picture's plane, by the matrix the camera sees it through.
+	if y > -0.14*h || y < -0.16*h || !strings.HasPrefix(m["diagram"].(string), "matrix3d(") {
+		t.Errorf("the camera at %v of a picture %v high, the diagram %v", y, h, m["diagram"])
 	}
 }

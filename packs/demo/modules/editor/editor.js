@@ -46,10 +46,11 @@
 		return escape(indent) + span('prose', text);
 	}
 
-	// A file's lines, colored by its name.
-	function colored(name, body) {
+	// A file's lines, colored by its name: a feature file here, and any other
+	// as the stage colors its language (axxStage.colourLines).
+	function colored(name, body, media) {
 		const lines = body.split('\n');
-		if (!/\.feature$/.test(name)) return lines.map((l) => escape(l));
+		if (!/\.feature$/.test(name)) return axxStage.colourLines(body, axxStage.languageOf(name, media, body));
 		const doc = { open: false, cue: false };
 		return lines.map((l) => {
 			const html = gherkin(l, doc);
@@ -61,7 +62,7 @@
 
 	axxStage.scene('editor', {
 		mount(el) {
-			el.innerHTML = '<div class="ed"><div class="ed-bar"><i></i><i></i><i></i><span class="ed-tab"></span><span class="ed-path"></span></div><div class="ed-body"><div class="ed-lines"></div></div></div>';
+			el.innerHTML = '<div class="ed pane"><div class="ed-bar pane-bar"><i></i><i></i><i></i><span class="ed-tab pane-tab"></span><span class="ed-path pane-path"></span></div><div class="ed-body"><div class="ed-lines"></div></div></div>';
 		},
 		render(el, state) {
 			// The last file a step the video has shown read, and how far that
@@ -72,13 +73,14 @@
 				for (const x of acts(state.take.steps[seg.step])) {
 					if (!holdsFiles(x.kind) || !x.seen || !x.seen.body) continue;
 					file = x;
-					progress = seg.end > seg.start ? Math.min(1, (state.t - seg.start) / (seg.end - seg.start)) : 1;
+					const lead = seg.lead || 0, span = seg.end - seg.start - lead;
+					progress = span > 0 ? Math.max(0, Math.min(1, (state.t - seg.start - lead) / span)) : 1;
 				}
 			}
 			const ed = el.querySelector('.ed');
 			ed.hidden = !file;
 			if (!file) return;
-			const name = file.seen.title, lines = colored(name, file.seen.body);
+			const name = file.seen.title, lines = colored(name, file.seen.body, file.seen.mediaType);
 			el.querySelector('.ed-tab').textContent = name.split('/').pop();
 			el.querySelector('.ed-path').textContent = name.includes('/') ? name.slice(0, name.lastIndexOf('/')) : '';
 			// Its letters are as large as lets the file show whole, down to a

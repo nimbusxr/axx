@@ -289,7 +289,7 @@ export default defineConfig({
 								{
 									label: 'Demos',
 									collapsed: true,
-									items: packsOf(['demo']),
+									items: packsOf(['demo', 'demo-studio']),
 								},
 								{
 									label: 'Models',

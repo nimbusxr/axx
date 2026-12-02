@@ -9,3 +9,5 @@ packs:
   - models-macos
   - models-windows
   - models-linux
+  - web-core
+  - demo

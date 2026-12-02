@@ -1,0 +1,9 @@
+flowchart LR
+  %% One parcel, door to door (door-to-door.demo.feature): who follows it, who scans it,
+  %% who carries it, and where the service keeps what it knows of it.
+  recipient([recipient]) --> portal --> parcels
+  depot([depot]) -.-> depot-scans{{depot-scans}} -.-> parcels
+  courier([courier]) --> parcels
+  shop([shop]) --> parcels
+  parcels --> parcels-db[(parcels-db)]
+  parcels --> tracking-db[(tracking-db)]

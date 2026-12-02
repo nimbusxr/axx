@@ -1,0 +1,9 @@
+/* What was recorded over a line in the studio: the person's face in a
+   corner, and what they drew or pointed at, over everything of the picture. */
+.studio-over { position: absolute; inset: 0; z-index: 60; pointer-events: none; }
+.studio-over svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.studio-over .so-ink { fill: none; stroke: var(--pen, #e2644f); stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 0 0.5vmin rgba(0, 0, 0, 0.55)); }
+.studio-over .so-dot { fill: var(--pen, #e2644f); filter: drop-shadow(0 0 1.2vmin var(--pen, #e2644f)); }
+.studio-over .so-trail { fill: none; stroke: var(--pen, #e2644f); stroke-linecap: round; stroke-linejoin: round; opacity: 0.45; }
+.studio-over .so-face { position: absolute; right: 3.2vmin; bottom: 3.2vmin; width: 19vmin; height: 19vmin; border-radius: 50%; overflow: hidden; border: 0.3vmin solid var(--rule, #2b2b2d); background: #000; box-shadow: 0 1.2vmin 3.6vmin rgba(0, 0, 0, 0.55); }
+.studio-over .so-face canvas { width: 100%; height: 100%; display: block; }

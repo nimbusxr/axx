@@ -386,8 +386,15 @@ func expect(sc *core.Scenario, d time.Duration, ws []want) error {
 		return err
 	}
 	logs := distinctLogs(ws)
-	return poll(sc, d, logs, func() (bool, string, error) {
+	// What matched each row, as of the last look.
+	type entry struct {
+		row  want
+		span span
+	}
+	var entries []entry
+	err := poll(sc, d, logs, func() (bool, string, error) {
 		missing := []want{}
+		entries = entries[:0]
 		for _, lg := range logs {
 			var rows []want
 			for _, w := range ws {
@@ -395,11 +402,16 @@ func expect(sc *core.Scenario, d time.Duration, ws []want) error {
 					rows = append(rows, w)
 				}
 			}
-			unmatched, err := assign(lg.Text(), rows)
+			spans, unmatched, err := assign(lg.Text(), rows)
 			if err != nil {
 				return false, "", err
 			}
 			missing = append(missing, unmatched...)
+			for i, s := range spans {
+				if s != nil {
+					entries = append(entries, entry{rows[i], *s})
+				}
+			}
 		}
 		if len(missing) == 0 {
 			return true, "", nil
@@ -414,6 +426,19 @@ func expect(sc *core.Scenario, d time.Duration, ws []want) error {
 		}
 		return false, b.String(), nil
 	})
+	if err != nil {
+		return err
+	}
+	// Each row's entry, in the rows' order, for what shows the run.
+	for _, w := range ws {
+		for _, e := range entries {
+			if e.row.log == w.log && e.row.pattern == w.pattern && e.row.re == w.re {
+				w.log.found(sc, w.pattern, e.span)
+				break
+			}
+		}
+	}
+	return nil
 }
 
 func expectCount(sc *core.Scenario, d time.Duration, lg *Log, n int, pattern string) error {
@@ -422,8 +447,10 @@ func expectCount(sc *core.Scenario, d time.Duration, lg *Log, n int, pattern str
 		return err
 	}
 	got := 0
-	return poll(sc, d, []*Log{lg}, func() (bool, string, error) {
-		spans, err := matches(ws[0].re, lg.Text())
+	var spans []span
+	err := poll(sc, d, []*Log{lg}, func() (bool, string, error) {
+		var err error
+		spans, err = matches(ws[0].re, lg.Text())
 		if err != nil {
 			return false, "", err
 		}
@@ -438,6 +465,10 @@ func expectCount(sc *core.Scenario, d time.Duration, lg *Log, n int, pattern str
 		}
 		return false, msg, nil
 	})
+	if err == nil {
+		lg.counted(sc, pattern, spans)
+	}
+	return err
 }
 
 func distinctLogs(ws []want) []*Log {
@@ -453,13 +484,14 @@ func distinctLogs(ws []want) []*Log {
 }
 
 // assign gives every row a match of its own (a bipartite matching of rows
-// to match spans) and returns the rows left without one.
-func assign(text string, rows []want) ([]want, error) {
+// to match spans) and returns each row's match, nil for a row without one,
+// and the rows left without one.
+func assign(text string, rows []want) ([]*span, []want, error) {
 	cands := make([][]span, len(rows))
 	for i, w := range rows {
 		spans, err := matches(w.re, text)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		cands[i] = spans
 	}
@@ -485,7 +517,11 @@ func assign(text string, rows []want) ([]want, error) {
 			missing = append(missing, rows[i])
 		}
 	}
-	return missing, nil
+	found := make([]*span, len(rows))
+	for s, row := range owner {
+		found[row] = &s
+	}
+	return found, missing, nil
 }
 
 // tail shows the last lines a log received in this scenario.

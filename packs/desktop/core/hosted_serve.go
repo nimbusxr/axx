@@ -425,7 +425,7 @@ func (h *hostSide) screen(_ context.Context, p scenarioRef) (any, error) {
 	if err := (&png.Encoder{CompressionLevel: png.BestSpeed}).Encode(&b, sh.Image); err != nil {
 		return nil, err
 	}
-	return screenAnswer{PNG: b.Bytes(), Scale: sh.Scale, Pointer: sh.Pointer, HasPointer: sh.HasPointer}, nil
+	return screenAnswer{PNG: b.Bytes(), Scale: sh.Scale, Pointer: sh.Pointer, HasPointer: sh.HasPointer, Windows: sh.Windows}, nil
 }
 
 // release gives the scenario's desktop back, its apps stopped: the run's

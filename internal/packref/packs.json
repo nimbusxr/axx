@@ -6218,7 +6218,7 @@
     },
     {
       "name": "demo",
-      "doc": "Make a demo of a scenario: a video of it, with subtitles, that shows only what ran and passed. A demo is a feature file named `*.demo.feature`, with one scenario that tells a story from its start to its end, in the steps of the project's other packs. A comment that starts with `demo:` says what the people who watch read, and what it has in square brackets directs the video.\n\n```gherkin\n# demo: [card 3s] Holding a parcel at the depot\nFeature: Hold a parcel\n\n  Scenario: A shop holds a parcel for a recipient who is away\n    # demo: [cut]\n    Given the parcels service with the following properties:\n      | property | value                      |\n      | url      | http://${sys:local.host}:8080 |\n    # demo: [action] Ms Okafor is away until Friday.\n    #       Her shop asks us to hold her parcel.\n    When ...\n```\n\n- **The video.** `axx demo features/hold.demo.feature` runs the scenario and writes the video beside what the run did (its take) in `.axx/demo`. `--recut` makes the video again from the take, after a change to the subtitles or the directions, without another run.\n- **What it shows.** A step on a screen shows the screen. Any other step shows a diagram of the system, drawn in characters: what the step sent travels along a line to its box, and what came back shows under it.\n- **Your system's diagrams.** `diagrams` names diagrams of the system by name, each a file of a Mermaid flowchart or sequence diagram whose boxes and participants are named as the scenarios name what they talk to. A demo is drawn on the first, `[diagram name]` goes to another, and `[diagram one + other]` shows two side by side. `[as shop]` says which box the scenario is, an arrow, `[parcels --\u003e addresses]`, lights a line the scenario cannot see, and `[mark billing ✓]` writes in a box it does not talk to. Without a diagram, the picture is of what the scenario talked to.\n- **A terminal.** `[show terminal]` shows the steps as someone would type them: a request is its curl command, typed out, with what came back printed under it. `[show terminal + diagram]` shows both.\n- **Your own pictures.** A surface of your own is a scene, a few lines of JavaScript that draw the state of a moment: name it in `surfaces`, its script in `scenes`, and show it with `[show name]`. A pack shares scenes, styles and directions as a module. The guide \"Build a demo's scenes\" lists what a scene is given.\n- **The directions.** `[2s]` (how long the step below lasts; `[0s]` cuts it), `[speed 4x]`, `[pause 2s]`, `[cut]` and `[action]` (the camera stops and starts), `[card 3s] A title`, `[show diagram]`, `[hold response]` (the step shows what it sent, and what came back shows with the step after it). A comment line right below a cue, indented to its text, goes on with it.\n- **Its sound.** Beside each video is a `.srt` file of its subtitles with their times. `soundtrack.command` names a command of the project's that reads it and writes the video's sound, a WAV file as long as the video (a model that speaks, say), which the video then has. The pack makes no sound itself.\n- **Before an audience.** `axx demo --present` opens a page for the screen the audience sees, and the scenario runs as you go on, a subtitle at a time: forward shows the next and runs its steps, back shows again what was shown. A step that fails is not shown: you try it once more, play on from the last take, or start again from the top.\n- **Your own look.** The stage is a web page: `theme` sets its colors and names, `styles` and `scenes` load a stylesheet and scripts of the project's own, and `directions` names directions of its own, which its scenes act on.\n- **As a test.** `axx run` runs a demo's file as any feature. A demo does several things in turn, so the rule of one behavior per scenario is not for it.",
+      "doc": "Make a demo of a scenario: a video of it, with subtitles, that shows only what ran and passed. A demo is a feature file named `*.demo.feature`, with one scenario that tells a story from its start to its end, in the steps of the project's other packs. A comment that starts with `demo:` says what the people who watch read, and what it has in square brackets directs the video.\n\n```gherkin\n# demo: [card 3s] Holding a parcel at the depot\nFeature: Hold a parcel\n\n  Scenario: A shop holds a parcel for a recipient who is away\n    # demo: [cut]\n    Given the parcels service with the following properties:\n      | property | value                      |\n      | url      | http://${sys:local.host}:8080 |\n    # demo: [action] Ms Okafor is away until Friday.\n    #       Her shop asks us to hold her parcel.\n    When ...\n```\n\n- **The video.** `axx demo features/hold.demo.feature` runs the scenario and writes the video beside what the run did (its take) in `.axx/demo`. `--recut` makes the video again from the take, after a change to the subtitles or the directions, without another run.\n- **What it shows.** A step on a screen shows the screen. Any other step shows a diagram of the system, drawn in characters: what the step sent travels along a line to its box, and what came back shows under it.\n- **Your system's diagrams.** `diagrams` names diagrams of the system by name, each a file of a Mermaid flowchart or sequence diagram whose boxes and participants are named as the scenarios name what they talk to. A demo is drawn on the first, `[diagram name]` goes to another, and `[diagram one + other]` shows two side by side. `[as shop]` says which box the scenario is, an arrow, `[parcels --\u003e addresses]`, lights a line the scenario cannot see, and `[mark billing ✓]` writes in a box it does not talk to. Without a diagram, the picture is of what the scenario talked to.\n- **A terminal.** `[show terminal]` shows the steps as someone would type them: a request is its curl command, typed out, with what came back printed under it. `[show terminal + diagram]` shows both.\n- **Your own pictures.** A surface of your own is a scene, a few lines of JavaScript that draw the state of a moment: name it in `surfaces`, its script in `scenes`, and show it with `[show name]`. A pack shares scenes, styles and directions as a module. The guide \"Build a demo's scenes\" lists what a scene is given.\n- **The directions.** `[2s]` (how long the step below lasts; `[0s]` cuts it), `[speed 4x]`, `[pause 2s]`, `[cut]` and `[action]` (the camera stops and starts), `[card 3s] A title`, `[show diagram]`, `[hold response]` (the step shows what it sent, and what came back shows with the step after it). A comment line right below a cue, indented to its text, goes on with it.\n- **What moves.** In a look with a camera (`look`: set, the default, or layers) two things move, each written `[who motion what-it-is-of way options at 1s for 1.5s]`: the one camera over the whole stage, which zooms, moves, rotates round an anchor, and has a lens and a focus (`[camera rotate phone left 30deg]`, `[camera zoom phone 2x]`), and animations of a surface, several together, a card or everything, at any moment: forward, reverse (the same motion the other way), or into another surface (`[animate spin phone into browser]`, `[animate slide browser + diagram reverse]`); an animation takes a surface away where it shows, and brings it in where it does not. Nothing moves that no cue says. What a motion leaves stays. Every option has a default: the motion's own, or the project's in `defaults` (`camera: {rotate: {angle: 45deg}}`). `[auto]` on a demo's first cue has the video add gentle moves of its own where no cue says (a glide between scenes, a blur for cards), which the studio shows to adopt as cues; `auto: true` does so for every demo of the project, `card` what a card does where its cue says nothing, and `own` names the project's own motions and looks, which its scripts register.\n- **Its sound.** Beside each video is a `.srt` file of its subtitles with their times. `soundtrack.command` names a command of the project's that reads it and writes the video's sound, a WAV file as long as the video (a model that speaks, say), which the video then has. The pack makes no sound itself.\n- **Before an audience.** `axx demo --present` opens a page for the screen the audience sees, and the scenario runs as you go on, a subtitle at a time: forward shows the next and runs its steps, back shows again what was shown. A step that fails is not shown: you try it once more, play on from the last take, or start again from the top. The presenter's page records the presentation (your voice, your face, a pen or a pointer, drawn on the show as the audience sees it) and makes its video: the show at your pace, with your voice as its sound.\n- **Your own look.** The stage is a web page: `theme` sets its colors and names, `styles` and `scenes` load a stylesheet and scripts of the project's own, and `directions` names directions of its own, which its scenes act on.\n- **As a test.** `axx run` runs a demo's file as any feature. A demo does several things in turn, so the rule of one behavior per scenario is not for it.",
       "requires": [
         "web-core"
       ],
@@ -6227,6 +6227,64 @@
       "settings": {
         "type": "object",
         "additionalProperties": false,
+        "$defs": {
+          "options": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "angle": {
+                "type": [
+                  "string",
+                  "number"
+                ],
+                "description": "An angle, like 45deg (a number is in degrees)."
+              },
+              "near": {
+                "type": [
+                  "string",
+                  "number"
+                ],
+                "description": "How near, like 2x, the plain picture or the surface as it stands being 1x."
+              },
+              "by": {
+                "type": [
+                  "string",
+                  "number"
+                ],
+                "description": "How far, as a part of the picture, like 10% (a number is a percentage)."
+              },
+              "place": {
+                "type": "string",
+                "pattern": "^-?[0-9.]+% -?[0-9.]+%$",
+                "description": "A place in the picture, across and down, like 40% 30%."
+              },
+              "side": {
+                "enum": [
+                  "left",
+                  "right",
+                  "up",
+                  "down"
+                ],
+                "description": "The way it goes."
+              },
+              "ease": {
+                "enum": [
+                  "smooth",
+                  "linear",
+                  "snap"
+                ],
+                "description": "How it gets there: smooth (it sets off and arrives gently), linear (at one pace) or snap (fast, settling)."
+              },
+              "for": {
+                "type": [
+                  "string",
+                  "number"
+                ],
+                "description": "How long it takes, like 1.5s (a number is in seconds)."
+              }
+            }
+          }
+        },
         "properties": {
           "directions": {
             "type": "array",
@@ -6257,12 +6315,19 @@
                 "type": "boolean",
                 "description": "Whether the video says, in a line, which step it shows. Default: true."
               },
+              "mode": {
+                "enum": [
+                  "dark",
+                  "light"
+                ],
+                "description": "The pack's own colors on a dark ground (the default) or on a light one, as Axx's site has them. The colors you set yourself (colors) are yours in either."
+              },
               "colors": {
                 "type": "object",
                 "additionalProperties": {
                   "type": "string"
                 },
-                "description": "The stage's colors, by name: background, surface, text, muted, line, sent, seen, failed, accent."
+                "description": "The stage's colors, by name: background, surface, rule, text, muted, line, sent, seen, failed, accent, mark. Without any, the stage has axx's own look."
               },
               "font": {
                 "type": "string",
@@ -6316,6 +6381,87 @@
             "maximum": 60,
             "description": "The video's frames a second. Default: 30."
           },
+          "look": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]*$",
+            "description": "The look of the project's demos, which a demo's own [look ...] changes. set (the default): the surfaces stand in one space, and a camera moves from one to the next. layers: they face the viewer, one behind another. flat: side by side, one cut after another. Or a look of the project's own (own.look)."
+          },
+          "auto": {
+            "type": "boolean",
+            "description": "false (the default): nothing moves that a cue does not say ([animate ...], [camera ...]): where no cue says how, the picture changes at once. true: where a demo's cues say nothing, the video adds moves of its own: it picks how a scene changes, blurs cards in and out, comes in close on a step that failed, and draws back as it ends."
+          },
+          "card": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]*$",
+            "description": "How a card comes over the stage and goes, where its cue says nothing: nothing (the default; with auto, blur), or blur, dissolve, slide, scale or another animation, or one of the project's own animations (own.animate)."
+          },
+          "own": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "The project's own camera moves, animations and looks, as a cue names them: each is one of the project's scripts (scenes) registers on the stage under that name, and takes every option. The guide Build a demo's scenes says how.",
+            "properties": {
+              "camera": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9-]*$"
+                },
+                "description": "Moves of the camera, like lift for [camera lift] (axxStage.cameraMove)."
+              },
+              "animate": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9-]*$"
+                },
+                "description": "Animations, like wobble for [animate wobble phone] (axxStage.animation)."
+              },
+              "look": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9-]*$"
+                },
+                "description": "Looks, like studio for [look studio] or look: studio (axxStage.look)."
+              }
+            }
+          },
+          "defaults": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "The project's own defaults of what moves: by who (camera, animate), the motion's name, and the option, each written as a cue writes it, like camera: {rotate: {angle: 45deg, for: 3s}}. A cue's own options win; what neither says is the motion's own default, which the guide Make a demo lists. The options are angle (25deg), near (2x), by (10%), place (40% 30%), side (left, right, up, down), ease (smooth, linear, snap) and for (1.5s); each motion takes some of them.",
+            "properties": {
+              "camera": {
+                "type": "object",
+                "additionalProperties": {
+                  "$ref": "#/$defs/options"
+                },
+                "description": "The camera's moves' defaults, like rotate: {angle: 45deg}."
+              },
+              "animate": {
+                "type": "object",
+                "additionalProperties": {
+                  "$ref": "#/$defs/options"
+                },
+                "description": "The animations' defaults, like spin: {for: 1.5s}."
+              }
+            }
+          },
+          "backs": {
+            "enum": [
+              "plain",
+              "hidden",
+              "mirrored"
+            ],
+            "description": "How a surface shows that a move has turned away from the camera. plain (the default): its back, with nothing drawn on it. hidden: it is not seen. mirrored: what is drawn on it, seen through from behind."
+          },
+          "screens": {
+            "enum": [
+              "full",
+              "half"
+            ],
+            "description": "How a scenario's screens are taken for a demo. full (the default) is a browser's page, a phone's screen and a desktop at their every pixel, so that they stay sharp in a large video (size); half is a page of 1280 by 720 at the most, a phone's screen at half its size and a desktop at a pixel a point, which is less work for a slow machine or device."
+          },
           "pace": {
             "type": "object",
             "additionalProperties": false,
@@ -6360,6 +6506,15 @@
           }
         }
       }
+    },
+    {
+      "name": "demo-studio",
+      "doc": "A studio for a demo: a page where you watch a demo from its last run and change how it is told, until it is right. `axx demo --studio features/hold.demo.feature` opens it.\n\n- **What you change.** What a line says and when it shows, how long a step lasts and the pause after it, what the picture shows, where its window stands, what the camera does, and every animation of a surface, a card or the whole stage: each a block on the video's time, to drag and to time by its ends, with its options at the side and where each comes from. A library has every motion, to click onto what is picked or drag onto the timeline, and a right click has what can be done where it is. The picture follows as you change it, with no new run: the run is the last one `axx demo` made.\n- **What it leaves out.** The timeline's other view is the whole run: every step, the ones the video leaves out too, with `[cut]` and `[action]` where they act, to drag from one step to another.\n- **What you record.** Your voice, your face, a pen and a pointer, each a track of its own, from any moment of the video: takes to move and trim, which go with the step they start in. They are kept in .axx, never in the feature file.\n- **What it writes.** Every change is a `# demo:` line of the demo's feature file, written as you make it: the file is the demo, and the studio is a faster way to write it. Whatever the studio does, a line typed by hand does too.\n- **What it leaves alone.** The scenario's steps: a studio changes how a demo is told, never what is tested.",
+      "requires": [
+        "demo"
+      ],
+      "experimental": true,
+      "steps": []
     },
     {
       "name": "controls-core",

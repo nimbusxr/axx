@@ -88,6 +88,8 @@ type (
 		Scale      float64     `json:"scale"`
 		Pointer    image.Point `json:"pointer"`
 		HasPointer bool        `json:"hasPointer,omitempty"`
+		// Windows are where the scenario's windows are in the picture.
+		Windows []image.Rectangle `json:"windows,omitempty"`
 	}
 )
 
@@ -199,7 +201,7 @@ func (d *hostedDesktop) Screen() (Screen, error) {
 	if err != nil {
 		return Screen{}, err
 	}
-	return Screen{Image: img, Scale: a.Scale, Pointer: a.Pointer, HasPointer: a.HasPointer}, nil
+	return Screen{Image: img, Scale: a.Scale, Pointer: a.Pointer, HasPointer: a.HasPointer, Windows: a.Windows}, nil
 }
 
 func (d *hostedDesktop) Release() {

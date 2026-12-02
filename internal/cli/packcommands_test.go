@@ -45,7 +45,7 @@ func (commandPack) Manifest() core.Manifest {
 	// `axx parcels show` runs a feature as `axx run` does, and says how the
 	// run ended and what its scenarios did.
 	show := core.Command{
-		Name: "show", Args: "<file>", Short: "Show a feature's scenarios as they run", MinArgs: 1, MaxArgs: 1,
+		Name: "show", Args: "<file>", Short: "Show a feature's scenarios as they run", MinArgs: 1, MaxArgs: 1, Scenarios: true,
 		Run: func(call *core.CommandCall) error {
 			sorted = nil
 			err := call.Run(call.Context, call.Args[0], "--workers", "1")

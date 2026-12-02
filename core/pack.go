@@ -179,8 +179,10 @@ type Closer interface {
 // the project's packs in the order they load. The first that relaunches it
 // has run it to its end, and axx ends with code, its exit code. command is
 // the command's words after axx ("run", "steps list"), and args are axx's
-// arguments, as the command line gave them. The command run again must not
-// be relaunched: the pack tells it so.
+// arguments, as the command line gave them. ctx says whether the command is
+// a pack's that runs scenarios (RunsScenarios), which the pack cannot tell
+// by its name. The command run again must not be relaunched: the pack tells
+// it so.
 type Relauncher interface {
 	Relaunch(ctx context.Context, command string, args []string) (code int, relaunched bool, err error)
 }

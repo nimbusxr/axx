@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -48,6 +49,26 @@ type Shot struct {
 	File string `json:"file"`
 	// At is when it was taken, in seconds from the scenario's start.
 	At float64 `json:"at"`
+	// Title and Address are the page's the screen showed then, where it is a
+	// browser's; Screens where each screen is in the picture (x, y, width,
+	// height), where the picture has a ground round it or several screens:
+	// the stage frames each as what it is, a window or a phone.
+	Title   string   `json:"title,omitempty"`
+	Address string   `json:"address,omitempty"`
+	Screens [][4]int `json:"screens,omitempty"`
+	// Pointer is where the pointer was in the picture then (x, y), where the
+	// picture is without it: the stage draws it, and moves it from where it
+	// was to where it is. Presses is how many times it had pressed.
+	Pointer []int `json:"pointer,omitempty"`
+	Presses int   `json:"presses,omitempty"`
+	// Scale is how many of the picture's pixels a point of its screen is,
+	// where that is more than one.
+	Scale float64 `json:"scale,omitempty"`
+}
+
+// saysAs reports whether the two shots' screens say the same of themselves.
+func (s Shot) saysAs(o Shot) bool {
+	return s.Title == o.Title && s.Address == o.Address && slices.Equal(s.Screens, o.Screens) && slices.Equal(s.Pointer, o.Pointer) && s.Presses == o.Presses && s.Scale == o.Scale
 }
 
 // Peer is something the scenario talked to: a service, a database, a topic,

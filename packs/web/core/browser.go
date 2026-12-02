@@ -64,6 +64,9 @@ func traceViewerDir(s *core.Suite) string {
 	return viewer
 }
 
+// driverStarts is held while a driver starts.
+var driverStarts sync.Mutex
+
 // playwrightFor runs the Playwright driver, once per run.
 func playwrightFor(s *core.Suite) (*playwright.Playwright, error) {
 	return core.Cached(s, Name+"/playwright", func() (*playwright.Playwright, error) {
@@ -72,6 +75,11 @@ func playwrightFor(s *core.Suite) (*playwright.Playwright, error) {
 			return nil, err
 		}
 		log := s.Logger()
+		// playwright-go keeps what a driver starts with, and the attribute of
+		// test ids, in variables of its own: suites that start drivers at
+		// once (a demo's pages, each in a browser of its own) take turns.
+		driverStarts.Lock()
+		defer driverStarts.Unlock()
 		// The Inspector's recorder writes the steps it records there, for an
 		// IDE (a patch of the driver): the run's only.
 		recording := recordingPath(s)

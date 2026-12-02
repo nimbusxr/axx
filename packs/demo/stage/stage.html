@@ -4,15 +4,36 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>axx demo</title>
+<script>
+// What goes wrong in a script of the stage, a project's own among them, is kept
+// for whoever started the stage to say: a stage that cannot draw says why.
+window.__axxErrors = [];
+addEventListener('error', (e) => {
+	const from = (e.filename || '').split('/').pop();
+	// The hand's script failing leaves the stage with the pointer, and is no error of the stage.
+	if (/^(hand|three\.module|three\.core)\.js/.test(from) || (e.target && e.target.src)) return;
+	window.__axxErrors.push((e.message || 'a script failed') + (from ? ' (' + from + ', line ' + e.lineno + ')' : ''));
+}, true);
+addEventListener('unhandledrejection', (e) => {
+	// Where it failed is the first place its trace names.
+	const at = /([\w.-]+\.js):(\d+):\d+/.exec((e.reason && e.reason.stack) || '');
+	window.__axxErrors.push(String((e.reason && e.reason.message) || e.reason) + (at ? ' (' + at[1] + ', line ' + at[2] + ')' : ''));
+});
+</script>
 <link rel="stylesheet" href="stage.css">
 <!--theme-->
 </head>
 <body>
 <div id="stage"></div>
 <!--mermaid-->
+<!--hand-->
 <script src="stage.js"></script>
+<script src="camera.js"></script>
+<script src="behind.js"></script>
+<script src="colour.js"></script>
 <script src="diagram.js"></script>
 <script src="footage.js"></script>
+<script src="said.js"></script>
 <!--scenes-->
 <script src="present.js"></script>
 <script src="play.js"></script>

@@ -112,7 +112,7 @@ func (d *desk) add(p *proc) {
 // Screen is the scenario's windows as they show, each where it is on the
 // main screen and black around them: the rest of the screen is the person's.
 func (d *desk) Screen() (desktopcore.Screen, error) {
-	ids, err := ax.WindowsOf(d.scenarioPIDs())
+	ids, places, err := ax.WindowsAt(d.scenarioPIDs())
 	if err != nil {
 		return desktopcore.Screen{}, err
 	}
@@ -120,8 +120,16 @@ func (d *desk) Screen() (desktopcore.Screen, error) {
 	if err != nil {
 		return desktopcore.Screen{}, err
 	}
+	// Where each of them is in the picture: those that are on the main
+	// screen, which is what the picture is of.
+	var windows []image.Rectangle
+	for _, r := range places {
+		if r = r.Intersect(img.Bounds()); !r.Empty() {
+			windows = append(windows, r)
+		}
+	}
 	at, err := ax.PointerLocation()
-	return desktopcore.Screen{Image: img, Scale: 1, Pointer: image.Pt(int(at.X), int(at.Y)), HasPointer: err == nil}, nil
+	return desktopcore.Screen{Image: img, Scale: 1, Pointer: image.Pt(int(at.X), int(at.Y)), HasPointer: err == nil, Windows: windows}, nil
 }
 
 // scenarioPIDs are the processes of the scenario's apps and their

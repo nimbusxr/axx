@@ -1,33 +1,60 @@
-/* The stage's look. A project changes the colors and the font in axx.yaml
-   (packs.demo.theme), which sets these variables, or brings a stylesheet of
-   its own. */
+/* The stage's look: axx's own, as its site has it. Neutral grays from near
+   black up, green and red for how things went, and the axe's two colors as
+   accents: walnut (accent) for small type, oxblood (mark) for marks. What
+   goes out is bright, what comes back green or red. A project changes the
+   colors and the font in axx.yaml (packs.demo.theme), which sets these
+   variables, or brings a stylesheet of its own. */
 :root {
-	--background: #0b0e14;
-	--surface: #121722;
-	--rule: #2a3242;
-	--text: #e6e9ef;
-	--muted: #8b93a5;
-	--line: #5b6477;
-	--sent: #5ab0ff;
-	--seen: #4fd18b;
-	--failed: #ff6b6b;
-	--accent: #f2b84b;
+	--background: #080808;
+	--surface: #111112;
+	--rule: #2b2b2d;
+	--text: #d0d0d5;
+	--muted: #8c8c90;
+	--line: #606065;
+	--sent: #e2e2e6;
+	--seen: #7bc792;
+	--failed: #e48a8a;
+	--accent: #b89470;
+	--mark: #a8443a;
 	--font: ui-monospace, SFMono-Regular, Menlo, Consolas, "DejaVu Sans Mono", monospace;
 	--text-font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+/* The same look on a light ground (packs.demo.theme.mode: light), as the
+   site has it: its light grays, its darker green and red, and the axe's two
+   colors as they are there. */
+:root[data-mode="light"] {
+	--background: #dcdcdf;
+	--surface: #d4d4d8;
+	--rule: #b9b9c0;
+	--text: #34343b;
+	--muted: #57575f;
+	--line: #81818a;
+	--sent: #303037;
+	--seen: #005b29;
+	--failed: #981c34;
+	--accent: #6b4426;
+	--mark: #8f2a24;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: var(--background); color: var(--text); overflow: hidden; }
 #stage { position: relative; width: 100vw; height: 100vh; font-family: var(--font); background: var(--background); color: var(--text); }
 [hidden] { display: none !important; }
 
-.surfaces { position: absolute; inset: 0 0 16vh 0; display: flex; align-items: center; justify-content: center; gap: 2vw; padding: 12vh 3vw 0; }
+.surfaces { position: absolute; inset: 0 0 16vmin 0; display: flex; align-items: center; justify-content: center; gap: 2vw; padding: 12vmin 3vw 0; }
 .surface { flex: 1 1 0; min-width: 0; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; }
-.missing { color: var(--muted); font-family: var(--text-font); font-size: 2.2vh; }
+/* A surface turned away from the camera (camera.js): its back, with nothing
+   drawn on it (plain), or nothing (hidden). */
+#stage .surface[data-back="plain"] > * { visibility: hidden; }
+#stage .surface[data-back="plain"] { border: 1px solid var(--rule); border-radius: 1.2vmin; background: color-mix(in srgb, var(--background) 40%, var(--surface)); }
+#stage .surface[data-back="hidden"] { visibility: hidden; }
+#stage .card[data-back="plain"] > * { visibility: hidden; }
+#stage .card[data-back="hidden"] { visibility: hidden; }
+.missing { color: var(--muted); font-family: var(--text-font); font-size: 2.2vmin; }
 
 /* The diagram: characters on a grid, each kind of character a color. */
-.surface-diagram .grid { margin: 0; font-family: var(--font); font-size: min(2.05vh, calc(38vh / var(--rows, 9) / 1.17), calc(150vh / var(--cols, 80) / 0.61)); line-height: 1.17; letter-spacing: 0; font-variant-ligatures: none; white-space: pre; color: var(--line); }
-#stage[data-surfaces="2"] .surface-diagram .grid { font-size: min(1.35vh, calc(38vh / var(--rows, 9) / 1.17), calc(78vh / var(--cols, 80) / 0.61)); }
-#stage[data-surfaces="2"] .surface { overflow: hidden; }
+.surface-diagram .grid { margin: 0; font-family: var(--font); font-size: min(2.05vmin, calc(38vmin / var(--rows, 9) / 1.17), calc(150vmin / var(--cols, 80) / 0.61)); line-height: 1.17; letter-spacing: 0; font-variant-ligatures: none; white-space: pre; color: var(--line); }
+#stage .surface-diagram[data-slot="half"] .grid { font-size: min(1.35vmin, calc(38vmin / var(--rows, 9) / 1.17), calc(78vmin / var(--cols, 80) / 0.61)); }
+#stage .surface[data-slot="half"] { overflow: hidden; }
 .k-line { color: var(--line); }
 .k-key { color: var(--text); }
 .k-title { color: var(--text); font-weight: 600; }
@@ -40,73 +67,303 @@ html, body { margin: 0; height: 100%; background: var(--background); color: var(
 /* An emoji takes two cells of the grid, exactly. */
 .grid .wide { display: inline-block; width: 2ch; height: 1.17em; line-height: 1.17; overflow: hidden; text-align: center; vertical-align: bottom; }
 .k-zone { color: var(--rule); }
-.hot { text-shadow: 0 0 0.9vh var(--k, currentColor); }
+.hot { text-shadow: 0 0 0.9vmin var(--k, currentColor); }
 .hot0 { color: color-mix(in oklab, var(--k, currentColor) 20%, white); }
 .hot1 { color: color-mix(in oklab, var(--k, currentColor) 40%, white); }
 .hot2 { color: color-mix(in oklab, var(--k, currentColor) 60%, white); }
 .hot3 { color: color-mix(in oklab, var(--k, currentColor) 80%, white); }
 .hot4 { color: var(--k, currentColor); }
 
+/* A text with the colors of what it is made of (colour.js): a project
+   changes them in its stylesheet, or in packs.demo.theme.colors
+   (code-keyword and the others). They are the colors of the code on axx's
+   site. */
+#stage { --code-keyword: #bc9aeb; --code-string: #a4c879; --code-number: #e0b267; --code-value: #e0b267; --code-comment: #75757e; --code-name: #78b7ed; --code-call: #78b7ed; --code-type: #67c5ba; --code-sign: #85858d; --code-meta: #bc9aeb; }
+:root[data-mode="light"] #stage { --code-keyword: #6f23b0; --code-string: #2d580b; --code-number: #774100; --code-value: #774100; --code-comment: #5c5c66; --code-name: #004ca4; --code-call: #004ca4; --code-type: #005955; --code-sign: #62626c; --code-meta: #6f23b0; }
+.c-keyword { color: var(--code-keyword); font-weight: 600; }
+.c-string { color: var(--code-string); }
+.c-number { color: var(--code-number); }
+.c-value { color: var(--code-value); }
+.c-comment { color: var(--code-comment); font-style: italic; }
+.c-name { color: var(--code-name); }
+.c-call { color: var(--code-call); }
+.c-type { color: var(--code-type); }
+.c-sign { color: var(--code-sign); }
+.c-meta { color: var(--code-meta); }
+.c-added { color: var(--seen); }
+.c-removed { color: var(--failed); }
+
 /* Two diagrams stand side by side. */
-.maps { display: flex; align-items: center; justify-content: center; gap: calc(8 * 0.61em); font-size: min(2.05vh, calc(38vh / var(--rows, 9) / 1.17), calc(150vh / var(--cols, 80) / 0.61)); }
+.maps { display: flex; align-items: center; justify-content: center; gap: calc(8 * 0.61em); font-size: min(2.05vmin, calc(38vmin / var(--rows, 9) / 1.17), calc(150vmin / var(--cols, 80) / 0.61)); }
 .maps .grid { font-size: inherit !important; }
-#stage[data-surfaces="2"] .maps { font-size: min(1.35vh, calc(38vh / var(--rows, 9) / 1.17), calc(78vh / var(--cols, 80) / 0.61)); }
+#stage .surface[data-slot="half"] .maps { font-size: min(1.35vmin, calc(38vmin / var(--rows, 9) / 1.17), calc(78vmin / var(--cols, 80) / 0.61)); }
 
 /* What went out and what came back, under the diagram. */
-.messages { display: flex; gap: 2vw; width: 100%; max-width: 150vh; height: 27vh; margin-top: 2.5vh; flex: none; }
-.msg { flex: 1 1 0; min-width: 0; padding: 1.4vh 1.8vh; border: 1px solid var(--rule); border-radius: 1vh; background: var(--surface); opacity: 0; overflow: hidden; }
+.messages { display: flex; gap: 2vw; width: 100%; max-width: 150vmin; height: 27vmin; margin-top: 2.5vmin; flex: none; }
+.msg { flex: 1 1 0; min-width: 0; padding: 1.4vmin 1.8vmin; border: 1px solid var(--rule); border-radius: 1vmin; background: var(--surface); opacity: 0; overflow: hidden; }
 .msg.on { opacity: 1; }
-.msg .where { color: var(--muted); font-size: 1.6vh; }
-.msg .title { margin-top: 0.4vh; font-size: 2.1vh; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.msg .where { color: var(--muted); font-size: 1.6vmin; }
+.msg .title { margin-top: 0.4vmin; font-size: 2.1vmin; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .msg.sent .title { color: var(--sent); }
 .msg.seen .title { color: var(--seen); }
 .msg.seen.failed .title { color: var(--failed); }
-.msg pre { margin: 0.9vh 0 0; font-family: var(--font); font-size: 1.55vh; line-height: 1.35; color: var(--text); opacity: 0.85; white-space: pre; overflow: hidden; }
+.msg pre { margin: 0.9vmin 0 0; font-family: var(--font); font-size: 1.55vmin; line-height: 1.35; color: var(--text); opacity: 0.85; white-space: pre; overflow: hidden; }
 
 /* The step the picture is of, in the feature's words: at the top, away from
    the subtitle, which is what the audience reads, and as far from the top
    edge as the subtitle is from the bottom one. */
-.ticker { position: absolute; left: 0; right: 0; top: 7.5vh; padding: 0 12vw; text-align: center; font-size: 1.7vh; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ticker { position: absolute; left: 0; right: 0; top: 7.5vmin; padding: 0 12vw; text-align: center; font-size: 1.7vmin; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ticker b { font-weight: 600; color: var(--line); }
 .ticker .passed { color: var(--seen); }
 .ticker .failed { color: var(--failed); }
 .ticker .running { color: var(--accent); }
 
-.subtitle { position: absolute; left: 0; right: 0; bottom: 3.5vh; height: 11vh; display: flex; align-items: center; justify-content: center; padding: 0 8vw; }
-.subtitle p { margin: 0; max-width: 150vh; font-family: var(--text-font); font-size: 3.3vh; line-height: 1.3; text-align: center; color: var(--text); text-wrap: balance; }
+.subtitle { position: absolute; left: 0; right: 0; bottom: 3.5vmin; height: 11vmin; display: flex; align-items: center; justify-content: center; padding: 0 8vw; }
+.subtitle p { margin: 0; max-width: 150vmin; font-family: var(--text-font); font-size: 3.3vmin; line-height: 1.3; text-align: center; color: var(--text); text-wrap: balance; }
+/* Where the camera has come in so far that the picture is under what is
+   said, what is said has a ground of its own. */
+#stage[data-zoomed] .subtitle p { padding: 0.7vmin 2vmin; border-radius: 1.2vmin; background: color-mix(in srgb, var(--background) 86%, transparent); }
 
 .card { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 0 12vw; background: var(--background); }
-.card p { margin: 0; font-family: var(--text-font); font-size: 6.4vh; font-weight: 650; line-height: 1.2; text-align: center; text-wrap: balance; }
+.card p { position: relative; margin: 0; padding-top: 3.4vmin; font-family: var(--text-font); font-size: 6.4vmin; font-weight: 650; line-height: 1.2; text-align: center; text-wrap: balance; }
+/* A card's mark: a short rule over its words. */
+.card p::before { content: ""; position: absolute; top: 0; left: 50%; width: 7vmin; height: 0.45vmin; margin-left: -3.5vmin; background: var(--mark); }
 
 /* Says that what plays is a recording, where a live show falls back on one. */
-.mark { position: absolute; top: 2.2vh; right: 2.6vh; padding: 0.4vh 1.1vh; border: 1px solid var(--rule); border-radius: 0.6vh; font-size: 1.5vh; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; }
+.mark { position: absolute; top: 2.2vmin; right: 2.6vmin; padding: 0.4vmin 1.1vmin; border: 1px solid var(--rule); border-radius: 0.6vmin; font-size: 1.5vmin; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; }
 
 /* Before an audience: a line at the top while the picture waits for the run. */
-.loading { position: fixed; top: 0; left: 0; right: 0; height: 0.45vh; overflow: hidden; background: color-mix(in srgb, var(--accent) 18%, transparent); z-index: 10; }
-.loading::before { content: ""; position: absolute; top: 0; bottom: 0; width: 28%; background: var(--accent); border-radius: 1vh; animation: loading 1.6s ease-in-out infinite; }
+.loading { position: fixed; top: 0; left: 0; right: 0; height: 0.45vmin; overflow: hidden; background: color-mix(in srgb, var(--accent) 18%, transparent); z-index: 10; }
+.loading::before { content: ""; position: absolute; top: 0; bottom: 0; width: 28%; background: var(--accent); border-radius: 1vmin; animation: loading 1.6s ease-in-out infinite; }
 @keyframes loading { from { left: -28%; } to { left: 100%; } }
 /* The show is over, on a page the browser did not let close itself. */
-.over { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: var(--background); color: var(--muted); font-family: var(--text-font); font-size: 2.6vh; z-index: 20; }
+.over { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: var(--background); color: var(--muted); font-family: var(--text-font); font-size: 2.6vmin; z-index: 20; }
 /* How to get the presenter's page, where the browser did not open it. */
-.presenter-hint { position: fixed; left: 0; right: 0; bottom: 3vh; text-align: center; font-family: var(--text-font); font-size: 1.7vh; color: var(--muted); z-index: 10; }
+.presenter-hint { position: fixed; left: 0; right: 0; bottom: 3vmin; text-align: center; font-family: var(--text-font); font-size: 1.7vmin; color: var(--muted); z-index: 10; }
 
 /* A screen of the run: a browser, a phone, a desktop. */
 .screen { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; }
-.screen canvas { max-width: 100%; max-height: 100%; border: 1px solid var(--rule); border-radius: 1vh; box-shadow: 0 2vh 6vh rgba(0, 0, 0, 0.45); }
-.surface-phone .screen canvas { border-radius: 3vh; }
+.screen canvas { max-width: 100%; max-height: 100%; border: 1px solid var(--rule); border-radius: 1vmin; box-shadow: 0 2vmin 6vmin rgba(0, 0, 0, 0.45); }
+
+/* A desktop app's windows, as the screen showed them and nothing of the
+   screen around them (footage.js): each throws its shadow. */
+.desk { position: relative; flex: none; }
+.desk canvas { display: block; width: 100%; height: 100%; max-width: none; max-height: none; border: 0; border-radius: 0; box-shadow: none; filter: drop-shadow(0 1.6vmin 3vmin rgba(0, 0, 0, 0.55)); }
+/* A take that does not say where the windows are: the screen, as it is. */
+.desk.whole canvas { border: 1px solid var(--rule); border-radius: 1vmin; filter: none; box-shadow: 0 2vmin 6vmin rgba(0, 0, 0, 0.45); }
+
+/* A window: the one design every surface that is a window has, the pack's
+   own and a module's alike (a scene's markup takes these classes). A frame
+   of the theme's surface, and at its top a darker bar with its three dots, a
+   tab that names what the window shows (marked along its top in the theme's
+   mark color), what that is of beside the tab, and a note at the bar's end. */
+.pane { display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--rule); border-radius: 1.2vmin; background: var(--surface); box-shadow: 0 2vmin 6vmin rgba(0, 0, 0, 0.45); }
+.pane-bar { flex: none; display: flex; align-items: center; gap: 0.8vmin; padding: 0 1.6vmin; border-bottom: 1px solid var(--rule); background: color-mix(in srgb, var(--background) 55%, var(--surface)); }
+.pane-bar > i { flex: none; width: 1.2vmin; height: 1.2vmin; border-radius: 50%; background: var(--rule); }
+.pane-tab { flex: 0 1 auto; min-width: 0; margin-left: 1.4vmin; padding: 1.1vmin 1.8vmin; font-family: var(--text-font); font-size: 1.55vmin; font-style: normal; font-weight: 400; color: var(--text); background: var(--surface); border-left: 1px solid var(--rule); border-right: 1px solid var(--rule); border-top: 0.25vmin solid var(--mark); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pane-path { flex: 0 1 auto; min-width: 0; margin-left: 0.6vmin; font-family: var(--text-font); font-size: 1.4vmin; font-style: normal; font-weight: 400; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pane-note { flex: none; margin-left: auto; padding-left: 1.6vmin; font-family: var(--font); font-size: 1.5vmin; font-weight: 600; color: var(--seen); }
+.pane-note.failed { color: var(--failed); }
+/* Under another surface, or beside one, a window's bar is a little smaller. */
+#stage .surface[data-with] .pane-bar > i { width: 1.1vmin; height: 1.1vmin; }
+#stage .surface[data-with] .pane-tab { padding: 0.85vmin 1.6vmin; font-size: 1.45vmin; }
+#stage .surface[data-with] .pane-path { font-size: 1.3vmin; }
+#stage .surface[data-with] .pane-note { font-size: 1.4vmin; }
+
+/* On a light ground a window's shadow is a soft gray, not black. */
+:root[data-mode="light"] :is(.pane, .window, .surface-diagram) { box-shadow: 0 2.6vmin 8vmin rgba(40, 40, 52, 0.2), 0 0.6vmin 1.8vmin rgba(40, 40, 52, 0.14) !important; }
+
+/* A browser's window round its page: the stage's own window (.pane), with
+   the page's title on its tab and, under the bar, a row with the page's
+   address. They are a window of no browser's make. */
+/* --u is a hundredth of the page's height: what is drawn over the page (the
+   pointer) is measured by it. */
+.window { flex: none; --u: calc(var(--page, 60vmin) / 100); }
+.win-tools { flex: none; display: flex; align-items: center; gap: 1.2vmin; padding: 0.8vmin 1.6vmin; border-bottom: 1px solid var(--rule); background: var(--surface); color: var(--muted); font-family: var(--text-font); font-size: 1.9vmin; }
+.win-tools em { font-style: normal; line-height: 1; }
+.win-address { flex: 1; min-width: 0; display: flex; align-items: center; margin-left: 0.4vmin; padding: 0.55vmin 1.4vmin; border-radius: 1.4vmin; background: color-mix(in srgb, var(--background) 55%, var(--surface)); font-size: 1.45vmin; white-space: nowrap; overflow: hidden; }
+.win-host { color: var(--text); }
+.win-path { color: var(--muted); }
+.window canvas { display: block; width: 100%; height: auto; max-width: none; max-height: none; border: 0; border-radius: 0; box-shadow: none; }
+/* The pointer over a page, where the stage draws it (footage.js): its tip is
+   where it points, and a press leaves a ring that spreads and goes. */
+.win-page { position: relative; overflow: hidden; }
+.pointer { position: absolute; width: 0; height: 0; pointer-events: none; }
+.pointer svg { position: absolute; left: calc(var(--u) * -0.2); top: calc(var(--u) * -0.2); width: calc(var(--u) * 3.6); height: calc(var(--u) * 5.3); filter: drop-shadow(0 calc(var(--u) * 0.2) calc(var(--u) * 0.35) rgba(0, 0, 0, 0.45)); }
+.pointer i { display: none; position: absolute; width: calc(var(--u) * 9); height: calc(var(--u) * 9); margin: calc(var(--u) * -4.5); border-radius: 50%; border: calc(var(--u) * 0.5) solid var(--mark); background: color-mix(in srgb, var(--mark) 22%, transparent); transform: scale(calc(0.25 + var(--press, 0) * 0.75)); opacity: calc(1 - var(--press, 0)); }
+.pointer[data-press="on"] i { display: block; }
+
+/* A phone: a solid slab, seen from where the camera is (footage.js). --u is
+   a hundredth of its width, --deep how thick it is. It is a phone of no make;
+   --phone and --phone-side change its colors. */
+.phones { display: flex; align-items: center; justify-content: center; }
+.phone { --u: calc(var(--wide, 30vmin) / 100); --deep: calc(var(--u) * 10.5); --phone: #0a0a0b; --phone-side: #2b2b2d; --phone-shine: #a8a8ae; position: relative; flex: none; perspective: calc(var(--wide, 30vmin) * 5.2); }
+.phone-slab { position: absolute; inset: 0; transform-style: preserve-3d; transform-origin: 50% 50% calc(var(--deep) / -2); transform: rotateX(var(--tilt, 3deg)) rotateY(calc(var(--rest, 0deg) + var(--turn, 0deg))) rotateZ(var(--roll, 0deg)); }
+/* The phone itself, laid out --fine times as large as it shows and made that
+   much smaller: what it is made of is measured in its own, larger --u. */
+.phone-large { --u: calc(var(--wide, 30vmin) * var(--fine, 1) / 100); --deep: calc(var(--u) * 10.5); --round: calc(var(--u) * 15); position: absolute; left: 0; top: 0; width: calc(100% * var(--fine, 1)); height: calc(100% * var(--fine, 1)); transform-style: preserve-3d; transform-origin: 0 0 0; transform: scale3d(calc(1 / var(--fine, 1)), calc(1 / var(--fine, 1)), calc(1 / var(--fine, 1))); }
+.phone-layer { position: absolute; inset: 0; border-radius: var(--round); background: color-mix(in srgb, var(--phone-shine) calc(var(--shine) * 100%), var(--phone-side)); transform: translateZ(calc(var(--deep) * var(--i) / -22)); }
+.phone-layer:first-child { background: var(--phone); }
+.phone-layer .key { position: absolute; width: calc(var(--u) * 1.7); border-radius: calc(var(--u) * 0.8); background: inherit; }
+.key-a { right: calc(var(--u) * -1.05); top: 24%; height: 10%; }
+.key-b { left: calc(var(--u) * -1.05); top: 19%; height: 7%; }
+.key-c { left: calc(var(--u) * -1.05); top: 28%; height: 7%; }
+.phone-front { position: absolute; inset: 0; box-sizing: border-box; padding: calc(var(--u) * 4.2); border-radius: var(--round); background: var(--phone); box-shadow: inset 0 0 0 calc(var(--u) * 0.5) color-mix(in srgb, var(--phone-shine) 55%, var(--phone-side)), inset 0 0 0 calc(var(--u) * 1.4) #050608; }
+.phone-front canvas { display: block; width: 100%; height: 100%; max-width: none; max-height: none; border: 0; border-radius: calc(var(--u) * 11.2); box-shadow: none; }
+/* The hand that works a phone (footage.js): its forefinger's tip is where
+   the run touched the screen. It comes up from under the screen (--come,
+   from 0 to 1), dips as it touches (--down), and a touch leaves a ring
+   (--press). It is pale and lets the screen show through, with a dark edge
+   that shows it on a light screen too; --hand changes its color. */
+.phone-screen { position: relative; width: 100%; height: 100%; }
+.hand { position: absolute; width: 0; height: 0; pointer-events: none; z-index: 1; }
+.hand svg { position: absolute; left: calc(var(--u) * -5.1); top: calc(var(--u) * -0.7); width: calc(var(--u) * 12); height: calc(var(--u) * 16); overflow: visible; transform-origin: 42% 4%; transform: translate(calc((1 - var(--come, 1)) * var(--u) * 6), calc((1 - var(--come, 1)) * var(--u) * 14)) scale(calc(1 - var(--down, 0) * 0.12)); opacity: var(--come, 1); filter: drop-shadow(0 calc(var(--u) * 0.4) calc(var(--u) * 0.6) rgba(0, 0, 0, 0.45)); }
+.hand i { display: none; position: absolute; width: calc(var(--u) * 22); height: calc(var(--u) * 22); margin: calc(var(--u) * -11); border-radius: 50%; border: calc(var(--u) * 1.1) solid var(--mark); background: color-mix(in srgb, var(--mark) 22%, transparent); transform: scale(calc(0.25 + var(--press, 0) * 0.75)); opacity: calc(1 - var(--press, 0)); }
+.hand[data-press="on"] i { display: block; }
+/* Where the stage has a model of a hand (hand.js), that is the hand: it is
+   drawn over the phone's surface, and the pointer only marks its finger's
+   tip, with the ring of a touch. */
+.hand.model svg { display: none; }
+/* Its touch leaves a ring, pale within. */
+.hand.model i { border-color: var(--accent); background: radial-gradient(closest-side, rgba(255, 255, 255, 0.45), rgba(255, 255, 255, 0.12) 60%, transparent); }
+/* It is over everything the stage shows, and under what the stage says:
+   the subtitle and the step's line are read over it. */
+.surfaces { isolation: isolate; }
+.hand-model { position: absolute; pointer-events: none; z-index: 9000; max-width: none; max-height: none; border: 0; border-radius: 0; box-shadow: none; flex: none; }
+/* Its glass takes the light: a sheen across it, which moves as it turns. */
+.phone-glass { position: absolute; inset: 0; border-radius: var(--round); pointer-events: none; background: linear-gradient(105deg, rgba(255, 255, 255, 0.13), rgba(255, 255, 255, 0) 30%, rgba(255, 255, 255, 0) 72%, rgba(255, 255, 255, 0.05)); background-size: 220% 100%; background-position: calc(50% + (var(--rest, 0deg) + var(--turn, 0deg)) / 1deg * 1.6%) 0; }
+/* What it throws on the floor under it. */
+.phone-shade { position: absolute; left: 4%; right: 4%; bottom: calc(var(--u) * -9); height: calc(var(--u) * 9); border-radius: 50%; background: radial-gradient(closest-side, rgba(0, 0, 0, 0.55), rgba(0, 0, 0, 0)); }
+/* A phone that is turned is a little taller than its room, at the side that
+   is nearer: its room does not cut it off, beside another surface either. */
+#stage .surface-phone, #stage .surface-phone[data-slot="half"] { overflow: visible; }
 /* A phone is narrow: beside something else it takes its own width, and what
    stands beside it has the rest. */
-#stage[data-surfaces="2"] .surface-phone { flex: 0 0 auto; }
-#stage[data-surfaces="2"] .surface-phone .screen { width: auto; }
-#stage[data-surfaces="2"] .surface-phone .screen canvas { height: 100%; max-width: none; }
-#stage[data-surfaces="2"][data-show~="phone"] .surface-diagram .grid,
-#stage[data-surfaces="2"][data-show~="phone"] .maps { font-size: min(1.9vh, calc(38vh / var(--rows, 9) / 1.17), calc(118vh / var(--cols, 80) / 0.61)); }
-#stage[data-surfaces="2"][data-show~="phone"] .msg pre { font-size: 1.6vh; }
-#stage[data-surfaces="2"][data-show~="phone"] .msg .title { font-size: 2vh; }
+#stage .surface-phone[data-slot="half"] { flex: 0 0 auto; }
+#stage .surface-phone[data-slot="half"] .screen { width: auto; }
+#stage .surface-diagram[data-slot="half"][data-beside~="phone"] .grid,
+#stage .surface[data-slot="half"][data-beside~="phone"] .maps { font-size: min(1.9vmin, calc(38vmin / var(--rows, 9) / 1.17), calc(118vmin / var(--cols, 80) / 0.61)); }
+#stage .surface[data-slot="half"][data-beside~="phone"] .msg pre { font-size: 1.6vmin; }
+#stage .surface[data-slot="half"][data-beside~="phone"] .msg .title { font-size: 2vmin; }
 
-/* Two surfaces side by side: the diagram's messages stack, to stay readable. */
-#stage[data-surfaces="2"] .messages { flex-direction: column; height: auto; gap: 1.2vh; margin-top: 2vh; }
-#stage[data-surfaces="2"] .msg { flex: none; }
-#stage[data-surfaces="2"] .msg:not(.on) { display: none; }
-#stage[data-surfaces="2"] .msg pre { font-size: 1.35vh; }
-#stage[data-surfaces="2"] .msg .title { font-size: 1.8vh; }
+/* Two surfaces side by side: the diagram's messages stack, to stay readable.
+   Each surface says for itself what room it has (data-slot: "solo" or
+   "half") and what stands beside it (data-beside), so that one keeps its
+   layout while the picture goes from it to another. */
+#stage .surface[data-slot="half"] .messages { flex-direction: column; height: auto; gap: 1.2vmin; margin-top: 2vmin; }
+#stage .surface[data-slot="half"] .msg { flex: none; }
+#stage .surface[data-slot="half"] .msg:not(.on) { display: none; }
+#stage .surface[data-slot="half"] .msg pre { font-size: 1.35vmin; }
+#stage .surface[data-slot="half"] .msg .title { font-size: 1.8vmin; }
+
+/* A look with a camera ("set", "layers"; camera.js): every surface stands on
+   the stage, where the camera sees it, and behind them goes the wind of
+   axx's landing page, in characters (behind.js draws it). */
+.set-behind { position: absolute; inset: 0; overflow: hidden; }
+.set-behind canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* A window stands in from the picture's edges there, so that what is behind
+   it shows round it, and throws a deep, soft shadow on it. */
+#stage:not([data-look="flat"]) .surfaces { padding: 12.5vmin 8vw 0; }
+#stage:not([data-look="flat"]) :is(.pane, .window, .surface-diagram) { box-shadow: 0 3.4vmin 10vmin rgba(0, 0, 0, 0.6), 0 0.8vmin 2.2vmin rgba(0, 0, 0, 0.42); }
+#stage[data-framing="close"] .ticker { visibility: hidden; }
+/* The diagram stands on a board there: what stands behind it does not show
+   through between its lines. */
+#stage[data-look="set"] .surface-diagram, #stage[data-look="layers"] .surface-diagram {
+	padding: 1.2vmin 2.2vw; border: 1px solid var(--rule); border-radius: 1.4vmin;
+	background: color-mix(in srgb, var(--background) 82%, var(--surface)); box-shadow: 0 2vmin 6vmin rgba(0, 0, 0, 0.45);
+}
+/* On its board a small diagram is drawn larger, as far as its room lets it. */
+#stage[data-look="set"] .surface-diagram .grid, #stage[data-look="layers"] .surface-diagram .grid,
+#stage[data-look="set"] .surface-diagram .maps, #stage[data-look="layers"] .surface-diagram .maps { font-size: min(2.6vmin, calc(39vmin / var(--rows, 9) / 1.17), calc(134vmin / var(--cols, 80) / 0.61)); }
+#stage[data-look="set"] .surface-diagram[data-slot="half"] .grid, #stage[data-look="layers"] .surface-diagram[data-slot="half"] .grid,
+#stage[data-look="set"] .surface-diagram[data-slot="half"] .maps, #stage[data-look="layers"] .surface-diagram[data-slot="half"] .maps { font-size: min(2.6vmin, calc(39vmin / var(--rows, 9) / 1.17), calc(64vmin / var(--cols, 80) / 0.61)); }
+#stage[data-look="set"] .surface-diagram[data-slot="half"][data-beside~="phone"] .grid, #stage[data-look="layers"] .surface-diagram[data-slot="half"][data-beside~="phone"] .grid,
+#stage[data-look="set"] .surface-diagram[data-slot="half"][data-beside~="phone"] .maps, #stage[data-look="layers"] .surface-diagram[data-slot="half"][data-beside~="phone"] .maps { font-size: min(2.6vmin, calc(39vmin / var(--rows, 9) / 1.17), calc(98vmin / var(--cols, 80) / 0.61)); }
+/* A diagram with its window at a side of it ([window right], [window left])
+   has the other part of its room and all of its height, and its window is
+   drawn larger: it has the room for it. */
+#stage[data-look] .surface-diagram[data-window="side"] .grid,
+#stage[data-look] .surface-diagram[data-window="side"] .maps { font-size: min(2.6vmin, calc(62vmin / var(--rows, 9) / 1.17), calc(74vmin / var(--cols, 80) / 0.61)); }
+#stage .surface[data-side] > * { zoom: 1.25; }
+/* A window of the run's data (a table, a queue, a log, a trace) that has
+   the picture to itself is larger than one that stands with the diagram or
+   beside another surface. */
+#stage .surface[data-slot="solo"]:not([data-with]) > :is(.tb, .qu, .lg, .tr) { zoom: 1.5; max-width: 100vmin; }
+/* A card that lies over the set, which is out of focus behind it. */
+.card[data-lies="over"] { background: transparent; }
+/* A card's background is the card's: what is behind it, out of focus and
+   dimmed (blur), or nothing (clear); whatever animates the card animates it. */
+.card[data-bg="blur"] { background: rgba(8, 8, 10, 0.32); -webkit-backdrop-filter: blur(0.85vmin) brightness(0.62); backdrop-filter: blur(0.85vmin) brightness(0.62); }
+.card[data-lies="over"] p { text-shadow: 0 0.4vmin 3vmin rgba(0, 0, 0, 0.6); }
+
+/* What a step sent, and what came back: a window each (said.js). */
+.surface-sent, .surface-seen { align-items: stretch; }
+.said { width: 100%; height: 100%; }
+.said-body { flex: 1; min-height: 0; padding: 1.3vmin 1.8vmin; overflow: hidden; -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 5vmin), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 5vmin), transparent); }
+.said .title { font-size: 2vmin; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.said-sent .title { color: var(--sent); }
+.said-seen .title { color: var(--seen); }
+.said-seen.failed .title { color: var(--failed); }
+.said pre { margin: 0.9vmin 0 0; font-family: var(--font); font-size: 1.55vmin; line-height: 1.36; color: var(--text); opacity: 0.88; white-space: pre; overflow: hidden; }
+/* With a camera the diagram stands alone: the two windows have what it
+   shows under itself without one. */
+#stage[data-look="set"] .surface-diagram .messages, #stage[data-look="layers"] .surface-diagram .messages { display: none; }
+
+/* An upright video (a phone's): the page is taller than it is wide. Two
+   surfaces stand one over the other there, each as wide as the page, and a
+   diagram is as large as the page's width lets it be. */
+@media (orientation: portrait) {
+	.surfaces, #stage:not([data-look="flat"]) .surfaces { flex-direction: column; gap: 2.4vmin; padding: 13vmin 5vw 0; inset: 0 0 24vmin 0; }
+	.surface { flex: 1 1 0; width: 100%; height: auto; min-height: 0; }
+	.subtitle { bottom: 6vmin; height: 16vmin; padding: 0 6vw; }
+	.subtitle p { font-size: 3.9vmin; }
+	.ticker { top: 6vmin; padding: 0 5vw; font-size: 2vmin; }
+	/* A map is as large as its room lets it be: the page's width, and of its
+	   height what the map has by itself, beside a screen, or beside a phone
+	   (diagram.js goes by the same numbers when it picks a map's layout). */
+	#stage .surface-diagram .grid, #stage .surface-diagram .maps, #stage .surface .maps,
+	#stage[data-look] .surface-diagram .grid, #stage[data-look] .surface-diagram .maps { font-size: min(2.6vmin, calc(40vh / var(--rows, 9) / 1.17), calc(84vw / var(--cols, 80) / 0.61)); }
+	#stage .surface[data-slot="half"] .maps, #stage .surface-diagram[data-slot="half"] .grid,
+	#stage[data-look] .surface-diagram[data-slot="half"] .grid, #stage[data-look] .surface-diagram[data-slot="half"] .maps { font-size: min(2.6vmin, calc(17vh / var(--rows, 9) / 1.17), calc(84vw / var(--cols, 80) / 0.61)); }
+	#stage .surface[data-slot="half"][data-beside~="phone"] .maps, #stage .surface-diagram[data-slot="half"][data-beside~="phone"] .grid,
+	#stage[data-look] .surface-diagram[data-slot="half"][data-beside~="phone"] .grid, #stage[data-look] .surface-diagram[data-slot="half"][data-beside~="phone"] .maps { font-size: min(2.6vmin, calc(11vh / var(--rows, 9) / 1.17), calc(84vw / var(--cols, 80) / 0.61)); }
+	.maps { flex-direction: column; gap: calc(3 * 1.17em); }
+	/* A window that stands under a surface is drawn larger: there is room
+	   for it down the page. */
+	#stage .surface[data-with] > * { zoom: 1.3; }
+	#stage[data-look="set"] .surface-diagram, #stage[data-look="layers"] .surface-diagram { padding: 1.2vmin 2vw; }
+	/* A phone has most of the page, and what stands with it the rest. */
+	#stage .surface-phone[data-slot="half"] { flex: 1.7 1 0; }
+	#stage .surface-phone[data-slot="half"] .screen { width: 100%; }
+	.messages { flex-direction: column; height: auto; max-width: none; }
+}
+/* A transition over the whole picture: a dip to black, or on a light theme
+   to its ground. */
+#stage > .set-dip { position: absolute; inset: 0; background: #000; pointer-events: none; }
+:root[data-mode="light"] #stage > .set-dip { background: var(--background); }
+/* A card smaller than the picture: a surface beside the others, with its
+   share of the picture, at their right (the default), left, top or bottom. */
+#stage .surface-card { flex: 0 0 calc(var(--card-scale, 0.5) * 100% - 1vw); }
+#stage .surface-card[data-place="left"], #stage .surface-card[data-place="top"] { order: -1; }
+#stage .surface-card[data-place="top"], #stage .surface-card[data-place="bottom"] { flex: 0 0 100%; height: calc(var(--card-scale, 0.5) * 100% - 1.2vmin); }
+#stage .surfaces:has(> .surface-card:is([data-place="top"], [data-place="bottom"]):not([hidden])) { flex-wrap: wrap; align-content: center; row-gap: 2.4vmin; }
+#stage .surfaces:has(> .surface-card:is([data-place="top"], [data-place="bottom"]):not([hidden])) > .surface:not(.surface-card) { height: calc((1 - var(--card-scale-of, 0.5)) * 100% - 1.2vmin); }
+.surface-card .laid { box-sizing: border-box; width: 100%; height: 100%; max-height: 100%; display: flex; align-items: center; justify-content: center; padding: 4vmin; border: 1px solid var(--rule); border-radius: 1.2vmin; }
+.surface-card .laid p { position: relative; margin: 0; padding-top: 2.6vmin; font-family: var(--text-font); font-size: 4.2vmin; font-weight: 650; line-height: 1.2; text-align: center; text-wrap: balance; }
+.surface-card .laid p::before { content: ""; position: absolute; top: 0; left: 50%; width: 5vmin; height: 0.4vmin; margin-left: -2.5vmin; background: var(--mark); }
+.surface-card[data-bg="solid"] .laid { background: var(--background); }
+.surface-card[data-bg="blur"] .laid { background: rgba(8, 8, 10, 0.32); -webkit-backdrop-filter: blur(0.85vmin) brightness(0.62); backdrop-filter: blur(0.85vmin) brightness(0.62); }
+.surface-card[data-bg="clear"] .laid { border-color: transparent; }
+/* What the presenter draws on the show, or points at, while it is recorded. */
+.pen-layer { position: fixed; inset: 0; z-index: 50; cursor: crosshair; touch-action: none; }
+.pen-layer[data-tool="point"] { cursor: none; }
+.pen-layer svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.pen-layer .ink { fill: none; stroke: #c04a3d; stroke-linecap: round; stroke-linejoin: round; }
+.pen-layer .dot { fill: #c04a3d; }
+.pen-layer .halo { fill: rgba(192, 74, 61, 0.33); }
+/* The presenter's face while it is recorded: a circle at the bottom right,
+   as large and where the video of the presentation has it. */
+.face-live { position: fixed; right: 3.5vmin; bottom: 3.5vmin; width: 22vmin; height: 22vmin; border-radius: 50%; overflow: hidden; z-index: 40; background: #111; box-shadow: 0 0 0 0.4vmin #1a1a1c; }
+.face-live video, .face-live img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.face-live[data-from="camera"] img, .face-live:not([data-from="camera"]) video { display: none; }
+.face-live:not([data-from]) img:not([src]) { visibility: hidden; }

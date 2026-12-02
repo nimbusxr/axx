@@ -52,12 +52,15 @@ type Desktop interface {
 
 // Screen is a look at a desktop's screen: what it shows, its display's
 // scale, and where the pointer is on it, in its pixels, when the desktop
-// knows.
+// knows. Windows are where the scenario's windows are on it, in its pixels,
+// the front one first, when the desktop knows that too: what shows the
+// scenario's apps to people (a demo) shows the windows, not the screen.
 type Screen struct {
 	Image      image.Image
 	Scale      float64
 	Pointer    image.Point
 	HasPointer bool
+	Windows    []image.Rectangle
 }
 
 // CaretFielder is a Process whose app can show a text cursor it gives no place for: GTK 4,

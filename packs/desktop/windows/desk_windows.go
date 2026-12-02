@@ -154,19 +154,28 @@ func (d *desk) Screen() (desktopcore.Screen, error) {
 	draw.Draw(screen, screen.Bounds(), image.Black, image.Point{}, draw.Src)
 	windows := uia.VisibleWindows(pids) // the front one first
 	scale := 1.0
+	var places []image.Rectangle
 	for i, hwnd := range slices.Backward(windows) {
 		img, err := uia.CaptureWindow(hwnd)
 		r, ok := uia.WindowRect(hwnd)
 		if err != nil || !ok {
 			continue
 		}
-		draw.Draw(screen, image.Rect(int(r.Left), int(r.Top), int(r.Right), int(r.Bottom)), img, image.Point{}, draw.Src)
+		at := image.Rect(int(r.Left), int(r.Top), int(r.Right), int(r.Bottom))
+		draw.Draw(screen, at, img, image.Point{}, draw.Src)
+		// Where a person sees it: its frame, without the border round it
+		// that is only there to be dragged.
+		if f, ok := uia.WindowFrame(hwnd); ok {
+			at = image.Rect(int(f.Left), int(f.Top), int(f.Right), int(f.Bottom))
+		}
+		// Drawn from the back: the front one is the last.
+		places = append([]image.Rectangle{at}, places...)
 		if i == 0 {
 			scale = uia.Scale(hwnd)
 		}
 	}
 	x, y := uia.CursorPos()
-	return desktopcore.Screen{Image: screen, Scale: scale, Pointer: image.Pt(x, y), HasPointer: true}, nil
+	return desktopcore.Screen{Image: screen, Scale: scale, Pointer: image.Pt(x, y), HasPointer: true, Windows: places}, nil
 }
 
 func (d *desk) Release() { d.release() }

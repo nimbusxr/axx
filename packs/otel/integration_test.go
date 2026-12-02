@@ -245,6 +245,25 @@ func TestTheScenariosTrace(t *testing.T) {
 	h.ok(`the "store parcel" span is a child of the "POST /api/parcels" span`)
 	h.ok(`the "POST /api/parcels" span took less than 500ms`)
 	h.ok("the trace has a log where:", []string{"severity", "ERROR"}, []string{"body", "out of labels"})
+	// The steps say what they found, for a pack that shows the run: the
+	// trace's spans, with the one a step is about, and its logs.
+	said := h.sc.Exchanges()
+	if len(said) != 4 {
+		t.Fatalf("%d exchanges, want one of each step that found something: %+v", len(said), said)
+	}
+	if x := said[0]; x.Peer != "trace" || x.Kind != "trace" || !strings.HasPrefix(x.Sent.Title, "span where name = POST /api/parcels and status = OK") ||
+		!strings.HasPrefix(x.Seen.Title, "POST /api/parcels (parcels-api, ") || !strings.Contains(x.Seen.Body, `"name":"store parcel"`) || strings.Count(x.Seen.Body, `"about":true`) != 1 {
+		t.Errorf("a span: %+v, %+v", x.Sent, x.Seen)
+	}
+	if x := said[1]; x.Sent.Title != `"store parcel" is a child of "POST /api/parcels"` || strings.Count(x.Seen.Body, `"about":true`) != 2 {
+		t.Errorf("a child: %+v, %+v", x.Sent, x.Seen)
+	}
+	if x := said[2]; x.Sent.Title != `"POST /api/parcels" took less than 500ms` {
+		t.Errorf("a span's time: %+v", x.Sent)
+	}
+	if x := said[3]; x.Kind != "log" || x.Sent.Title != "log where severity = ERROR and body = out of labels" || x.Seen.Title != "ERROR parcels-api: the printer is out of labels" || x.Seen.Body != x.Seen.Title {
+		t.Errorf("a log: %+v, %+v", x.Sent, x.Seen)
+	}
 
 	// Values by the rule, and what a failure says.
 	h.fails(`write`, "within 1s the trace has a span where:", []string{"attribute http.response.status_code", `"201"`})

@@ -14,6 +14,10 @@ import (
 // CodeRelaunch: a pack could not run a command again in another process.
 const CodeRelaunch = "AXX-E0024"
 
+// runsScenarios is the annotation of a pack's command that runs scenarios
+// (core.Command.Scenarios).
+const runsScenarios = "scenarios"
+
 // addRelaunch lets the project's packs run a command again in another
 // process (core.Relauncher): desktop-macos runs the commands that drive Mac
 // apps under axx's launcher (ADR 0016). It wraps every command that has
@@ -65,7 +69,11 @@ func wrapWithRelaunch(app *App, cmd *cobra.Command) {
 			if !ok {
 				continue
 			}
-			code, relaunched, err := r.Relaunch(c.Context(), call.Command, app.args)
+			ctx := c.Context()
+			if c.Annotations[runsScenarios] == "true" {
+				ctx = core.WithScenarios(ctx)
+			}
+			code, relaunched, err := r.Relaunch(ctx, call.Command, app.args)
 			if err != nil {
 				return axxerr.Wrap(err, CodeRelaunch, exitcode.Environment, "the %s pack could not run `axx %s` again", np.Name, call.Command).
 					WithHint("the %s pack runs `axx %s` in another process, and its message says why it could not; `axx explain %s` says more", np.Name, call.Command, CodeRelaunch)

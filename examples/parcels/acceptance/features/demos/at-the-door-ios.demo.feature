@@ -52,10 +52,12 @@ Feature: A courier measures and photographs a parcel, as a demo on an iPhone
     # demo: Then the photo at the door, of the parcel where they left it.
     And the "Done" button is tapped in the courier app
     And the "Photo at the door" button is tapped in the courier app
+
+    # demo: [show phone + diagram] [diagram at-the-door] [courier --> parcels] The app sends it to our service,
     And the "Take photo" button is tapped in the courier app
     And the courier app shows "photo-at-the-door.jpg attached"
 
-    # demo: [show phone + diagram] [diagram stored] [pause 2s] Our service keeps the photo with the parcel.
+    # demo: [pause 2s] which keeps the photo with the parcel.
     And within 10s a selection of at least 1 row is retrieved from the parcels.delivery_documents table where:
       | reference    | PX-DEMO-9103          |
       | name         | photo-at-the-door.jpg |

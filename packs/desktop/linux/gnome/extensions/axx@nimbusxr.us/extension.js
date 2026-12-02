@@ -45,10 +45,14 @@ export default class AxxExtension extends Extension {
         }
     }
 
-    // The process's windows: each one's frame, its surface (buffer), and
-    // whether it is an X11 app's, on Xwayland (Meta.WindowClientType: 1).
+    // The process's windows, or, for no process (0), every window, the top
+    // one first: each one's frame, its surface (buffer), and whether it is
+    // an X11 app's, on Xwayland (Meta.WindowClientType: 1).
     Frames(pid) {
-        return global.get_window_actors().map(a => a.meta_window).filter(w => w.get_pid() === pid).map(w => {
+        let windows = global.get_window_actors().map(a => a.meta_window).filter(w => pid === 0 || w.get_pid() === pid);
+        if (pid === 0)
+            windows = global.display.sort_windows_by_stacking(windows).reverse();
+        return windows.map(w => {
             const f = w.get_frame_rect(), b = w.get_buffer_rect();
             return [f.x, f.y, f.width, f.height, b.x, b.y, b.width, b.height, w.get_client_type()];
         });

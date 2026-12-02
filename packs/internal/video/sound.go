@@ -325,3 +325,27 @@ func crc16(b []byte) uint16 {
 	}
 	return crc
 }
+
+// WAV is the sound as a WAV file: PCM of 16 bits.
+func (s *Sound) WAV() []byte {
+	data := len(s.Samples) * 2
+	out := make([]byte, 0, 44+data)
+	le32 := func(v int) []byte { return []byte{byte(v), byte(v >> 8), byte(v >> 16), byte(v >> 24)} }
+	le16 := func(v int) []byte { return []byte{byte(v), byte(v >> 8)} }
+	out = append(out, "RIFF"...)
+	out = append(out, le32(36+data)...)
+	out = append(out, "WAVEfmt "...)
+	out = append(out, le32(16)...)
+	out = append(out, le16(1)...)
+	out = append(out, le16(s.Channels)...)
+	out = append(out, le32(s.Rate)...)
+	out = append(out, le32(s.Rate*s.Channels*2)...)
+	out = append(out, le16(s.Channels*2)...)
+	out = append(out, le16(16)...)
+	out = append(out, "data"...)
+	out = append(out, le32(data)...)
+	for _, v := range s.Samples {
+		out = append(out, byte(v), byte(uint16(v)>>8))
+	}
+	return out
+}
