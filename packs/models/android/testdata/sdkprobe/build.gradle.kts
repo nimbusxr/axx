@@ -2,10 +2,10 @@
 // Gradle plugin brings (2.2) cannot read: the build names a Kotlin that can.
 buildscript {
     repositories { google(); mavenCentral() }
-    dependencies { classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:2.4.21") }
+    dependencies { classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:2.5.0") }
 }
 
-plugins { id("com.android.application") version "9.5.2" }
+plugins { id("com.android.application") version "9.5.3" }
 
 android {
     namespace = "us.nimbusxr.axx.sdkprobe"
