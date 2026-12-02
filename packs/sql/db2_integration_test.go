@@ -22,7 +22,7 @@ import (
 
 // db2Image is IBM's Db2 Community Edition, whose license its LICENSE setting
 // accepts. It is built for amd64 only: a Mac with Apple silicon emulates it.
-const db2Image = "icr.io/db2_community/db2:12.1.5.0@sha256:2de8151713c261843868c5c3411b57be6ae79d99d70a5b3022337836776bfda6"
+const db2Image = "icr.io/db2_community/db2:12.1.6.0@sha256:394fc08a7cf6be388e1740a26983fc01325a61718f85f307b14074d2d4ebb938"
 
 const (
 	db2User     = "db2inst1"

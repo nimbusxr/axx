@@ -244,17 +244,17 @@
     "vscode-languageclient": "11.0.1"
   },
   "devDependencies": {
-    "@types/node": "24.19.2",
+    "@types/node": "24.19.4",
     "@types/vscode": "1.125.0",
     "@vscode/vsce": "4.1.1",
     "esbuild": "0.28.2",
     "ovsx": "1.4.0",
     "typescript": "7.0.2",
     "vscode-oniguruma": "2.0.1",
-    "vscode-textmate": "9.3.2"
+    "vscode-textmate": "9.4.0"
   },
   "overrides": {
-    "@azure/msal-node": "7.2.3",
-    "minimatch": "11.0.9"
+    "@azure/msal-node": "7.2.4",
+    "minimatch": "11.0.10"
   }
 }
