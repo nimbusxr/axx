@@ -447,6 +447,53 @@ func TestAStageThatDoesNotStartSaysWhere(t *testing.T) {
 	}
 }
 
+// A stage whose files the network lost on their way is loaded again: Chromium
+// drops what is on its way when the machine's networks change (a container
+// starting beside it), and the stage's server, on this machine, still has
+// them. Here the connection is dropped under one of its scripts, the first
+// time, and every time.
+func TestAStageTheNetworkLostIsLoadedAgain(t *testing.T) {
+	script, err := ParseScript("features/hold.demo.feature", []byte(holdFeature), Known{})
+	if err != nil || len(script.Problems) > 0 {
+		t.Fatal(err, script.Problems)
+	}
+	take := holdTake()
+	open := func(drops int) (int, error) {
+		var mu sync.Mutex
+		dropped := 0
+		beforeStage = func(p playwright.Page) {
+			_ = p.Route("**/said.js", func(r playwright.Route) {
+				mu.Lock()
+				drop := dropped < drops
+				if drop {
+					dropped++
+				}
+				mu.Unlock()
+				if drop {
+					_ = r.Abort("connectionreset")
+					return
+				}
+				_ = r.Continue()
+			})
+		}
+		defer func() { beforeStage = nil }()
+		s, err := openStudio(context.Background(), t.TempDir(), Settings{}, &Staged{Take: take, Timeline: Cut(take, script, DefaultPace)})
+		if err == nil {
+			s.close()
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		return dropped, err
+	}
+	if dropped, err := open(1); err != nil || dropped != 1 {
+		t.Errorf("a stage whose script the network lost once: %v, %d dropped", err, dropped)
+	}
+	dropped, err := open(10)
+	if err == nil || dropped != stageTries || !strings.Contains(err.Error(), "said.js: net::ERR_CONNECTION_RESET") || !strings.Contains(err.Error(), fmt.Sprintf("(loaded %d times)", stageTries)) {
+		t.Errorf("a stage whose script the network lost every time: %v, %d dropped", err, dropped)
+	}
+}
+
 // A project's scene that fails leaves the stage without a picture: the video
 // is not made, at once, and what failed is said with where.
 func TestAProjectsSceneThatFails(t *testing.T) {

@@ -292,10 +292,13 @@ func openStudioOf(ctx context.Context, projectDir string, st Settings, staged fu
 		return nil, fmt.Errorf("the video is made in a browser, which did not start: %w", err)
 	}
 	// The requests of the stage's page that failed, until it started: what a
-	// stage that does not start says of its files, with the browser's reason.
+	// stage that does not start says of its files, with the browser's reason;
+	// and whether one was lost to the network (passing reaches whether to
+	// load the page again).
 	var lost struct {
 		sync.Mutex
-		said []string
+		said    []string
+		passing bool
 	}
 	note := func(url, why string) {
 		lost.Lock()
@@ -303,6 +306,7 @@ func openStudioOf(ctx context.Context, projectDir string, st Settings, staged fu
 		if len(lost.said) < 8 {
 			lost.said = append(lost.said, path.Base(strings.SplitN(url, "?", 2)[0])+": "+why)
 		}
+		lost.passing = lost.passing || passingFailure(why)
 	}
 	s.page.OnRequestFailed(func(r playwright.Request) {
 		why := "failed"
@@ -316,27 +320,61 @@ func openStudioOf(ctx context.Context, projectDir string, st Settings, staged fu
 			note(r.URL(), fmt.Sprint(r.Status()))
 		}
 	})
-	if _, err := s.page.Goto(srv.URL); err != nil {
-		s.close()
-		return nil, fmt.Errorf("the demo's stage did not open: %w", err)
+	if beforeStage != nil {
+		beforeStage(s.page)
 	}
 	// The stage is ready with its first picture. One of its scripts that
 	// fails before that (a mistake in a project's own scene) leaves it
-	// without one: it says what failed then, and is not waited for.
+	// without one: it says what failed then, and is not waited for. A page
+	// whose files the network lost on their way (Chromium drops what is on
+	// its way when the machine's networks change, as a container starts) is
+	// loaded again: the stage's server is on this machine, and has them.
 	const ready, failed = "() => window.axxReady === true", "() => window.axxReady === true || (window.__axxErrors || []).length > 0"
-	_, err = s.page.WaitForFunction(failed, nil, playwright.PageWaitForFunctionOptions{Timeout: playwright.Float(float64(stageStart.Milliseconds()))})
-	if err == nil {
-		// What failed may be none of what the first picture needs.
-		_, err = s.page.WaitForFunction(ready, nil, playwright.PageWaitForFunctionOptions{Timeout: playwright.Float(3000)})
-	}
-	if err != nil {
-		where := whereStarting(s.page)
+	for tries := 1; ; tries++ {
 		lost.Lock()
+		lost.said, lost.passing = nil, false
+		lost.Unlock()
+		if _, err := s.page.Goto(srv.URL); err != nil {
+			s.close()
+			return nil, fmt.Errorf("the demo's stage did not open: %w", err)
+		}
+		_, err = s.page.WaitForFunction(failed, nil, playwright.PageWaitForFunctionOptions{Timeout: playwright.Float(float64(stageStart.Milliseconds()))})
+		if err == nil {
+			// What failed may be none of what the first picture needs.
+			_, err = s.page.WaitForFunction(ready, nil, playwright.PageWaitForFunctionOptions{Timeout: playwright.Float(3000)})
+		}
+		// The browser says what failed on its own: give it a moment.
+		lost.Lock()
+		said := len(lost.said) > 0
+		lost.Unlock()
+		if err != nil && !said {
+			time.Sleep(300 * time.Millisecond)
+		}
+		// A stage that started without a file the network lost is no better:
+		// it would play without that file's part.
+		lost.Lock()
+		passing := lost.passing
+		lost.Unlock()
+		if err == nil && !passing {
+			break
+		}
+		if passing && tries < stageTries {
+			continue
+		}
+		lost.Lock()
+		files := ""
 		if len(lost.said) > 0 {
-			where += " (of its files, " + strings.Join(lost.said, "; ") + ")"
+			files = " (of its files, " + strings.Join(lost.said, "; ") + ")"
 		}
 		lost.Unlock()
-		err = fmt.Errorf("the demo's stage did not start%s: %w", where, stageError(s.page, err))
+		if tries > 1 {
+			files += fmt.Sprintf(" (loaded %d times)", tries)
+		}
+		if err == nil {
+			err = fmt.Errorf("the demo's stage did not have all its files: the network lost some on their way each time%s", files)
+		} else {
+			err = fmt.Errorf("the demo's stage did not start%s%s: %w", whereStarting(s.page), files, stageError(s.page, err))
+		}
 		s.close()
 		return nil, err
 	}
@@ -495,6 +533,27 @@ func opaque(img image.Image) image.Image {
 
 // stageStart is how long a stage has to start: to draw its first picture.
 var stageStart = 30 * time.Second
+
+// beforeStage is given the stage's page before it is loaded: a test's,
+// which routes its requests.
+var beforeStage func(playwright.Page)
+
+// stageTries is how many times a stage's page is loaded, where the network
+// lost its files on their way.
+const stageTries = 3
+
+// passingFailure is whether a request's failure, as the browser says it, is
+// the network's of the moment, which loading again gets past: the machine's
+// networks changed (a container started or stopped), or the connection was
+// dropped. A file the server did not have is not.
+func passingFailure(why string) bool {
+	for _, passing := range []string{"ERR_NETWORK_CHANGED", "ERR_CONNECTION_RESET", "ERR_CONNECTION_CLOSED", "ERR_EMPTY_RESPONSE", "ERR_NETWORK_IO_SUSPENDED"} {
+		if strings.Contains(why, passing) {
+			return true
+		}
+	}
+	return false
+}
 
 // whereStarting is where a stage that did not start had got to, as its page
 // says (axxStage.starting), or that the page did not answer in 3 seconds: its
