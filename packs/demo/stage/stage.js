@@ -348,7 +348,8 @@
 		return [...named, ...Object.keys(scenes).filter((n) => scenes[n].standsWith === name && !named.includes(n))].filter((n) => scenes[n]);
 	};
 
-	const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+	// Text made safe for HTML, in an element or in an attribute's quotes.
+	const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 	S.escape = esc;
 	S.acts = acts;
 	S.looked = looked;

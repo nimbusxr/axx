@@ -67,7 +67,7 @@
 			const prompt = '<span class="t-prompt">$</span> ';
 			// A line of a command, as far as it shows: a remark is one, and
 			// anything else has a shell's colors.
-			const said = (shown, line) => '<span class="' + (line.startsWith('#') ? 't-remark">' + escape(shown) : 't-command">' + colour(shown, 'shell')) + '</span>';
+			const said = (shown, line) => line.startsWith('#') ? '<span class="t-remark">' + escape(shown) + '</span>' : '<span class="t-command">' + colour(shown, 'shell') + '</span>';
 			const typed = (lines, chars, done) => {
 				// The command as far as it is typed, with the cursor after it
 				// until what it printed is under it.
