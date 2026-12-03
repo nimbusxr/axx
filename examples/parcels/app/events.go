@@ -118,7 +118,7 @@ func (e *events) Close() { e.producer.Close() }
 // buildings' lanes.
 func (e *events) createTopics(ctx context.Context) error {
 	adm := kadm.NewClient(e.producer)
-	compact, forever := "compact", "-1"
+	compact := "compact"
 	for _, t := range []struct {
 		partitions int32
 		configs    map[string]*string
@@ -126,8 +126,7 @@ func (e *events) createTopics(ctx context.Context) error {
 	}{
 		{1, nil, []string{e.topic, e.scansTopic}},
 		{1, map[string]*string{"cleanup.policy": &compact}, []string{e.stateTopic}},
-		// The weighings are kept: billing settles a parcel's weight by its weighing.
-		{6, map[string]*string{"retention.ms": &forever}, []string{e.weighingsTopic}},
+		{6, nil, []string{e.weighingsTopic}},
 	} {
 		res, err := adm.CreateTopics(ctx, t.partitions, 1, t.configs, t.topics...)
 		if err != nil {

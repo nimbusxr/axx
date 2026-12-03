@@ -23,8 +23,8 @@ import (
 //     WeighingKey of the depot's building and the parcel's reference. The
 //     depots' software partitions them by building, so a building's
 //     weighings are read in order. The service records each as a WEIGHED
-//     scan, at the time the scale weighed the parcel: the record's
-//     timestamp, which the scale sets.
+//     scan with the weighing's ID, at the time the scale weighed the
+//     parcel: the record's timestamp, which the scale sets.
 const parcelStateSchema = `{"$schema":"http://json-schema.org/draft-07/schema#","title":"ParcelState","type":"object",` +
 	`"required":["reference","state"],"additionalProperties":false,` +
 	`"properties":{"reference":{"type":"string"},"state":{"type":"string","enum":["REGISTERED"]},"serviceLevel":{"type":"string"}}}`
@@ -105,10 +105,10 @@ func (e *events) recordWeighing(ctx context.Context, rec *recorder, r *kgo.Recor
 	if reference == "" {
 		return errors.New("the key names no parcel")
 	}
-	s := scan{
-		ScanID: fmt.Sprintf("WGH-%s-%d", value.text(2), value.number(1)), Status: "WEIGHED", Location: building,
-		ScannedAt: r.Timestamp.UTC(),
+	if value.text(3) == "" {
+		return errors.New("the weighing has no ID")
 	}
+	s := scan{ScanID: value.text(3), Status: "WEIGHED", Location: building, ScannedAt: r.Timestamp.UTC()}
 	return rec.record(ctx, reference, s, "depot-scale", nil)
 }
 
@@ -116,8 +116,7 @@ func (e *events) recordWeighing(ctx context.Context, rec *recorder, r *kgo.Recor
 // strings and its integers, by number.
 type protoFields map[protowire.Number]any
 
-func (f protoFields) text(n protowire.Number) string   { s, _ := f[n].(string); return s }
-func (f protoFields) number(n protowire.Number) uint64 { v, _ := f[n].(uint64); return v }
+func (f protoFields) text(n protowire.Number) string { s, _ := f[n].(string); return s }
 
 // protoMessage reads a Protobuf record in the Confluent wire format, which
 // must be the file's message at index.

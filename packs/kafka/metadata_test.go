@@ -98,3 +98,25 @@ func TestADraftedEventsMetadataAndTombstones(t *testing.T) {
 		t.Errorf("a payload from a file: tombstone %v, %q", ev.Tombstone, ev.Payload)
 	}
 }
+
+// A metadata value may be a property, read as text: a time a hook before
+// the run told, say. One no one set says so.
+func TestMetadataValuesNameProperties(t *testing.T) {
+	expand := func(s string) string {
+		return strings.ReplaceAll(s, "${sys:scale.weighed.at}", "2026-03-14T09:30:00.000Z")
+	}
+	table := func(rows ...[]string) *core.Table { return &core.Table{Rows: rows} }
+	ev := &Event{}
+	if err := setMetadata(ev, table([]string{"timestamp", "${sys:scale.weighed.at}"}), expand); err != nil || ev.Timestamp.UnixMilli() != 1773480600000 {
+		t.Fatalf("a drafted event's timestamp from a property: %v %v", ev.Timestamp, err)
+	}
+	m, err := newMetadataMatcher("timestamp", "${sys:scale.weighed.at}", false, expand)
+	if err != nil || m.at == nil || m.at.UnixMilli() != 1773480600000 {
+		t.Fatalf("an expected timestamp from a property: %+v %v", m, err)
+	}
+	unset := func(s string) string { return s }
+	if err := setMetadata(&Event{}, table([]string{"timestamp", "${sys:scale.weighed.at}"}), unset); err == nil ||
+		!strings.Contains(err.Error(), "names a property that is not set") {
+		t.Errorf("a property no one set: %v", err)
+	}
+}

@@ -402,7 +402,7 @@ func steps() []core.StepDef {
 				}
 				tc.mu.Lock()
 				defer tc.mu.Unlock()
-				return setMetadata(ev, a.Table)
+				return setMetadata(ev, a.Table, sc.Suite().Interpolate)
 			},
 		},
 		{
@@ -589,7 +589,7 @@ func steps() []core.StepDef {
 				}
 				var ms []metadataMatcher
 				for _, p := range pairs {
-					m, err := newMetadataMatcher(p.Key, p.Value, p.Null)
+					m, err := newMetadataMatcher(p.Key, p.Value, p.Null, sc.Suite().Interpolate)
 					if err != nil {
 						return err
 					}

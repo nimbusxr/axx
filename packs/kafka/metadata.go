@@ -126,14 +126,32 @@ type metadataMatcher struct {
 	at *time.Time
 }
 
-func newMetadataMatcher(name, value string, empty bool) (metadataMatcher, error) {
+// expansion expands the references of a value read from a metadata table:
+// ${sys:name} and ${env:NAME}, after the value is read, so that a
+// reference is text whatever it expands to (ADR 0014).
+type expansion func(string) string
+
+func readMetadataValue(name, value string, empty bool, expand expansion) (core.Value, error) {
+	v, err := core.ParseValue(value, empty, false)
+	if err != nil {
+		return v, fmt.Errorf("%s: %w", name, err)
+	}
+	if expand != nil {
+		if v, err = v.Expand(func(s string) (string, error) { return expand(s), nil }); err != nil {
+			return v, fmt.Errorf("%s: %w", name, err)
+		}
+	}
+	return v, nil
+}
+
+func newMetadataMatcher(name, value string, empty bool, expand expansion) (metadataMatcher, error) {
 	f, err := metadataFieldNamed(name)
 	if err != nil {
 		return metadataMatcher{}, err
 	}
-	v, err := core.ParseValue(value, empty, false)
+	v, err := readMetadataValue(name, value, empty, expand)
 	if err != nil {
-		return metadataMatcher{}, fmt.Errorf("%s: %w", name, err)
+		return metadataMatcher{}, err
 	}
 	m := metadataMatcher{Field: f, Raw: value, v: v}
 	if f.Name == "timestamp" {
@@ -168,6 +186,9 @@ func (m metadataMatcher) mismatch(r *record, d *decoded) string {
 // parseTime reads a time as text: RFC 3339, with or without its fraction.
 func parseTime(s string) (time.Time, error) {
 	at, err := time.Parse(time.RFC3339Nano, strings.TrimSpace(s))
+	if err != nil && strings.Contains(s, "${") {
+		return time.Time{}, fmt.Errorf("timestamp %q names a property that is not set: give it with -D, axx.yaml's properties, or a hook before axx run", s)
+	}
 	if err != nil {
 		return time.Time{}, fmt.Errorf("timestamp %q is no time: write it as 2026-03-14T09:30:00Z, or as a number of milliseconds since 1970", s)
 	}
@@ -176,7 +197,7 @@ func parseTime(s string) (time.Time, error) {
 
 // setMetadata sets what a drafted event's metadata row names: its partition
 // or its timestamp. The other fields are the broker's to give.
-func setMetadata(ev *Event, t *core.Table) error {
+func setMetadata(ev *Event, t *core.Table, expand expansion) error {
 	pairs, err := t.Pairs()
 	if err != nil {
 		return err
@@ -189,9 +210,9 @@ func setMetadata(ev *Event, t *core.Table) error {
 		if f.Draft == "" {
 			return fmt.Errorf("an event's %s is the broker's to give when it is published: a drafted event's metadata sets its partition and its timestamp", f.Name)
 		}
-		v, err := core.ParseValue(p.Value, p.Null, false)
+		v, err := readMetadataValue(p.Key, p.Value, p.Null, expand)
 		if err != nil {
-			return fmt.Errorf("%s: %w", p.Key, err)
+			return err
 		}
 		switch f.Name {
 		case "partition":
@@ -258,5 +279,6 @@ func metadataTable(draft bool) *core.TableDoc {
 	if draft {
 		note = "A row sets the field of the event the publish step sends; the broker gives the others."
 	}
+	note += " A value may be a property, `${sys:name}` or `${env:NAME}`, which is text: a time, say, that a hook before `axx run` tells."
 	return &core.TableDoc{Columns: []string{"field", "value"}, Rows: rows, Note: note, Values: core.JSONValues}
 }

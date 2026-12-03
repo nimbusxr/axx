@@ -4225,7 +4225,7 @@
                 "takes": "the event's timestamp, a number of milliseconds since 1970 or a time as text (`2026-03-14T09:30:00Z`), in place of the time it is published"
               }
             ],
-            "note": "A row sets the field of the event the publish step sends; the broker gives the others.",
+            "note": "A row sets the field of the event the publish step sends; the broker gives the others. A value may be a property, `${sys:name}` or `${env:NAME}`, which is text: a time, say, that a hook before `axx run` tells.",
             "values": "json"
           }
         },
@@ -4381,7 +4381,7 @@
                 "takes": "the Schema Registry ID a Confluent value names, or null for a value in no schema"
               }
             ],
-            "note": "A row expects the field of the record's metadata to have the value, which means what it says: `2` is a number, `\"2\"` text.",
+            "note": "A row expects the field of the record's metadata to have the value, which means what it says: `2` is a number, `\"2\"` text. A value may be a property, `${sys:name}` or `${env:NAME}`, which is text: a time, say, that a hook before `axx run` tells.",
             "values": "json"
           }
         },

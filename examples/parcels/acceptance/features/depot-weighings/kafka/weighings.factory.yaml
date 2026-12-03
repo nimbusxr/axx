@@ -1,0 +1,8 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/nimbusxr/axx/main/schemas/v0/axx-factory.schema.json
+# The ParcelWeighed messages the depots' scales publish on depot-weighings.
+factory:
+  family: protobuf
+  schema: ../../../schemas/weighings.proto#parcels.depots.v1.ParcelWeighed
+identity:
+  - path: weighingId
+    prefix: WGH-

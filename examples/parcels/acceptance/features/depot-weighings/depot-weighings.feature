@@ -4,7 +4,8 @@ Feature: Depot weighings
   message (Protobuf), keyed by a WeighingKey of the depot's building and the parcel, with
   the depot software's partitioner, which keeps a building's weighings on one partition so
   they are read in order. The service records each weighing as a WEIGHED scan, at the time
-  the scale weighed the parcel: the record's own timestamp, not the time it arrived.
+  the scale weighed the parcel: the record's own timestamp, not the time it arrived. The
+  scales' time is the run's (scale.weighed.at, which a hook in axx.yaml tells).
 
   Background:
     Given a tracking-db mongo database with the following properties:
@@ -31,14 +32,15 @@ Feature: Depot weighings
       | reference | PX-WGH-5101 |
     And the depot-weighings kafka event payload is a kafka/weighing-lej.json resource
     And the depot-weighings kafka event metadata is:
-      | timestamp | 2026-11-30T07:45:00Z |
+      | timestamp | ${sys:scale.weighed.at} |
     When the depot-weighings kafka event is published using schema schemas/weighings.proto#ParcelWeighed
     Then within 20s a selection of at least 1 document is retrieved from the scans collection where:
-      | parcelRef | PX-WGH-5101 |
-      | status    | WEIGHED     |
+      | parcelRef | PX-WGH-5101                          |
+      | status    | WEIGHED                              |
+      | scannedAt | {"$date": "${sys:scale.weighed.at}"} |
     And the 1st document for the selection properties are:
-      | location  | LEJ                        |
-      | scannedAt | "2026-11-30T07:45:00.000Z" |
+      | scanId   | WGH-5101-1 |
+      | location | LEJ        |
     # Leipzig's weighings are on partition 2, where the depot software puts them: the
     # scenario published as a scale does.
     And the depot-weighings kafka event named weighed key properties are:

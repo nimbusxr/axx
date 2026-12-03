@@ -48,6 +48,14 @@ properties:
   # The PIN the example couriers sign in with.
   couriers.pin: "4711"
 
+
+# The time the depots' scales weigh the scenarios' parcels (depot-weighings): the run's start,
+# so a weighing's record is as recent as a real one, and no topic's retention deletes it.
+hooks:
+  commands:
+    - before: run
+      command: echo "scale.weighed.at=$(date -u +%Y-%m-%dT%H:%M:%S.000Z)" >> "$AXX_PROPERTIES"
+      shell: true
 services:
   parcels:
     # ../infra/compose.yaml builds and starts the service and all of its infrastructure.

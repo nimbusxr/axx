@@ -181,6 +181,23 @@ Given the depot-scans kafka event metadata is:
 
 Without them, the producer's partitioner picks the partition, and the event has the time it is published. A broker refuses a timestamp too far from its own clock: Kafka 4 refuses one more than an hour ahead (`log.message.timestamp.after.max.ms`).
 
+A fixed time ages: a topic deletes records by their timestamps (after 7 days, by default), so a scenario's event from last month could be gone before your service reads it. Give the time as a property instead, which a [hook](/guides/run-hooks/) before `axx run` tells:
+
+```yaml title="axx.yaml"
+hooks:
+  commands:
+    - before: run
+      command: echo "scale.weighed.at=$(date -u +%Y-%m-%dT%H:%M:%S.000Z)" >> "$AXX_PROPERTIES"
+      shell: true
+```
+
+```gherkin
+Given the depot-weighings kafka event metadata is:
+  | timestamp | ${sys:scale.weighed.at} |
+```
+
+A value of either metadata table can be a property, `${sys:name}` or `${env:NAME}`, and it is text.
+
 ## Delete a key with a tombstone
 
 A compacted topic deletes a key when it gets a record with that key and no value, a tombstone:

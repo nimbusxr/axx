@@ -247,6 +247,7 @@ components:
           message ParcelWeighed {
             int64 weight_grams = 1;
             string scale = 2;
+            string weighing_id = 3;
           }
       bindings:
         kafka:
