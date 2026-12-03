@@ -26,10 +26,12 @@ var expandsOnPurpose = map[string]string{
 	// engine will give it to the step.
 	"packs/amqp/amqp.go plannedListening":          "the queues and exchanges a run listens on",
 	"packs/amqp/amqp.go routingKey":                "a routing key a run binds",
+	"packs/aws/core/core.go Parse":                 "an account a planned run reads, and aws-core's exported Parse",
 	"packs/aws/eventbridge/eventbridge.go Prepare": "the buses a run listens on",
 	"packs/aws/sns/sns.go Prepare":                 "the topics a run listens on",
 	"packs/aws/sqs/sqs.go Prepare":                 "the queues a run listens on",
 	"packs/azure/servicebus/servicebus.go Prepare": "the entities a run listens on",
+	"packs/gcp/core/core.go Parse":                 "a project a planned run reads, and gcp-core's exported Parse",
 	"packs/gcp/pubsub/pubsub.go Prepare":           "the topics a run listens on",
 	"packs/logs/logs.go Prepare":                   "the logs a run listens to",
 	"packs/mail/mail.go Prepare":                   "the mailboxes a run reads",
@@ -39,13 +41,19 @@ var expandsOnPurpose = map[string]string{
 	// a step's value; axx's steps no longer call them on theirs.
 	"packs/app/core/app.go Named":          "appcore.Named",
 	"packs/desktop/core/app.go Properties": "desktopcore.Properties",
+	"packs/files/files.go Parse":           "files.Parse",
 	"packs/web/core/secrets.go expand":     "webcore.Expand and webcore.Text",
+	// A step's text as a video shows it, its ${sys:..} filled in: what the
+	// step said, not a value it was given.
+	"packs/demo/take.go takeOf":                  "a take's steps",
+	"packs/internal/recording/video.go chapters": "a video's chapters",
+	"packs/internal/recording/video.go panelOf":  "the steps beside a video",
 }
 
 // No step of axx's packs expands a value of its own: the engine did, once,
 // and a second expansion undoes a $${ escape and expands what a property's
 // value holds (ADR 0023). This finds every call that expands references in
-// the packs' code, and holds it to expandsOnPurpose.
+// the packs' code, called or passed on, and holds it to expandsOnPurpose.
 func TestNoStepExpandsItsOwnValues(t *testing.T) {
 	found := map[string]bool{}
 	repo := absolute(filepath.Join("..", ".."))
@@ -69,7 +77,7 @@ func TestNoStepExpandsItsOwnValues(t *testing.T) {
 					continue
 				}
 				ast.Inspect(fn.Body, func(n ast.Node) bool {
-					if call, ok := n.(*ast.CallExpr); ok && expands(call) {
+					if sel, ok := n.(*ast.SelectorExpr); ok && expands(sel) {
 						site := rel + " " + fn.Name.Name
 						found[site] = true
 						if _, ok := expandsOnPurpose[site]; !ok {
@@ -93,14 +101,11 @@ func TestNoStepExpandsItsOwnValues(t *testing.T) {
 	}
 }
 
-// expands says a call expands references: Interpolate on a suite, the
-// secrets package's Expand and Resolve, jsonassert's ExpandedProperties, and
-// the packs' exported helpers that wrap them.
-func expands(call *ast.CallExpr) bool {
-	sel, ok := call.Fun.(*ast.SelectorExpr)
-	if !ok {
-		return false
-	}
+// expands says a selector names what expands references, called or passed
+// on as a function: Interpolate on a suite, the secrets package's Expand and
+// Resolve, jsonassert's ExpandedProperties, and the packs' exported helpers
+// that wrap them.
+func expands(sel *ast.SelectorExpr) bool {
 	pkg := ""
 	if id, ok := sel.X.(*ast.Ident); ok {
 		pkg = id.Name

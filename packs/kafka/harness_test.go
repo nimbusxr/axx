@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/nimbusxr/axx/core"
+	"github.com/nimbusxr/axx/internal/interp"
 	"github.com/nimbusxr/axx/internal/match"
 )
 
@@ -62,6 +63,10 @@ func newHarness(t *testing.T, packConfig string) *harness {
 		}
 		return full, nil
 	}}
+	// A property told before the run, as a hook tells one.
+	opts.Interpolate = (&interp.Resolver{Lookups: map[string]interp.Lookup{
+		"sys": interp.MapLookup(map[string]string{"scale.weighed.at": "2026-03-14T09:30:00.000Z"}),
+	}}).MustExpand
 	if packConfig != "" {
 		opts.PackConfig = map[string]json.RawMessage{"kafka": json.RawMessage(packConfig)}
 	}
