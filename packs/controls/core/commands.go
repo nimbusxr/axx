@@ -275,6 +275,9 @@ func runShow(call *core.CommandCall) error {
 			fmt.Fprintln(w, "in no list the project requires")
 		}
 		fmt.Fprintf(w, "%s: %s\n", cr.State, cr.Why())
+		if cr.State == Excepted {
+			fmt.Fprintf(w, "  recorded in %s\n", cr.Exception.where())
+		}
 		if !judged {
 			fmt.Fprintln(w, "  (no run has written its evidence yet: `axx run` does)")
 		}
@@ -296,7 +299,7 @@ func runShow(call *core.CommandCall) error {
 			if cr.Expired {
 				ended = ", which has ended"
 			}
-			fmt.Fprintf(w, "  an exception is recorded for it%s (%s): %s\n", ended, e.Kind, e.Reason)
+			fmt.Fprintf(w, "  an exception is recorded for it%s in %s (%s): %s\n", ended, e.where(), e.Kind, e.Reason)
 		}
 		_, err := fmt.Fprintf(w, "\na scenario claims it with the tag @%s\n", ref)
 		return err

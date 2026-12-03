@@ -6518,7 +6518,7 @@
     },
     {
       "name": "controls-core",
-      "doc": "Show which of the controls a project is required to cover its scenarios prove. A scenario claims a control with a tag, `@asvs:6.2.1`; a tag on a Feature or a Rule covers every scenario under it. `require` names the lists of controls the project is to cover: a list a pack carries (`controls-asvs` has OWASP ASVS's levels), or a file of the project's own, for any other framework. Each run writes what it proved to `.axx/controls/run.json` and ends with a summary. A run never fails because of a control.\n\n- **The report.** `axx controls report` lists every required control with what covers it: the scenarios that claim it, what other sources say (`evidence`: a pen test, a scanner, a review) and the exceptions the project recorded (`exceptions`). It writes text, Markdown, CSV and JSON, and the formats other packs add (`controls-oscal`).\n- **The gate.** `axx controls check` fails when a required control is not covered. It judges the evidence of one run or of several together, as the jobs of a CI run each write their own.\n- **Finding a control.** `axx controls list \u003cwords\u003e` finds the controls that mention them, and `axx controls show \u003ccontrol\u003e` shows one with its text and what covers it.\n\n```yaml\npacks:\n  controls-core:\n    require: [asvs-5.0-level-1, security/pci.yaml]\n    evidence: [security/pen-test-2027-03.yaml]\n    exceptions:\n      - control: asvs:5.2.1\n        kind: not-applicable\n        reason: The service takes no files.\n```",
+      "doc": "Show which of the controls a project is required to cover its scenarios prove. A scenario claims a control with a tag, `@asvs:6.2.1`; a tag on a Feature or a Rule covers every scenario under it. `require` names the lists of controls the project is to cover: a list a pack carries (`controls-asvs` has OWASP ASVS's levels), or a file of the project's own, for any other framework. Each run writes what it proved to `.axx/controls/run.json` and ends with a summary. A run never fails because of a control.\n\n- **The report.** `axx controls report` lists every required control with what covers it: the scenarios that claim it, what other sources say (`evidence`: a pen test, a scanner, a review) and the exceptions the project recorded (`exceptions`). Each item of `evidence` and `exceptions` is a file of the project or written out in axx.yaml, and a report says where each is. It writes text, Markdown, CSV and JSON, and the formats other packs add (`controls-oscal`).\n- **The gate.** `axx controls check` fails when a required control is not covered. It judges the evidence of one run or of several together, as the jobs of a CI run each write their own.\n- **Finding a control.** `axx controls list \u003cwords\u003e` finds the controls that mention them, and `axx controls show \u003ccontrol\u003e` shows one with its text and what covers it.\n\n```yaml\npacks:\n  controls-core:\n    require: [asvs-5.0-level-1, security/pci.yaml]\n    evidence: [security/pen-test-2027-03.yaml]\n    exceptions:\n      - security/exceptions.yaml\n      - control: asvs:5.2.1\n        kind: not-applicable\n        reason: The service takes no files.\n```",
       "experimental": true,
       "steps": [],
       "settings": {
@@ -6534,44 +6534,116 @@
           },
           "evidence": {
             "type": "array",
+            "description": "What covers controls besides the scenarios (a pen test, a scanner, a review), which every report then shows: each names its source and the controls it covers or fails. An item is a file of it, by its path in the project (security/pen-test-2027-03.yaml), or what such a file holds, written out.",
             "items": {
-              "type": "string"
-            },
-            "description": "Files of what covers controls besides the scenarios (a pen test, a scanner, a review), which every report then shows: each names its source and the controls it covers or fails."
+              "oneOf": [
+                {
+                  "type": "string",
+                  "description": "A file of evidence, by its path in the project: security/pen-test-2027-03.yaml."
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "source",
+                    "controls"
+                  ],
+                  "description": "Evidence written out, as a file of it holds it.",
+                  "properties": {
+                    "source": {
+                      "type": "string",
+                      "description": "What found it: Code review, April 2027."
+                    },
+                    "link": {
+                      "type": "string",
+                      "description": "Where its report is."
+                    },
+                    "date": {
+                      "type": "string",
+                      "description": "Its day: 2027-04-02."
+                    },
+                    "controls": {
+                      "type": "object",
+                      "description": "Each control it covers or fails, as a tag names it without its @: asvs:7.1.1: covered.",
+                      "additionalProperties": {
+                        "oneOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "covered",
+                              "failing"
+                            ]
+                          },
+                          {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                              "state"
+                            ],
+                            "properties": {
+                              "state": {
+                                "type": "string",
+                                "enum": [
+                                  "covered",
+                                  "failing"
+                                ]
+                              },
+                              "note": {
+                                "type": "string",
+                                "description": "What more it says: the finding's number, what was looked at."
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              ]
+            }
           },
           "exceptions": {
             "type": "array",
-            "description": "The required controls the project does not cover, each with its reason: one that does not apply, or a risk accepted until a date. Every report shows them.",
+            "description": "The required controls the project does not cover, each with its reason: one that does not apply, or a risk accepted until a date. Every report shows them, with where each is recorded. An item is a file that lists them under exceptions:, by its path in the project (security/exceptions.yaml), or one exception, written out. A control has one exception: two are an error.",
             "items": {
-              "type": "object",
-              "additionalProperties": false,
-              "required": [
-                "control",
-                "kind",
-                "reason"
-              ],
-              "properties": {
-                "control": {
+              "oneOf": [
+                {
                   "type": "string",
-                  "description": "The control, as a tag names it without its @: asvs:6.2.1."
+                  "description": "A file that lists exceptions under exceptions:, by its path in the project: security/exceptions.yaml."
                 },
-                "kind": {
-                  "type": "string",
-                  "enum": [
-                    "not-applicable",
-                    "accepted"
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "control",
+                    "kind",
+                    "reason"
                   ],
-                  "description": "not-applicable: the control does not apply to this system. accepted: it is not covered, and that is accepted until a date."
-                },
-                "reason": {
-                  "type": "string",
-                  "description": "Why, for whoever reads the report."
-                },
-                "until": {
-                  "type": "string",
-                  "description": "The day an accepted exception ends (2027-06-30): from the day after, it no longer counts. An accepted exception needs one."
+                  "description": "One exception, written out.",
+                  "properties": {
+                    "control": {
+                      "type": "string",
+                      "description": "The control, as a tag names it without its @: asvs:6.2.1."
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "not-applicable",
+                        "accepted"
+                      ],
+                      "description": "not-applicable: the control does not apply to this system. accepted: it is not covered, and that is accepted until a date."
+                    },
+                    "reason": {
+                      "type": "string",
+                      "description": "Why, for whoever reads the report."
+                    },
+                    "until": {
+                      "type": "string",
+                      "description": "The day an accepted exception ends (2027-06-30): from the day after, it no longer counts. An accepted exception needs one."
+                    }
+                  }
                 }
-              }
+              ]
             }
           },
           "folder": {

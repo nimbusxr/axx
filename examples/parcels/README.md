@@ -186,7 +186,8 @@ Each run also says which security controls its scenarios proved. The controls th
 is to cover are in `acceptance/security/controls.yaml`, five requirements of OWASP's ASVS, and
 the scenarios that prove one carry its tag (`@asvs:8.2.2` on the two of the shop API that show
 a shop reads only its own parcels). One is covered by a pen test
-(`security/pen-test-2026-09.yaml`), and one does not apply, with the reason in `axx.yaml`.
+(`security/pen-test-2026-09.yaml`), and one does not apply, with the reason in
+`security/exceptions.yaml`.
 After a run, `axx controls report` shows how each stands (`--format oscal` writes it as OSCAL
 assessment results), and `axx controls check` fails when one is not covered, as CI's
 acceptance job runs it. The controls packs are

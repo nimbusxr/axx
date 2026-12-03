@@ -65,8 +65,10 @@ type Evidence struct {
 	Date     string    `json:"date,omitempty"`
 	Findings []Finding `json:"controls,omitempty"`
 
-	// file is where the evidence was read from.
+	// file is where the evidence was read from; from, the file as the
+	// project or a command names it, "" for evidence written out in axx.yaml.
 	file string
+	from string
 }
 
 // Scenario is a scenario that claims controls, in a run's evidence.
@@ -136,7 +138,7 @@ func readEvidence(path string) (*Evidence, error) {
 			return nil, axxerr.Wrap(err, CodeEvidence, exitcode.Usage, "cannot read %s as %s", path, s.Name)
 		}
 		if ok && e != nil {
-			e.Kind, e.file = KindOther, path
+			e.Kind, e.file, e.from = KindOther, path, path
 			if e.Source == "" {
 				e.Source = s.Name
 			}
@@ -148,7 +150,7 @@ func readEvidence(path string) (*Evidence, error) {
 		return nil, axxerr.Wrap(err, CodeEvidence, exitcode.Usage, "%s is no evidence", path).
 			WithHint("evidence is a run's run.json, or a file that names its `source` and, under `controls`, each control it covers or fails (`asvs:7.1.1: covered`)")
 	}
-	e.file = path
+	e.file, e.from = path, path
 	return e, nil
 }
 

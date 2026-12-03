@@ -144,6 +144,8 @@ type OtherSource struct {
 	Link     string `json:"link,omitempty"`
 	Date     string `json:"date,omitempty"`
 	Controls int    `json:"controls"`
+	// From is the file it was read from, when not written out in axx.yaml.
+	From string `json:"from,omitempty"`
 }
 
 // UnknownClaim is a tag that names a control its framework has not.
@@ -291,7 +293,7 @@ func (p *project) report(run *Evidence, others []*Evidence, at time.Time) *Repor
 			found[ref] = append(found[ref], OtherFinding{Source: o.Source, Link: o.Link, Date: o.Date, State: State(f.State), Note: f.Note})
 			n++
 		}
-		r.Sources = append(r.Sources, OtherSource{Source: o.Source, Link: o.Link, Date: o.Date, Controls: n})
+		r.Sources = append(r.Sources, OtherSource{Source: o.Source, Link: o.Link, Date: o.Date, Controls: n, From: o.from})
 	}
 
 	excepted := map[string]Exception{}

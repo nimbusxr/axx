@@ -108,6 +108,9 @@ func writeText(w io.Writer, r *Report) error {
 			if cr.Title != "" {
 				line += "  [" + cr.Title + "]"
 			}
+			if cr.State == Excepted && cr.Exception.From != "" {
+				line += "  (" + cr.Exception.From + ")"
+			}
 			fmt.Fprintln(w, line)
 		}
 	}
@@ -131,7 +134,7 @@ func writeText(w io.Writer, r *Report) error {
 	if len(r.Requested) > 0 {
 		fmt.Fprintf(w, "\nExceptions the project asks for, which are not counted (%d):\n", len(r.Requested))
 		for _, e := range r.Requested {
-			fmt.Fprintf(w, "  %s  %s: %s\n", e.Control, e.Kind, e.Reason)
+			fmt.Fprintf(w, "  %s  %s: %s (%s)\n", e.Control, e.Kind, e.Reason, e.where())
 		}
 	}
 	return nil
@@ -202,7 +205,11 @@ func writeMarkdown(w io.Writer, r *Report) error {
 						e += " (ended)"
 					}
 				}
-				by = append(by, e+": "+cell(cr.Exception.Reason))
+				e += ": " + cell(cr.Exception.Reason)
+				if cr.Exception.From != "" {
+					e += " (`" + cr.Exception.From + "`)"
+				}
+				by = append(by, e)
 			}
 			if len(by) == 0 {
 				by = []string{"Nothing: no scenario is tagged `@" + cr.Control + "`"}
@@ -239,13 +246,17 @@ func writeMarkdown(w io.Writer, r *Report) error {
 			if s.Date != "" {
 				line += ", " + s.Date
 			}
-			fmt.Fprintf(w, "- %s: %s\n", line, plural(s.Controls, "control"))
+			line += ": " + plural(s.Controls, "control")
+			if s.From != "" {
+				line += " (`" + s.From + "`)"
+			}
+			fmt.Fprintf(w, "- %s\n", line)
 		}
 	}
 	if len(r.Requested) > 0 {
 		fmt.Fprint(w, "\n## Exceptions the project asks for, which are not counted\n\n")
 		for _, e := range r.Requested {
-			fmt.Fprintf(w, "- `%s`, %s: %s\n", e.Control, e.Kind, cell(e.Reason))
+			fmt.Fprintf(w, "- `%s`, %s: %s (%s)\n", e.Control, e.Kind, cell(e.Reason), e.where())
 		}
 	}
 	return nil
