@@ -84,8 +84,8 @@ func (st *state) ownFolder() (string, error) {
 	return st.folder, nil
 }
 
-// parse reads a command's properties. Values are expanded, and what their
-// ${env:..} references expand to is kept as the scenario's secrets.
+// parse reads a command's properties. Their values arrive expanded, what
+// their ${env:..} references expanded to kept as the scenario's secrets.
 func parse(sc *core.Scenario, name string, t *core.Table) (*Command, error) {
 	if t == nil {
 		return nil, errors.New(`the command property "command" is required`)
@@ -97,10 +97,7 @@ func parse(sc *core.Scenario, name string, t *core.Table) (*Command, error) {
 	c := &Command{Name: name, Timeout: defaultTimeout}
 	env := map[string]string{}
 	for _, p := range pairs {
-		v, err := secrets.Resolve(sc, p.Value)
-		if err != nil {
-			return nil, err
-		}
+		v := p.Value
 		switch {
 		case p.Key == "command":
 			c.Argv = shellwords.Split(v)

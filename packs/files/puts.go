@@ -40,7 +40,7 @@ func puts() []core.StepDef {
 				if a.DocString == nil {
 					return fmt.Errorf("the %s file's content is the step's doc string: put it under the step, between \"\"\" lines", a.String(0))
 				}
-				return put(sc, a.String(1), a.String(0), []byte(sc.Suite().Interpolate(a.DocString.Content)))
+				return put(sc, a.String(1), a.String(0), []byte(a.DocString.Content))
 			},
 		},
 		{

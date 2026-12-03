@@ -5238,7 +5238,7 @@
           "id": "mail.mailbox",
           "expr": "the {word} mailbox with the following properties:",
           "keyword": "Given",
-          "doc": "Register the mailbox the steps read.\n\n- The first mailbox registered is the one the scenario's mail steps use.\n- Values expand `${env:..}` and `${sys:..}`; the password is masked.",
+          "doc": "Register the mailbox the steps read.\n\n- A check reads the mailbox it names.\n- Values expand `${env:..}` and `${sys:..}`; the password is masked.",
           "examples": [
             "Given the shops mailbox with the following properties:\n  | url | http://localhost:8025 |",
             "Given the shops mailbox with the following properties:\n  | url      | imaps://imap.parcels.example   |\n  | username | shop-notifications@parcels.example |\n  | password | ${env:MAILBOX_PASSWORD}        |"

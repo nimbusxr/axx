@@ -66,7 +66,7 @@ func (pack) Prepare(_ context.Context, s *core.Suite, plan *core.Plan) error {
 			if st.Definition != name+".received" {
 				continue
 			}
-			q := st.Args[1].Raw
+			q := s.Interpolate(st.Args[1].Raw)
 			d.Add(acct.Key()+"|"+q, func(ctx context.Context) error {
 				_, err := listen(ctx, s, acct, q)
 				return err

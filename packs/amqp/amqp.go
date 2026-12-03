@@ -109,7 +109,7 @@ func (pack) Manifest() core.Manifest {
 				"  | protocol | 1.0                                                  |",
 		},
 		Run: func(sc *core.Scenario, a core.Args) error {
-			b, err := parse(a.String(0), a.Table, func(v string) string { return secrets.Expand(sc, v) })
+			b, err := parse(a.String(0), a.Table, nil)
 			if err != nil {
 				return err
 			}
@@ -147,6 +147,9 @@ func (b *broker) asyncProtocol() string {
 
 func (b *broker) key() string { return b.protocol + "|" + b.url }
 
+// parse reads a broker's properties. A step's values arrive expanded, and
+// the step gives no expand; Prepare reads a planned step's own text, whose
+// references expand expands as the step will get them.
 func parse(name string, t *core.Table, expand func(string) string) (*broker, error) {
 	pairs, err := t.Pairs()
 	if err != nil {
@@ -154,7 +157,11 @@ func parse(name string, t *core.Table, expand func(string) string) (*broker, err
 	}
 	b := &broker{name: name, protocol: "0-9-1"}
 	for _, p := range pairs {
-		v := strings.TrimSpace(expand(p.Value))
+		v := p.Value
+		if expand != nil {
+			v = expand(v)
+		}
+		v = strings.TrimSpace(v)
 		switch p.Key {
 		case "url":
 			b.url = v
@@ -340,13 +347,32 @@ func listen(s *core.Suite, b *broker, kind, target string, keys []string) (*clou
 // Prepare plans listening to the queues and exchanges the run's checks
 // name, binding each exchange's queue with the routing keys they name.
 func (pack) Prepare(_ context.Context, s *core.Suite, plan *core.Plan) error {
-	type target struct {
-		b            *broker
-		kind, target string
+	d := cloudstep.DeferredFor(s, Name)
+	for _, l := range plannedListening(s, plan) {
+		d.Add(l.key(), func(context.Context) error {
+			_, err := listen(s, l.b, l.kind, l.target, l.keys)
+			return err
+		})
 	}
-	var order []string
-	planned := map[string]target{}
-	keys := map[string][]string{}
+	return nil
+}
+
+// listening is a queue or an exchange a run's checks name, on the broker of
+// their scenario, and the routing keys the checks of an exchange name.
+type listening struct {
+	b            *broker
+	kind, target string
+	keys         []string
+}
+
+func (l *listening) key() string { return l.b.key() + "|" + l.kind + "|" + l.target }
+
+// plannedListening is what a run's checks listen to, in the order they first
+// name it. It reads the planned steps' own text as the steps will get it:
+// its references expanded, and a routing key read as the check reads it.
+func plannedListening(s *core.Suite, plan *core.Plan) []*listening {
+	var out []*listening
+	byKey := map[string]*listening{}
 	for _, sc := range plan.Scenarios {
 		var b *broker
 		for _, st := range sc.Steps {
@@ -363,32 +389,40 @@ func (pack) Prepare(_ context.Context, s *core.Suite, plan *core.Plan) error {
 			if kind == "" || b == nil || len(st.Args) < 2 {
 				continue
 			}
-			k := b.key() + "|" + kind + "|" + st.Args[1].Raw
-			if _, ok := planned[k]; !ok {
-				order = append(order, k)
-				planned[k] = target{b, kind, st.Args[1].Raw}
+			l := &listening{b: b, kind: kind, target: s.Interpolate(st.Args[1].Raw)}
+			if seen, ok := byKey[l.key()]; ok {
+				l = seen
+			} else {
+				byKey[l.key()] = l
+				out = append(out, l)
 			}
 			if st.Table == nil {
 				continue
 			}
 			for _, row := range st.Table.Rows {
-				if len(row) == 2 && strings.TrimSpace(row[0]) == "routing key" {
-					if key := s.Interpolate(strings.TrimSpace(row[1])); !slices.Contains(keys[k], key) {
-						keys[k] = append(keys[k], key)
-					}
+				if len(row) != 2 || strings.TrimSpace(row[0]) != "routing key" {
+					continue
+				}
+				if key, ok := routingKey(s, row[1]); ok && !slices.Contains(l.keys, key) {
+					l.keys = append(l.keys, key)
 				}
 			}
 		}
 	}
-	d := cloudstep.DeferredFor(s, Name)
-	for _, k := range order {
-		t, ks := planned[k], keys[k]
-		d.Add(k, func(context.Context) error {
-			_, err := listen(s, t.b, t.kind, t.target, ks)
-			return err
-		})
+	return out
+}
+
+// routingKey is the routing key a check's `routing key` cell wants, read as
+// the check reads it (text, `"print.express"` the same as print.express:
+// core.ParseText) and its references expanded, as the step gets it. A cell
+// that wants no key (`undefined`), or that the check refuses, binds none.
+func routingKey(s *core.Suite, cell string) (string, bool) {
+	cell = strings.TrimSpace(cell)
+	text, undefined, err := core.ParseText(cell, cell == "", true)
+	if err != nil || undefined {
+		return "", false
 	}
-	return nil
+	return s.Interpolate(text), true
 }
 
 // Init starts listening to the planned queues and exchanges, now that the

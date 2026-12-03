@@ -88,7 +88,7 @@ func (pack) Manifest() core.Manifest {
 				"  | namespace | ${env:SERVICEBUS_NAMESPACE} |",
 		},
 		Run: func(sc *core.Scenario, a core.Args) error {
-			ns, err := parse(sc.Suite(), a.String(0), a.Table)
+			ns, err := parse(a.String(0), a.Table, nil)
 			if err != nil {
 				return err
 			}
@@ -113,14 +113,21 @@ type namespace struct {
 
 func (n *namespace) key() string { return n.connection + "|" + n.fqdn + "|" + n.management }
 
-func parse(s *core.Suite, nm string, t *core.Table) (*namespace, error) {
+// parse reads a namespace's properties. A step's values arrive expanded, and
+// the step gives no expand; Prepare reads a planned step's own text, whose
+// references expand expands as the step will get them.
+func parse(nm string, t *core.Table, expand func(string) string) (*namespace, error) {
 	pairs, err := t.Pairs()
 	if err != nil {
 		return nil, err
 	}
 	n := &namespace{name: nm}
 	for _, p := range pairs {
-		v := strings.TrimSpace(s.Interpolate(p.Value))
+		v := p.Value
+		if expand != nil {
+			v = expand(v)
+		}
+		v = strings.TrimSpace(v)
 		switch p.Key {
 		case "connection string":
 			n.connection = v
@@ -207,12 +214,12 @@ func (pack) Prepare(_ context.Context, s *core.Suite, plan *core.Plan) error {
 		var ns *namespace
 		for _, st := range sc.Steps {
 			if st.Definition == name+".namespace" && ns == nil {
-				ns, _ = parse(s, st.Args[0].Raw, st.Table)
+				ns, _ = parse(st.Args[0].Raw, st.Table, s.Interpolate)
 			}
 			if st.Definition != name+".received" || ns == nil {
 				continue
 			}
-			n, entity, noun := ns, st.Args[1].Raw, messages.Noun(st.Text)
+			n, entity, noun := ns, s.Interpolate(st.Args[1].Raw), messages.Noun(st.Text)
 			d.Add(n.key()+"|"+noun+"|"+entity, func(ctx context.Context) error {
 				_, err := listen(ctx, s, n, entity, noun)
 				return err

@@ -65,6 +65,8 @@ func (r *Request) Header() http.Header {
 // SetHeader adds a request header, like the request header steps:
 // Content-Type and Accept replace an earlier value, and other headers are
 // added to the values the header has (use Header().Set to replace one).
+// The value is sent as it is: a step's values arrive with their references
+// expanded.
 func (r *Request) SetHeader(name, value string) { r.addHeader(name, value) }
 
 // Exchange returns the executed request and its response, or nil before the

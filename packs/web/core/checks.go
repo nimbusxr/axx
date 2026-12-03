@@ -23,7 +23,7 @@ func checkSteps() []core.StepDef {
 				"`testid=…`). The check waits for it: 10 seconds, or `within {duration}`.",
 			Examples: []string{`Then the "Cancel the parcel" button is shown`, `Then within 5s the "css=.parcel-card" element is shown`},
 			Run: check(func(sc *core.Scenario, s *session, a core.Args) error {
-				name, k := text(sc, a, 1), a.Value(2).(kind)
+				name, k := a.String(1), a.Value(2).(kind)
 				ok, err := waitUntil(sc, cloudstep.Wait(a, 0), func() (bool, error) {
 					_, n, err := s.count(k, name)
 					return n > 0, err
@@ -41,7 +41,7 @@ func checkSteps() []core.StepDef {
 				"10 seconds, or `within {duration}`.",
 			Examples: []string{`Then the "Cancel the parcel" menu item is not shown`},
 			Run: check(func(sc *core.Scenario, s *session, a core.Args) error {
-				name, k := text(sc, a, 1), a.Value(2).(kind)
+				name, k := a.String(1), a.Value(2).(kind)
 				n := 0
 				ok, err := waitUntil(sc, cloudstep.Wait(a, 0), func() (bool, error) {
 					var err error
@@ -62,7 +62,7 @@ func checkSteps() []core.StepDef {
 				"10 seconds, or `within {duration}`.",
 			Examples: []string{`Then the "css=#price" element shows "6.90 EUR"`, `Then the "Details" tab shows '"3"'`},
 			Run: check(func(sc *core.Scenario, s *session, a core.Args) error {
-				name, k, want := text(sc, a, 1), a.Value(2).(kind), text(sc, a, 3)
+				name, k, want := a.String(1), a.Value(2).(kind), a.String(3)
 				return s.expectOf(sc, k, name, cloudstep.Wait(a, 0), func(loc playwright.Locator) (bool, string, error) {
 					got, err := loc.InnerText()
 					got = collapse(got)
@@ -80,7 +80,7 @@ func checkSteps() []core.StepDef {
 				"10 seconds, or `within {duration}`.",
 			Examples: []string{`Then the "Actions" button has the aria-expanded attribute '"true"'`},
 			Run: check(func(sc *core.Scenario, s *session, a core.Args) error {
-				name, k, attr, want := text(sc, a, 1), a.Value(2).(kind), a.String(3), text(sc, a, 4)
+				name, k, attr, want := a.String(1), a.Value(2).(kind), a.String(3), a.String(4)
 				return s.expectOf(sc, k, name, cloudstep.Wait(a, 0), func(loc playwright.Locator) (bool, string, error) {
 					v, err := loc.GetAttribute(attr)
 					if err != nil {
@@ -103,7 +103,7 @@ func checkSteps() []core.StepDef {
 			Doc:      "Check that the element has the keyboard's focus. The check waits for it: 10 seconds, or `within {duration}`.",
 			Examples: []string{`Then the "Find a parcel" field has the focus`},
 			Run: check(func(sc *core.Scenario, s *session, a core.Args) error {
-				name, k := text(sc, a, 1), a.Value(2).(kind)
+				name, k := a.String(1), a.Value(2).(kind)
 				return s.expectOf(sc, k, name, cloudstep.Wait(a, 0), func(loc playwright.Locator) (bool, string, error) {
 					v, err := loc.Evaluate(`(e) => {
   if (e === document.activeElement) return '';
@@ -130,7 +130,7 @@ func checkSteps() []core.StepDef {
 				"10 seconds, or `within {duration}`.",
 			Examples: []string{`Then the page shows 2 "Remove" buttons`, `Then within 5s the page shows 3 "css=.parcel-card" elements`},
 			Run: check(func(sc *core.Scenario, s *session, a core.Args) error {
-				want, name, k := a.Int(1), text(sc, a, 2), a.Value(3).(kind)
+				want, name, k := a.Int(1), a.String(2), a.Value(3).(kind)
 				n := 0
 				ok, err := waitUntil(sc, cloudstep.Wait(a, 0), func() (bool, error) {
 					var err error
@@ -159,9 +159,6 @@ func checkSteps() []core.StepDef {
 				if err != nil {
 					return err
 				}
-				for i := range pairs {
-					pairs[i].Value = expand(sc, pairs[i].Value)
-				}
 				n, why := 0, ""
 				ok, err := waitUntil(sc, cloudstep.Wait(a, 0), func() (bool, error) {
 					pg, err := s.page()
@@ -184,7 +181,7 @@ func checkSteps() []core.StepDef {
 			Doc:      "Check the page's title, as the browser tab shows it. The check waits for it: 10 seconds, or `within {duration}`.",
 			Examples: []string{`Then the page title is "Get a quote · Parcels"`},
 			Run: check(func(sc *core.Scenario, s *session, a core.Args) error {
-				want, got := text(sc, a, 1), ""
+				want, got := a.String(1), ""
 				ok, err := waitUntil(sc, cloudstep.Wait(a, 0), func() (bool, error) {
 					pg, err := s.page()
 					if err != nil {
@@ -220,7 +217,7 @@ func checkSteps() []core.StepDef {
 				"- The check waits for it: 10 seconds, or `within {duration}`.",
 			Examples: []string{`Then the browser sent a POST request to "/api/parcels"`},
 			Run: check(func(sc *core.Scenario, s *session, a core.Args) error {
-				method, want := strings.ToUpper(a.String(1)), text(sc, a, 2)
+				method, want := strings.ToUpper(a.String(1)), a.String(2)
 				absolute := strings.HasPrefix(want, "http://") || strings.HasPrefix(want, "https://")
 				if !absolute && !strings.HasPrefix(want, "/") {
 					want = "/" + want
@@ -287,7 +284,7 @@ func stateStep(id string, k kind, state string, want bool, example string) core.
 			k.noun, state),
 		Examples: []string{example},
 		Run: check(func(sc *core.Scenario, s *session, a core.Args) error {
-			name := text(sc, a, 1)
+			name := a.String(1)
 			other := map[bool]string{true: "is not", false: "is"}[want]
 			return s.expectOf(sc, k, name, cloudstep.Wait(a, 0), func(loc playwright.Locator) (bool, string, error) {
 				on, err := loc.IsChecked()

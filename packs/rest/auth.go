@@ -14,6 +14,10 @@ import (
 // authSince is the axx version that introduced tokens and signing.
 const authSince = "0.1.5"
 
+// asWritten gives a table's value as the step has it: its references
+// arrive expanded.
+func asWritten(v string) (string, error) { return v, nil }
+
 // signer signs a request about to be sent: path is its path with the query.
 type signer func(h http.Header, method, path string, body []byte, now time.Time) error
 
@@ -48,8 +52,7 @@ func authSteps() []core.StepDef {
 			if err != nil {
 				return err
 			}
-			t, err := tokens.Parse(a.String(0), pairs,
-				func(v string) (string, error) { return secrets.Expand(sc, v), nil },
+			t, err := tokens.Parse(a.String(0), pairs, asWritten,
 				func(p string) ([]byte, error) {
 					path, err := sc.ResolvePath(p)
 					if err != nil {
@@ -103,7 +106,7 @@ func authSteps() []core.StepDef {
 				if err != nil {
 					return err
 				}
-				s, err := signing.Parse(a.String(0), pairs, func(v string) (string, error) { return secrets.Expand(sc, v), nil })
+				s, err := signing.Parse(a.String(0), pairs, asWritten)
 				if err != nil {
 					return err
 				}
@@ -128,7 +131,7 @@ func authSteps() []core.StepDef {
 			example:      "Given the request is signed as a standard webhook with the key '${env:SHOP_WEBHOOK_KEY}'",
 			namedExample: "Given the request is signed as a standard webhook with the key '${env:SHOP_WEBHOOK_KEY}' for request on shops",
 			run: func(sc *core.Scenario, a core.Args, t target) error {
-				key := secrets.Expand(sc, a.String(0))
+				key := a.String(0)
 				if err := signing.CheckStandardKey(key); err != nil {
 					return err
 				}

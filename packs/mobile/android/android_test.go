@@ -309,7 +309,7 @@ func TestRegistrationErrors(t *testing.T) {
 
 func TestHostPorts(t *testing.T) {
 	sc := core.NewScenario(t.Context(), core.ScenarioInfo{}, nil, nil)
-	a, err := parseApp(sc, func(s string) string { return s }, "wallet", &core.Table{Rows: [][]string{{"package", "p"}, {"device", "d"}, {"host ports", "5500, 8090,8089"}}})
+	a, err := parseApp(sc, "wallet", &core.Table{Rows: [][]string{{"package", "p"}, {"device", "d"}, {"host ports", "5500, 8090,8089"}}})
 	if err != nil {
 		t.Fatal(err)
 	}

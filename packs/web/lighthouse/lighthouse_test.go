@@ -25,11 +25,8 @@ func TestTheDeviceIsAPhoneUnlessSaidOtherwise(t *testing.T) {
 
 func table(rows ...[]string) *core.Table { return &core.Table{Rows: rows} }
 
-var noExpand = func(s string) string { return s }
-
 func TestScoresAreReadFromTheTable(t *testing.T) {
-	expand := func(s string) string { return strings.ReplaceAll(s, "${env:SEO_SCORE}", "85") }
-	mins, err := parseScores(expand, table([]string{"performance", "90"}, []string{"Best Practices", " 95 "}, []string{"SEO", "${env:SEO_SCORE}"}))
+	mins, err := parseScores(table([]string{"performance", "90"}, []string{"Best Practices", " 95 "}, []string{"SEO", "85"}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,14 +48,14 @@ func TestScoresAreReadFromTheTable(t *testing.T) {
 		{[][]string{{"seo", "90"}, {"SEO", "80"}}, "the table lists seo twice"},
 		{[][]string{{"seo"}}, "data table row 1 has 1 cells; expected 2 (key | value)"},
 	} {
-		if _, err := parseScores(noExpand, table(c.rows...)); err == nil || err.Error() != c.want {
+		if _, err := parseScores(table(c.rows...)); err == nil || err.Error() != c.want {
 			t.Errorf("%v: %v, want %s", c.rows, err, c.want)
 		}
 	}
 }
 
 func TestLimitsAreDurationsExceptTheShift(t *testing.T) {
-	limits, err := parseLimits(noExpand, table(
+	limits, err := parseLimits(table(
 		[]string{"largest contentful paint", "2.5s"}, []string{"Total Blocking Time", "200ms"}, []string{"cumulative layout shift", "0.1"},
 	))
 	if err != nil {
@@ -78,7 +75,7 @@ func TestLimitsAreDurationsExceptTheShift(t *testing.T) {
 		{[][]string{{"cumulative layout shift", "0.1s"}}, `the cumulative layout shift limit "0.1s" is not a number like 0.1: a layout shift has no unit`},
 		{[][]string{{"speed index", "3s"}, {"Speed Index", "4s"}}, "the table lists speed index twice"},
 	} {
-		if _, err := parseLimits(noExpand, table(c.rows...)); err == nil || err.Error() != c.want {
+		if _, err := parseLimits(table(c.rows...)); err == nil || err.Error() != c.want {
 			t.Errorf("%v: %v, want %s", c.rows, err, c.want)
 		}
 	}
@@ -104,7 +101,7 @@ func scenario() *core.Scenario {
 }
 
 func TestScoresBelowTheirMinimumSayWhatCostThePageTheMost(t *testing.T) {
-	mins, err := parseScores(noExpand, table([]string{"performance", "90"}, []string{"accessibility", "100"}, []string{"best practices", "95"}, []string{"seo", "80"}))
+	mins, err := parseScores(table([]string{"performance", "90"}, []string{"accessibility", "100"}, []string{"best practices", "95"}, []string{"seo", "80"}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -134,7 +131,7 @@ func TestScoresBelowTheirMinimumSayWhatCostThePageTheMost(t *testing.T) {
 }
 
 func TestMetricsAboveTheirLimitSayWhatWouldBringThemDown(t *testing.T) {
-	limits, err := parseLimits(noExpand, table(
+	limits, err := parseLimits(table(
 		[]string{"largest contentful paint", "1s"}, []string{"first contentful paint", "1.8s"}, []string{"total blocking time", "200ms"},
 		[]string{"speed index", "3.4s"}, []string{"cumulative layout shift", "0.1"},
 	))
@@ -152,7 +149,7 @@ func TestMetricsAboveTheirLimitSayWhatWouldBringThemDown(t *testing.T) {
 		t.Errorf("got:\n%v\nwant:\n%s", err, want)
 	}
 	// A metric is compared as the step shows it: 938ms is within 938ms.
-	limits, _ = parseLimits(noExpand, table([]string{"total blocking time", "938ms"}, []string{"cumulative layout shift", "0.0745"}))
+	limits, _ = parseLimits(table([]string{"total blocking time", "938ms"}, []string{"cumulative layout shift", "0.0745"}))
 	if err := checkMetrics(scenario(), `The "/quote" page`, recorded(t), limits); err != nil {
 		t.Errorf("at the limits: %v", err)
 	}

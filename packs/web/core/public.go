@@ -126,10 +126,15 @@ func Check(fn func(sc *core.Scenario, c *Current, a core.Args) error) core.StepF
 
 // Text is the step's i-th argument, a string, with its ${env:..} and
 // ${sys:..} references expanded (those from the environment are secrets).
-func Text(sc *core.Scenario, a core.Args, i int) string { return text(sc, a, i) }
+// A step's arguments arrive expanded, as axx expands every value a feature
+// writes before the step runs: a step reads its own with a.String(i), and
+// Text would expand it a second time.
+func Text(sc *core.Scenario, a core.Args, i int) string { return expand(sc, a.String(i)) }
 
 // Expand expands the ${env:..} and ${sys:..} references of a value from a
-// step's table.
+// step's table. A step's table arrives expanded, as axx expands every value
+// a feature writes before the step runs: Expand is for text from elsewhere,
+// and would expand a step's own value a second time.
 func Expand(sc *core.Scenario, s string) string { return expand(sc, s) }
 
 // WaitUntil calls check until it reports true, up to d, as the pack's checks

@@ -61,7 +61,7 @@ func steps() []core.StepDef {
 			},
 			Examples: []string{"Given the depot macos app with the following properties:\n  | app | ../depot-desk/appkit/build/Depot desk.app |"},
 			Run: func(sc *core.Scenario, a core.Args) error {
-				rows, err := desktopcore.Properties(sc, a.Table)
+				rows, err := desktopcore.Rows(a.Table)
 				if err != nil {
 					return err
 				}

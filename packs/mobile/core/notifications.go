@@ -8,7 +8,6 @@ import (
 
 	"github.com/nimbusxr/axx/core"
 	"github.com/nimbusxr/axx/internal/cloudstep"
-	"github.com/nimbusxr/axx/internal/secrets"
 	"github.com/nimbusxr/axx/packs/mobile/internal/appium"
 )
 
@@ -233,7 +232,7 @@ func missed(app, text string, wait time.Duration, shown []string, late bool) err
 
 // openNotification taps the notification that shows a text, as a person opens it.
 func openNotification(sc *core.Scenario, app, text string) error {
-	return onNotification(sc, app, secrets.Expand(sc, text), cloudstep.DefaultWait, func(ctx context.Context, n Notifications) error {
+	return onNotification(sc, app, text, cloudstep.DefaultWait, func(ctx context.Context, n Notifications) error {
 		if err := n.Open(ctx, text); err != nil {
 			return fmt.Errorf("cannot open the notification %q: %w", text, err)
 		}
@@ -250,7 +249,7 @@ func notificationSteps() []core.StepDef {
 			"(Android's notification shade, iOS's Notification Center), looks, and closes them. It waits for the notification (10 seconds, or `within`).",
 		Examples: []string{`Then the courier app shows a notification "PX-MOB-9401 delivered"`},
 		Run: func(sc *core.Scenario, a core.Args) error {
-			return onNotification(sc, a.String(1), secrets.Expand(sc, a.String(2)), cloudstep.Wait(a, 0), nil)
+			return onNotification(sc, a.String(1), a.String(2), cloudstep.Wait(a, 0), nil)
 		},
 	}, {
 		ID: "mobile-core.notification-action", Keyword: "When", Since: since,
@@ -261,7 +260,7 @@ func notificationSteps() []core.StepDef {
 			"is tapped in the courier app`.",
 		Examples: []string{`When the "Next delivery" action of the "PX-MOB-9401 delivered" notification is tapped in the courier app`},
 		Run: func(sc *core.Scenario, a core.Args) error {
-			action, text, app := secrets.Expand(sc, a.String(0)), secrets.Expand(sc, a.String(1)), a.String(2)
+			action, text, app := a.String(0), a.String(1), a.String(2)
 			return onNotification(sc, app, text, cloudstep.DefaultWait, func(ctx context.Context, n Notifications) error {
 				if err := n.Act(ctx, text, action); err != nil {
 					return fmt.Errorf("cannot tap the %q action of the notification %q: %w", action, text, err)

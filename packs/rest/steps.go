@@ -10,7 +10,6 @@ import (
 	"github.com/nimbusxr/axx/core"
 	"github.com/nimbusxr/axx/internal/compat/jsonx"
 	"github.com/nimbusxr/axx/internal/compat/jvalue"
-	"github.com/nimbusxr/axx/internal/secrets"
 )
 
 // target locates the request (or response) a step works on: the positions
@@ -266,7 +265,7 @@ func addService(sc *core.Scenario, a core.Args) error {
 			return fmt.Errorf("unknown service property %q (supported: %s)", p.Key, strings.Join(serviceProperties, ", "))
 		}
 		if !p.Null {
-			props[p.Key] = sc.Suite().Interpolate(p.Value)
+			props[p.Key] = p.Value
 		}
 	}
 	u, ok := props["url"]
@@ -476,7 +475,7 @@ func requestSteps() []core.StepDef {
 			namedExample: "Given the request payload property serviceLevel is 'EXPRESS' for request on parcels",
 			run: func(sc *core.Scenario, a core.Args, t target) error {
 				path := a.String(0)
-				v, err := payloadValue(sc, a.String(1), false)
+				v, err := payloadValue(a.String(1), false)
 				if err != nil {
 					return fmt.Errorf("%s: %w", path, core.InStepText(err))
 				}
@@ -514,7 +513,7 @@ func requestSteps() []core.StepDef {
 				}
 				values := make([]core.Value, len(pairs))
 				for i, p := range pairs {
-					if values[i], err = payloadValue(sc, p.Value, p.Null); err != nil {
+					if values[i], err = payloadValue(p.Value, p.Null); err != nil {
 						return fmt.Errorf("%s: %w", p.Key, err)
 					}
 				}
@@ -714,18 +713,11 @@ func missingParent(doc any, path string, err error) error {
 }
 
 // payloadValue reads a value a step sets in the request payload: it means
-// what it says (ADR 0014). ${env:..} and ${sys:..} references expand inside
-// a string or JSON as written, so a reference written as text stays a
+// what it says (ADR 0014). Its references arrive expanded, a reference
+// written as text in the quoted form of what it expanded to, so it stays a
 // string, whatever it expands to.
-func payloadValue(sc *core.Scenario, text string, empty bool) (core.Value, error) {
-	v, err := core.ParseValue(text, empty, true)
-	if err != nil || !strings.Contains(text, "${") {
-		return v, err
-	}
-	if s, ok := v.Str(); ok {
-		return core.ParseValue(`"`+secrets.Expand(sc, s)+`"`, false, false)
-	}
-	return core.ParseValue(secrets.Expand(sc, text), false, false)
+func payloadValue(text string, empty bool) (core.Value, error) {
+	return core.ParseValue(text, empty, true)
 }
 
 // textRows returns the rows of a two-column table whose values are text

@@ -9,7 +9,6 @@ import (
 
 	"github.com/nimbusxr/axx/core"
 	"github.com/nimbusxr/axx/internal/cloudstep"
-	"github.com/nimbusxr/axx/internal/secrets"
 	"github.com/nimbusxr/axx/packs/mobile/internal/appium"
 )
 
@@ -82,7 +81,7 @@ func dialogSteps() []core.StepDef {
 			Doc:      "Check the text of the dialog the system shows over the app: it waits for the dialog (10 seconds, or `within`).",
 			Examples: []string{`Then the courier app's dialog shows "send you notifications"`},
 			Run: func(sc *core.Scenario, a core.Args) error {
-				wait, app, want := cloudstep.Wait(a, 0), a.String(1), secrets.Expand(sc, a.String(2))
+				wait, app, want := cloudstep.Wait(a, 0), a.String(1), a.String(2)
 				return onDevice(sc, app, false, func(_ context.Context, d Device) error {
 					var text string
 					ok, err := waitUntil(sc, wait, func() (bool, error) {

@@ -36,14 +36,14 @@ var (
 	permissionRE = regexp.MustCompile(`^[A-Za-z0-9_.]+$`)
 )
 
-func parseApp(sc *core.Scenario, expand func(string) string, name string, t *core.Table) (*app, error) {
+func parseApp(sc *core.Scenario, name string, t *core.Table) (*app, error) {
 	pairs, err := t.Pairs()
 	if err != nil {
 		return nil, err
 	}
 	a := &app{name: name, locale: "en-US", timezone: "UTC", caps: map[string]any{}}
 	for _, p := range pairs {
-		key, value := p.Key, strings.TrimSpace(expand(p.Value))
+		key, value := p.Key, strings.TrimSpace(p.Value)
 		if capName, ok := strings.CutPrefix(key, "capability."); ok {
 			a.caps[capName] = capabilityValue(value)
 			continue

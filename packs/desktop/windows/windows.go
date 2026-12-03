@@ -61,7 +61,7 @@ func steps() []core.StepDef {
 			},
 			Examples: []string{"Given the depot windows app with the following properties:\n  | app      | ..\\depot-desk\\winforms\\bin\\Release\\net10.0-windows\\DepotDesk.exe |\n  | registry | Software\\Parcels\\Depot desk                                      |"},
 			Run: func(sc *core.Scenario, a core.Args) error {
-				rows, err := desktopcore.Properties(sc, a.Table)
+				rows, err := desktopcore.Rows(a.Table)
 				if err != nil {
 					return err
 				}

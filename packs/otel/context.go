@@ -128,7 +128,7 @@ func register(sc *core.Scenario, a core.Args) error {
 	t := &Telemetry{name: a.String(0)}
 	raw := ""
 	for _, p := range pairs {
-		v := strings.TrimSpace(sc.Suite().Interpolate(p.Value))
+		v := strings.TrimSpace(p.Value)
 		switch p.Key {
 		case "url":
 			raw = v

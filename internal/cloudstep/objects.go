@@ -184,7 +184,7 @@ func (o Objects) Checks() []core.StepDef {
 					return err
 				}
 				return secrets.Hide(sc, o.await(sc, Wait(a, 0), a.String(2), a.String(1), func(got []byte) (bool, string, error) {
-					err := jsonassert.ExpandedProperties(string(got), a.Table, func(s string) string { return secrets.Expand(sc, s) })
+					err := jsonassert.Properties(string(got), a.Table, false)
 					switch {
 					case err == nil:
 						return true, "", nil

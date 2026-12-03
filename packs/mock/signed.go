@@ -32,7 +32,7 @@ func signedStep() core.StepDef {
 			if err != nil {
 				return err
 			}
-			s, err := signing.Parse(a.String(2), pairs, func(v string) (string, error) { return secrets.Expand(sc, v), nil })
+			s, err := signing.Parse(a.String(2), pairs, func(v string) (string, error) { return v, nil }) // expanded already
 			if err != nil {
 				return err
 			}
@@ -54,7 +54,7 @@ func webhookStep() core.StepDef {
 			"- The key is `whsec_` and the key in base64, as Standard Webhooks give it; it expands `${env:..}`, and is masked.",
 		Examples: []string{"Then the mocked request named delivered on shops is signed as a standard webhook with the key '${env:SHOP_WEBHOOK_KEY}'"},
 		Run: func(sc *core.Scenario, a core.Args) error {
-			key := secrets.Expand(sc, a.String(2))
+			key := a.String(2)
 			if err := signing.CheckStandardKey(key); err != nil {
 				return err
 			}

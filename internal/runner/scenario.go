@@ -13,6 +13,7 @@ import (
 
 	"github.com/nimbusxr/axx/core"
 	"github.com/nimbusxr/axx/internal/feature"
+	"github.com/nimbusxr/axx/internal/secrets"
 )
 
 // TimeoutError reports a step or hook that exceeded its time limit.
@@ -247,7 +248,9 @@ func (r *Runner) execStep(ctx context.Context, sc *core.Scenario, sk *sink, sr *
 			err = fmt.Errorf("step %s has no implementation", m.Def().Step.ID)
 		} else {
 			rerun = func() error {
-				return r.withTimeout(ctx, sc, "step", timeout, func() error { return run(sc, args) })
+				// What ${env:..} gave a value is a secret, which a failure masks,
+				// whatever step it is (ADR 0023).
+				return secrets.Hide(sc, r.withTimeout(ctx, sc, "step", timeout, func() error { return run(sc, args) }))
 			}
 			err = rerun()
 		}

@@ -132,7 +132,13 @@ func TestEveryFormOfAValueReads(t *testing.T) {
 			if _, err := resolved(t, e.Registry, sc, with(wrong), i); err != nil && err.Error() != message+" ["+core.ValueErrorCode+"]" && isValue(err) {
 				t.Errorf("%s: %v, want %s", with(wrong), err, message)
 			}
-			for form, want := range map[string]string{right: got, "'PX-4101'": "PX-4101", "'${env:AXX_COUNT}'": "${env:AXX_COUNT}"} {
+			// A reference is text, whatever it expands to (ADR 0014, 0023): a
+			// typed value gets it in the quoted form the step reads as text.
+			reference := "${env:AXX_COUNT}"
+			if !text {
+				reference = `"${env:AXX_COUNT}"`
+			}
+			for form, want := range map[string]string{right: got, "'PX-4101'": "PX-4101", "'${env:AXX_COUNT}'": reference} {
 				if ps := cloudtest.ValueProblems(t, e.Registry, with(form)); len(ps) != 0 {
 					t.Errorf("%s: axx validate reports %q", with(form), ps)
 				}

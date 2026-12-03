@@ -15,6 +15,7 @@ import (
 	"github.com/nimbusxr/axx/core"
 	"github.com/nimbusxr/axx/internal/cloudstep"
 	"github.com/nimbusxr/axx/internal/cloudstep/cloudtest"
+	"github.com/nimbusxr/axx/internal/secrets"
 )
 
 // memory is an object store in memory.
@@ -144,7 +145,8 @@ func TestObjectContent(t *testing.T) {
 		[][]string{{"carrier", "${env:AXX_TEST_CARRIER}"}, {"lines", "14"}})
 
 	// A reference is a string, whatever it expands to: the value is read
-	// first (ADR 0014), and a failure shows the reference, not its value.
+	// first (ADR 0014). The step gets the value, and a failure shows an
+	// ${env:..} one masked, as a secret.
 	put("summaries/kestrel-2026-12.json", []byte(`{"ref":"4101","zip":"01067","none":"","n":4101,"auth":{"token":"s3cret-4101"}}`))
 	const props = "within 1s the summaries/kestrel-2026-12.json object in the carrier-drops s3 bucket has the following properties:"
 	t.Setenv("AXX_TEST_REF", "4101")
@@ -159,8 +161,8 @@ func TestObjectContent(t *testing.T) {
 	})
 	_ = h.Fails(props, `JSON properties do not have the expected values: n`, [][]string{{"n", "${env:AXX_TEST_REF}"}})
 	err = h.Fails(props, `JSON properties do not have the expected values: ref`, [][]string{{"ref", "${env:AXX_TEST_TOKEN}"}})
-	if m := err.Error(); strings.Contains(m, "s3cret-4101") || !strings.Contains(m, "${env:AXX_TEST_TOKEN}") {
-		t.Errorf("the failure should show the reference, not its value: %s", m)
+	if m := err.Error(); strings.Contains(m, "s3cret-4101") || !strings.Contains(m, `ref:"`+secrets.Masked+`"`) {
+		t.Errorf("the failure should show the secret masked, not its value: %s", m)
 	}
 
 	// A property's value means what it says (ADR 0014): typed, strictly.

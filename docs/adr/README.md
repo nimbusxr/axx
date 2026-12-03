@@ -28,3 +28,4 @@ CLI JSON output or exit codes, the `axx.yaml` schema, or release/versioning poli
 | [0020](0020-a-scroll-is-asked-of-the-view-a-swipe-is-a-finger.md) | A scroll is asked of the view; a swipe is a finger | Proposed |
 | [0021](0021-a-pack-can-be-experimental.md) | A pack can be experimental: it may still change, and adding it is the opt-in | Accepted |
 | [0022](0022-scenarios-claim-controls-and-a-report-shows-what-covers-each.md) | Scenarios claim controls with tags, and a report shows what covers each required control | Accepted |
+| [0023](0023-references-expand-once-before-a-step-runs.md) | References expand once, before a step runs | Accepted |

@@ -78,7 +78,7 @@ func steps() []core.StepDef {
 			},
 			Examples: []string{"Given the depot linux app with the following properties:\n  | app | ../depot-desk/tauri/src-tauri/target/release/depot-desk |"},
 			Run: func(sc *core.Scenario, a core.Args) error {
-				rows, err := desktopcore.Properties(sc, a.Table)
+				rows, err := desktopcore.Rows(a.Table)
 				if err != nil {
 					return err
 				}

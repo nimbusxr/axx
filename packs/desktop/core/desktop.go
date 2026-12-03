@@ -50,7 +50,6 @@ func (pack) Manifest() core.Manifest {
 // on runs a step on the named app as it runs; its failure carries what the
 // app showed.
 func on(sc *core.Scenario, name string, fn func(p Process) error) error {
-	name = appcore.Named(sc, name)
 	app, err := desktopApp(sc, name)
 	if err != nil {
 		return err
@@ -126,8 +125,8 @@ func steps() []core.StepDef {
 
 // clickAt clicks at the step's place on its control, from the anchor.
 func clickAt(sc *core.Scenario, a core.Args, from Anchor) error {
-	name, k, x, y := secrets.Expand(sc, a.String(0)), a.Value(1).(appcore.Kind), a.Int(3), a.Int(4)
-	app := appcore.Named(sc, a.String(2))
+	name, k, x, y := a.String(0), a.Value(1).(appcore.Kind), a.Int(3), a.Int(4)
+	app := a.String(2)
 	return on(sc, app, func(p Process) error {
 		_, err := again(sc, app, p, k, name, func(c Control) error {
 			return p.ClickAt(c, from, float64(x), float64(y))
@@ -151,7 +150,7 @@ func offControl(err error, x, y int, from Anchor, name string, k appcore.Kind, a
 // control's name is the argument at named.
 func drag(sc *core.Scenario, a core.Args, from Anchor, named int) error {
 	x1, y1, x2, y2 := a.Int(0), a.Int(1), a.Int(2), a.Int(3)
-	name, k, app := secrets.Expand(sc, a.String(named)), a.Value(named+1).(appcore.Kind), appcore.Named(sc, a.String(named+2))
+	name, k, app := a.String(named), a.Value(named+1).(appcore.Kind), a.String(named+2)
 	return on(sc, app, func(p Process) error {
 		_, err := again(sc, app, p, k, name, func(c Control) error {
 			return p.Drag(c, from, float64(x1), float64(y1), float64(x2), float64(y2))

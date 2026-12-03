@@ -350,7 +350,7 @@ func addService(sc *core.Scenario, a core.Args) error {
 		if !ok {
 			return "", fmt.Errorf("Property %q is required", k) //nolint:staticcheck // user-facing message
 		}
-		return sc.Suite().Interpolate(v), nil
+		return v, nil
 	}
 	url, err := get("url")
 	if err != nil {

@@ -90,8 +90,18 @@ func Folders(sc *core.Scenario) *core.Services[*Folder] { return folders.Of(sc) 
 
 // Parse reads a folder's properties, expanding ${env:..} and ${sys:..}. A
 // folder with no owner is on this machine, its path relative to the project
-// directory; one with an owner is in the owner's file context.
+// directory; one with an owner is in the owner's file context. A step's
+// values arrive expanded: the folder step reads its table as it is.
 func Parse(sc *core.Scenario, name string, t *core.Table) (*Folder, error) {
+	return parse(sc, name, t, sc.Suite().Interpolate)
+}
+
+// parse is Parse, its values expanded by expand, or read as they are when
+// it is nil.
+func parse(sc *core.Scenario, name string, t *core.Table, expand func(string) string) (*Folder, error) {
+	if expand == nil {
+		expand = func(v string) string { return v }
+	}
 	if t == nil {
 		return nil, errors.New(`the folder property "path" is required`)
 	}
@@ -104,9 +114,9 @@ func Parse(sc *core.Scenario, name string, t *core.Table) (*Folder, error) {
 	for _, pr := range pairs {
 		switch pr.Key {
 		case "path":
-			p = unquote(strings.TrimSpace(s.Interpolate(pr.Value)))
+			p = unquote(strings.TrimSpace(expand(pr.Value)))
 		case "owner":
-			owner = strings.TrimSpace(s.Interpolate(pr.Value))
+			owner = strings.TrimSpace(expand(pr.Value))
 		default:
 			return nil, fmt.Errorf("unknown folder property %q (supported: path, owner)", pr.Key)
 		}
@@ -168,7 +178,7 @@ func unquote(p string) string {
 }
 
 func addFolder(sc *core.Scenario, a core.Args) error {
-	f, err := Parse(sc, a.String(0), a.Table)
+	f, err := parse(sc, a.String(0), a.Table, nil)
 	if err != nil {
 		return err
 	}

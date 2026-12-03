@@ -38,7 +38,7 @@ func gestureSteps() []core.StepDef {
 			Doc:      "Drag an element onto another, each by its name or a selector, as with a mouse.",
 			Examples: []string{`When the "PX-4101" element is dragged onto the "Out for delivery" element`},
 			Run: action(func(sc *core.Scenario, s *session, a core.Args) error {
-				from, fk, to, tk := text(sc, a, 0), a.Value(1).(kind), text(sc, a, 2), a.Value(3).(kind)
+				from, fk, to, tk := a.String(0), a.Value(1).(kind), a.String(2), a.Value(3).(kind)
 				src, err := s.find(sc, fk, from, actionTimeout)
 				if err != nil {
 					return err
@@ -62,7 +62,7 @@ func gestureSteps() []core.StepDef {
 			Table:    &core.TableDoc{Columns: []string{"option"}, Note: "An option a row, by its text.", Values: core.TextValues},
 			Examples: []string{"When the following options are chosen in the \"Pickup days\" field:\n  | Monday   |\n  | Thursday |"},
 			Run: action(func(sc *core.Scenario, s *session, a core.Args) error {
-				name := text(sc, a, 0)
+				name := a.String(0)
 				var choices []string
 				for _, row := range a.Table.Rows {
 					for _, c := range row {
@@ -70,7 +70,7 @@ func gestureSteps() []core.StepDef {
 						if err != nil {
 							return err
 						}
-						choices = append(choices, expand(sc, choice))
+						choices = append(choices, choice)
 					}
 				}
 				loc, err := s.find(sc, field, name, actionTimeout)
@@ -93,7 +93,7 @@ func gestureSteps() []core.StepDef {
 				"- Set it before opening the pages whose timers a step moves forward.",
 			Examples: []string{`Given the browser's clock is set to "2026-09-25T14:00:00+02:00"`},
 			Run: func(sc *core.Scenario, a core.Args) error {
-				t, err := parseTime(text(sc, a, 0))
+				t, err := parseTime(a.String(0))
 				if err != nil {
 					return err
 				}
@@ -150,7 +150,7 @@ func elementStep(id, done, verb, doc, example string, do func(playwright.Locator
 		Expr: "the {string} {element} is " + done, Doc: doc, Examples: []string{example},
 		Run: action(func(sc *core.Scenario, s *session, a core.Args) error {
 			k := a.Value(1).(kind)
-			err := act(sc, s, k, text(sc, a, 0), verb, do)
+			err := act(sc, s, k, a.String(0), verb, do)
 			if err != nil && verb == "tap" && strings.Contains(err.Error(), "hasTouch") {
 				return fmt.Errorf("%w\n  tapping needs a touch screen: give the %s web app a device that has one, like iPhone 15", err, s.app.Name)
 			}

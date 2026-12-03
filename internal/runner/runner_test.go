@@ -17,6 +17,7 @@ import (
 
 	"github.com/nimbusxr/axx/core"
 	"github.com/nimbusxr/axx/internal/feature"
+	"github.com/nimbusxr/axx/internal/interp"
 	"github.com/nimbusxr/axx/internal/match"
 )
 
@@ -910,5 +911,38 @@ func TestAStepThatFailedRunsOnceMoreWhenAHookSaysSo(t *testing.T) {
 	}
 	if asked != 2 || steps[1].Status != Failed {
 		t.Errorf("the hook was asked %d times and the second step ended %v, want twice and failed", asked, steps[1].Status)
+	}
+}
+
+// A step's failure masks what ${env:..} gave its values, whatever the step
+// (ADR 0023): the engine expanded the reference, and the step only said what
+// it was given.
+func TestAStepsFailureMasksTheEnvironmentsValues(t *testing.T) {
+	set, pickles := load(t, `Feature: secrets
+  Scenario: a password in a failure
+    Given the password "${env:SHOP_PASSWORD}" is refused
+`)
+	env := interp.MapLookup(map[string]string{"SHOP_PASSWORD": "fjord-north-2026"})
+	res := &interp.Resolver{Lookups: map[string]interp.Lookup{"env": env}}
+	reg := match.NewRegistry()
+	if err := reg.AddPack("test", core.Manifest{Steps: []core.StepDef{{
+		ID: "refused", Expr: "the password {string} is refused", TextArgs: []int{0},
+		Run: func(_ *core.Scenario, a core.Args) error {
+			return core.Fail("the shop refused the password "+a.String(0), "accepted", "refused "+a.String(0))
+		},
+	}}}); err != nil {
+		t.Fatal(err)
+	}
+	r, err := New(Options{Registry: reg, Workers: 1, Docs: set.Docs, Suite: core.NewSuite(core.SuiteOptions{Interpolate: res.MustExpand})})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := r.Run(context.Background(), pickles).Scenarios[0].Steps[0].Err
+	if got == nil || strings.Contains(got.Error(), "fjord-north-2026") || !strings.Contains(got.Error(), "********") {
+		t.Errorf("the failure: %v", got)
+	}
+	var ae *core.AssertionError
+	if !errors.As(got, &ae) || strings.Contains(ae.Actual.(string), "fjord-north-2026") {
+		t.Errorf("an assertion stays one, masked: %#v", got)
 	}
 }

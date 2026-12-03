@@ -92,9 +92,11 @@ type outOfViewer interface {
 }
 
 // Register adds a platform's app to the scenario's apps, which app-core
-// keeps: one app runs on one platform in a scenario.
+// keeps: one app runs on one platform in a scenario. The app is known by its
+// name as its registration's step got it, which is the name every other step
+// gets for it too, as axx expands a feature's values before a step runs: the
+// scenario's devices, routes and recordings are by that one name.
 func Register(sc *core.Scenario, app *App) error {
-	app.Name = appcore.Named(sc, app.Name)
 	if err := appcore.Register(sc, &appcore.App{Name: app.Name, Platform: app.Platform.Kind(), Family: family{}, Data: app},
 		app.Platform.RunsHere()); err != nil {
 		return err

@@ -336,7 +336,6 @@ func TestVariablesMeanWhatTheySay(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sc := core.NewScenario(context.Background(), core.ScenarioInfo{}, nil, nil)
 	for _, c := range []struct {
 		rows      [][]string
 		variables string
@@ -357,7 +356,7 @@ func TestVariablesMeanWhatTheySay(t *testing.T) {
 		},
 	} {
 		o := &operation{doc: d, def: d.Operations[0]}
-		if err := o.setVariables(sc, &core.Table{Rows: c.rows}); err != nil {
+		if err := o.setVariables(&core.Table{Rows: c.rows}); err != nil {
 			t.Fatal(err)
 		}
 		if string(o.variables) != c.variables {

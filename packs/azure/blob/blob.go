@@ -62,7 +62,7 @@ func (pack) Manifest() core.Manifest {
 				"  | url | ${env:CUSTOMS_STORAGE_URL} |",
 		},
 		Run: func(sc *core.Scenario, a core.Args) error {
-			acct, err := parse(sc.Suite(), a.String(0), a.Table)
+			acct, err := parse(a.String(0), a.Table)
 			if err != nil {
 				return err
 			}
@@ -82,14 +82,14 @@ type account struct {
 
 func (a *account) key() string { return a.connection + "|" + a.url }
 
-func parse(s *core.Suite, n string, t *core.Table) (*account, error) {
+func parse(n string, t *core.Table) (*account, error) {
 	pairs, err := t.Pairs()
 	if err != nil {
 		return nil, err
 	}
 	a := &account{name: n}
 	for _, p := range pairs {
-		v := strings.TrimSpace(s.Interpolate(p.Value))
+		v := strings.TrimSpace(p.Value)
 		switch p.Key {
 		case "connection string":
 			a.connection = v

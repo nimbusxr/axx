@@ -31,7 +31,7 @@ func steps() []core.StepDef {
 				"The app is launched first when it is not running.",
 			Examples: []string{`When the courier app is opened with the "parcels-courier://deliveries/PX-MOB-9401" link`},
 			Run: func(sc *core.Scenario, a core.Args) error {
-				link := secrets.Expand(sc, a.String(1))
+				link := a.String(1)
 				return onDevice(sc, a.String(0), true, func(ctx context.Context, d Device) error { return d.OpenLink(ctx, link) })
 			},
 		},

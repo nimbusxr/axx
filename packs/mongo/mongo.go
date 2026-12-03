@@ -158,7 +158,7 @@ func addService(sc *core.Scenario, a core.Args) error {
 	props := map[string]string{}
 	for _, p := range pairs {
 		if !p.Null {
-			props[p.Key] = sc.Suite().Interpolate(p.Value)
+			props[p.Key] = p.Value
 		}
 	}
 	for _, k := range []string{"url", "user", "password"} {

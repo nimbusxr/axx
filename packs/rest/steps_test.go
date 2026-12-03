@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/nimbusxr/axx/core"
 )
 
 func TestServiceRegistration(t *testing.T) {
@@ -656,5 +658,31 @@ func TestRequestReferences(t *testing.T) {
 	}
 	if !strings.Contains(got.Body, `"host":"127.0.0.1"`) || !strings.Contains(got.Body, `"origin":"127.0.0.1:8400"`) {
 		t.Errorf("payload %s, want its references expanded", got.Body)
+	}
+}
+
+// A value's references expand once, before the step runs: what a reference
+// expands to is sent as it is, whatever text it holds.
+func TestRequestReferencesExpandOnce(t *testing.T) {
+	a, srv := newAPI(t)
+	h := newHarness(t, func(o *core.SuiteOptions) {
+		o.Interpolate = strings.NewReplacer("${sys:pin}", "${env:HOST}", "${env:HOST}", "127.0.0.1").Replace
+	})
+	h.service("api", srv.URL, "")
+	h.ok("a POST request to /echo")
+	h.ok("the request header X-Pin is '${sys:pin}'")
+	h.ok("the request headers are:", []string{"X-Pins", "${sys:pin}"})
+	h.ok("a request payload using an application/json empty content template")
+	h.ok("the request payload properties are:", []string{"pin", "${sys:pin}"})
+	h.ok("the request payload property pins is '${sys:pin}'")
+	h.ok("the request is executed")
+	got := a.last()
+	for _, name := range []string{"X-Pin", "X-Pins"} {
+		if v := got.Header.Get(name); v != "${env:HOST}" {
+			t.Errorf("%s %q, want what the reference expands to, as it is", name, v)
+		}
+	}
+	if !strings.Contains(got.Body, `"pin":"${env:HOST}"`) || !strings.Contains(got.Body, `"pins":"${env:HOST}"`) {
+		t.Errorf("payload %s, want what the references expand to, as it is", got.Body)
 	}
 }

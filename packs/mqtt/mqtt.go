@@ -106,7 +106,7 @@ func (pack) Manifest() core.Manifest {
 				"  | password | ${env:MQTT_PASSWORD}             |",
 		},
 		Run: func(sc *core.Scenario, a core.Args) error {
-			b, err := parse(a.String(0), a.Table, func(v string) string { return secrets.Expand(sc, v) })
+			b, err := parse(a.String(0), a.Table, nil)
 			if err != nil {
 				return err
 			}
@@ -135,6 +135,9 @@ type broker struct {
 
 func (b *broker) key() string { return b.url + "|" + b.username + "|" + b.clientID }
 
+// parse reads a broker's properties. A step's values arrive expanded, and
+// the step gives no expand; Prepare reads a planned step's own text, whose
+// references expand expands as the step will get them.
 func parse(name string, t *core.Table, expand func(string) string) (*broker, error) {
 	pairs, err := t.Pairs()
 	if err != nil {
@@ -142,7 +145,11 @@ func parse(name string, t *core.Table, expand func(string) string) (*broker, err
 	}
 	b := &broker{name: name}
 	for _, p := range pairs {
-		v := strings.TrimSpace(expand(p.Value))
+		v := p.Value
+		if expand != nil {
+			v = expand(v)
+		}
+		v = strings.TrimSpace(v)
 		switch p.Key {
 		case "url":
 			b.url = v
@@ -457,7 +464,7 @@ func (pack) Prepare(_ context.Context, s *core.Suite, plan *core.Plan) error {
 			if st.Definition != topics.ID("received") || b == nil || len(st.Args) < 2 {
 				continue
 			}
-			br, topic := b, st.Args[1].Raw
+			br, topic := b, s.Interpolate(st.Args[1].Raw)
 			d.Add(br.key()+"|"+topic, func(context.Context) error {
 				_, err := listen(s, br, topic)
 				return err

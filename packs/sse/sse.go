@@ -116,7 +116,7 @@ func steps() []core.StepDef {
 				if err != nil {
 					return err
 				}
-				text := secrets.Expand(sc, a.String(2))
+				text := a.String(2)
 				contains := func(m cloudstep.Message) (bool, error) { return strings.Contains(string(m.Body), text), nil }
 				return secrets.Hide(sc, cloudstep.ExpectMatch(sc, cloudstep.Wait(a, 0), e.in, e.found(sc, contains), field, "event", where(e)))
 			},
@@ -136,10 +136,7 @@ func open(sc *core.Scenario, a core.Args) error {
 	var url, asyncapi string
 	header := http.Header{}
 	for _, p := range pairs {
-		v, err := secrets.Resolve(sc, p.Value)
-		if err != nil {
-			return err
-		}
+		v := p.Value
 		switch {
 		case p.Key == "url":
 			url = strings.TrimSpace(v)

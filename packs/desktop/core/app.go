@@ -100,7 +100,9 @@ var (
 
 // Parse reads the registration of the desktop app name for the platform:
 // app, args, env.<name>, locale and timezone, and the OS's own properties,
-// extra (registry, on Windows).
+// extra (registry, on Windows). It reads the rows with Properties, which
+// expands them: a step's table arrives expanded, and a registration's step
+// reads its rows with Rows and its registration with ParseRows.
 func Parse(sc *core.Scenario, platform, name string, t *core.Table, extra ...string) (*App, error) {
 	rows, err := Properties(sc, t)
 	if err != nil {
@@ -116,7 +118,24 @@ type Property struct {
 	Value string `json:"value"`
 }
 
-// Properties are the rows of an app's registration, as the step reads them.
+// Rows are the rows of an app's registration, as the step got them: axx
+// expands every value a feature writes before the step runs.
+func Rows(t *core.Table) ([]Property, error) {
+	pairs, err := t.Pairs()
+	if err != nil {
+		return nil, err
+	}
+	rows := make([]Property, 0, len(pairs))
+	for _, p := range pairs {
+		rows = append(rows, Property{Name: p.Key, Value: strings.TrimSpace(p.Value)})
+	}
+	return rows, nil
+}
+
+// Properties are the rows of an app's registration, as the step reads them,
+// with ${env:..} and ${sys:..} expanded. A step's table arrives expanded, as
+// axx expands every value a feature writes before the step runs: Properties
+// would expand it a second time, and a step reads its rows with Rows.
 func Properties(sc *core.Scenario, t *core.Table) ([]Property, error) {
 	pairs, err := t.Pairs()
 	if err != nil {
@@ -133,7 +152,7 @@ func Properties(sc *core.Scenario, t *core.Table) ([]Property, error) {
 // the axx host, which registers an app from the rows the run's step read.
 func ParseRows(sc *core.Scenario, platform, name string, rows []Property, extra ...string) (*App, error) {
 	var err error
-	a := &App{Name: appcore.Named(sc, name), Env: map[string]string{}, Extra: map[string]string{}, Dir: sc.Suite().ProjectDir()}
+	a := &App{Name: name, Env: map[string]string{}, Extra: map[string]string{}, Dir: sc.Suite().ProjectDir()}
 	supported := append([]string{"app", "args", "env.<name>", "locale", "timezone", "owner"}, extra...)
 	for _, p := range rows {
 		key, value := p.Name, p.Value

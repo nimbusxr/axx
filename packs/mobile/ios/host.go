@@ -25,9 +25,7 @@ func (pack) HostServes() string {
 
 // ServeHost serves a run's iOS apps until its connection ends.
 func (pack) ServeHost(ctx context.Context, run core.HostRun, conn net.Conn) error {
-	return mobilecore.ServeHost(ctx, run, conn, func(sc *core.Scenario, name string, t *core.Table) error {
-		return registerApp(sc, name, t, func(v string) string { return v })
-	})
+	return mobilecore.ServeHost(ctx, run, conn, registerApp)
 }
 
 // HostApproval is what the person who runs the host approves before it

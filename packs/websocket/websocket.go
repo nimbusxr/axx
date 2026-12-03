@@ -95,10 +95,6 @@ func steps() []core.StepDef {
 				if a.DocString != nil {
 					body = a.DocString.Content
 				}
-				body, err := secrets.Resolve(sc, body)
-				if err != nil {
-					return err
-				}
 				return send(sc, a.String(0), body)
 			},
 		},
@@ -157,7 +153,7 @@ func steps() []core.StepDef {
 				if err != nil {
 					return err
 				}
-				text := secrets.Expand(sc, a.String(2))
+				text := a.String(2)
 				contains := func(m cloudstep.Message) (bool, error) { return strings.Contains(string(m.Body), text), nil }
 				return secrets.Hide(sc, cloudstep.ExpectMatch(sc, cloudstep.Wait(a, 0), w.in, w.found(sc, contains), "", "message", where(w)))
 			},
@@ -201,10 +197,7 @@ func connect(sc *core.Scenario, a core.Args) error {
 	header := http.Header{}
 	var protocols []string
 	for _, p := range pairs {
-		v, err := secrets.Resolve(sc, p.Value)
-		if err != nil {
-			return err
-		}
+		v := p.Value
 		switch {
 		case p.Key == "url":
 			url = strings.TrimSpace(v)

@@ -1,6 +1,7 @@
 package tokens
 
 import (
+	"context"
 	"crypto"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -21,7 +22,6 @@ import (
 	"time"
 
 	"github.com/nimbusxr/axx/core"
-	"github.com/nimbusxr/axx/internal/cloudstep/cloudtest"
 )
 
 func parse(t *testing.T, rows ...[2]string) *Token {
@@ -162,18 +162,18 @@ func TestClientCredentials(t *testing.T) {
 		_, _ = w.Write([]byte(`{"access_token": "at-maple-1", "token_type": "Bearer", "expires_in": 3600}`))
 	}))
 	defer idp.Close()
-	h := cloudtest.New(t)
+	sc := core.NewScenario(context.Background(), core.ScenarioInfo{ID: "1"}, core.NewSuite(core.SuiteOptions{}), nil)
 	register := func(name, secret string) {
 		tok := parse(t, [2]string{"token url", idp.URL}, [2]string{"client id", "maple-crafts"},
 			[2]string{"client secret", secret}, [2]string{"scope", "parcels:read"})
 		tok.Name = name
-		if err := Register(h.SC, tok); err != nil {
+		if err := Register(sc, tok); err != nil {
 			t.Fatal(err)
 		}
 	}
 	register("shop", "maple-secret")
 	for range 2 {
-		if v, err := Value(h.SC, "shop"); err != nil || v != "at-maple-1" {
+		if v, err := Value(sc, "shop"); err != nil || v != "at-maple-1" {
 			t.Fatalf("%q %v", v, err)
 		}
 	}
@@ -181,10 +181,10 @@ func TestClientCredentials(t *testing.T) {
 		t.Errorf("the token endpoint was asked %d times", calls.Load())
 	}
 	register("wrong", "not-the-secret")
-	if _, err := Value(h.SC, "wrong"); err == nil || !strings.Contains(err.Error(), `answered 401, not a token: {"error": "invalid_client"}`) {
+	if _, err := Value(sc, "wrong"); err == nil || !strings.Contains(err.Error(), `answered 401, not a token: {"error": "invalid_client"}`) {
 		t.Errorf("a refused client: %v", err)
 	}
-	if _, err := Value(h.SC, "courier"); err == nil || !strings.Contains(err.Error(), `no token named "courier" in this scenario`) {
+	if _, err := Value(sc, "courier"); err == nil || !strings.Contains(err.Error(), `no token named "courier" in this scenario`) {
 		t.Errorf("no such token: %v", err)
 	}
 }
