@@ -28,7 +28,7 @@ import (
 const Credit = "OpenH264 Video Codec provided by Cisco Systems, Inc."
 
 // openh264Version is the OpenH264 release axx downloads.
-const openh264Version = "2.6.0"
+const openh264Version = "2.7.0"
 
 // openh264URL is where Cisco publishes its builds of OpenH264.
 var openh264URL = "https://ciscobinary.openh264.org/"
@@ -36,12 +36,12 @@ var openh264URL = "https://ciscobinary.openh264.org/"
 // openh264Builds are Cisco's builds of the release for each OS and
 // architecture, with the SHA-256 of each file as Cisco serves it.
 var openh264Builds = map[string]struct{ file, sha256 string }{
-	"darwin/amd64":  {"libopenh264-2.6.0-mac-x64.dylib.bz2", "38b2ed6d1d45b6a3e408c734173f2d67ab44a10d0e154ff3489b89877cd60e7e"},
-	"darwin/arm64":  {"libopenh264-2.6.0-mac-arm64.dylib.bz2", "6db362ee5abdab572311aeadb96d3f44b0617d9a4a4b9f4db4cb5ac4d968da71"},
-	"linux/amd64":   {"libopenh264-2.6.0-linux64.8.so.bz2", "27ab53323c110b76214c1c72222f459d17febbcd1e252136cadc292b0308d75b"},
-	"linux/arm64":   {"libopenh264-2.6.0-linux-arm64.8.so.bz2", "a78aea7970150f46bcd3bb7994c9e6dd90bd7a9ea785920f5a73f6964e3fcda7"},
-	"windows/amd64": {"openh264-2.6.0-win64.dll.bz2", "dab5f2a872777f9a58b69bfa9fbcf20d9f82f2d6ec91383fd70bff49bd34ac9f"},
-	"windows/arm64": {"openh264-2.6.0-win-arm64.dll.bz2", "6b57d3ecd06bd80b5f3ee1abbb31d48798ca6d89ef1bc98cf2e6d1ebddf5cf45"},
+	"darwin/amd64":  {"libopenh264-2.7.0-mac-x64.dylib.bz2", "ad0da308841f532c14eaf6aee7c2284761862c834561ad2b7af1bfaae13b9130"},
+	"darwin/arm64":  {"libopenh264-2.7.0-mac-arm64.dylib.bz2", "c9f2338359093a3e0628e01717be373c6948994a6070a706d303f052013e2b5f"},
+	"linux/amd64":   {"libopenh264-2.7.0-linux64.8.so.bz2", "44ad0dd2c5af2bac84d26f89f2eb4e268708b8739323d15d33837f7221ce4980"},
+	"linux/arm64":   {"libopenh264-2.7.0-linux-arm64.8.so.bz2", "74c7a1d02003d80daf2b4bc7bbb02f73e5548debd4c158b495e1f83d80ebd136"},
+	"windows/amd64": {"openh264-2.7.0-win64.dll.bz2", "7073fda55e904ac515f787d9728c4bcf9965ec7c91c9f84eae3f260ef9b9b37c"},
+	"windows/arm64": {"openh264-2.7.0-win-arm64.dll.bz2", "ec1b54b99089654cc58e0065ca6c65fc2f422f7956e2aec802c271704fa10e36"},
 }
 
 // library is OpenH264, loaded: the functions that make and free an encoder,

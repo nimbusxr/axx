@@ -11,12 +11,36 @@ import (
 	"github.com/nimbusxr/axx/internal/cloudstep/cloudtest"
 )
 
-// send sends an email by SMTP, as the service under test does.
+// send sends an email by SMTP, as the service under test does: in plain
+// text, as a service sends to a test server. smtp.SendMail would take up the
+// STARTTLS a server offers (GreenMail does since 2.1.16), with a certificate
+// of the server's own that nothing here trusts.
 func send(t *testing.T, addr, to, subject string) {
 	t.Helper()
 	msg := strings.ReplaceAll(strings.Replace(registered, "Parcel PX-9701 registered", subject, 1), "Subject: =?UTF-8?Q?Parcel_PX-9701_registered_=E2=80=93_label?=", "Subject: "+subject)
 	msg = strings.Replace(msg, "To: Orders <orders@hawthorn-home.example>", "To: "+to, 1)
-	if err := smtp.SendMail(addr, nil, "no-reply@parcels.example", []string{to}, []byte(msg)); err != nil {
+	c, err := smtp.Dial(addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = c.Close() }()
+	if err := c.Mail("no-reply@parcels.example"); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Rcpt(to); err != nil {
+		t.Fatal(err)
+	}
+	w, err := c.Data()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.Write([]byte(msg)); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Quit(); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -51,7 +75,7 @@ func checkMailbox(t *testing.T, rows [][]string, smtpAddr, to string) {
 }
 
 func TestMailpit(t *testing.T) {
-	addrs := cloudtest.ServerPorts(t, "axllent/mailpit:v1.31.3", []string{"1025", "8025", "1110"}, nil,
+	addrs := cloudtest.ServerPorts(t, "axllent/mailpit:v1.34.1", []string{"1025", "8025", "1110"}, nil,
 		map[string]string{"MP_POP3_AUTH": "axx:mailbox-pass"})
 	t.Run("api", func(t *testing.T) {
 		checkMailbox(t, [][]string{{"url", "http://" + addrs["8025"]}}, addrs["1025"], "orders@hawthorn-home.example")
@@ -63,7 +87,7 @@ func TestMailpit(t *testing.T) {
 }
 
 func TestGreenMailOverIMAP(t *testing.T) {
-	addrs := cloudtest.ServerPorts(t, "greenmail/standalone:2.1.14", []string{"3025", "3143", "8080"}, nil, nil)
+	addrs := cloudtest.ServerPorts(t, "greenmail/standalone:2.1.16", []string{"3025", "3143", "8080"}, nil, nil)
 	const to = "orders@linden-and-lace.example"
 	// GreenMail makes a mailbox when mail first comes, or when its API is asked for one.
 	res, err := http.Post("http://"+addrs["8080"]+"/api/user", "application/json",
@@ -81,7 +105,7 @@ func TestGreenMailOverIMAP(t *testing.T) {
 // smtp4dev, over IMAP: it takes any username and password, and its INBOX
 // has every email it received.
 func TestSmtp4devOverIMAP(t *testing.T) {
-	addrs := cloudtest.ServerPorts(t, "rnwood/smtp4dev:3.15.0", []string{"25", "143"}, nil, nil)
+	addrs := cloudtest.ServerPorts(t, "rnwood/smtp4dev:3.16.1", []string{"25", "143"}, nil, nil)
 	checkMailbox(t, [][]string{{"url", "imap://" + addrs["143"]}, {"username", "axx"}, {"password", "any"}},
 		addrs["25"], "orders@hawthorn-home.example")
 }

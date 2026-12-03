@@ -102,7 +102,7 @@ func TestInitSuggestsPacksFromTheTopFirst(t *testing.T) {
 func TestInitSuggestsFaultsOtelAndOracle(t *testing.T) {
 	for _, c := range []struct{ pack, line string }{
 		{"faults", "    image: ghcr.io/shopify/toxiproxy:2.13.0"},
-		{"otel", "    image: otel/opentelemetry-collector:0.164.0"},
+		{"otel", "    image: otel/opentelemetry-collector:0.166.0"},
 		{"sql", "    image: gvenzl/oracle-free:23-slim-faststart"},
 		{"sql", "    image: icr.io/db2_community/db2:12.1.5.0"},
 	} {

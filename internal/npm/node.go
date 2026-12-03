@@ -10,17 +10,17 @@ import (
 
 // NodeVersion is the Node.js axx runs npm packages with: the web-core
 // pack's Playwright driver, Lighthouse.
-const NodeVersion = "24.19.0"
+const NodeVersion = "24.23.0"
 
 // nodeSums are the SHA-256 sums of the Node.js archives, from
 // https://nodejs.org/dist/v<NodeVersion>/SHASUMS256.txt.
 var nodeSums = map[string]string{
-	"darwin-arm64": "8294b7aa9b03997481c06babf1e8b270c859358f27da57a11509afe537ac381d",
-	"darwin-x64":   "d1b5e999db158c62fe8f7267a4476b035d8bd93b1a605bac24a3f0dd166e3316",
-	"linux-arm64":  "d28c8a5bf0a808f0ed434a1dce8c54ae98f0371c0bd86ac58abc613f73e6643f",
-	"linux-x64":    "f625d97cd707df4ff96254916fbc5ff014f09c09effe5a1e0ca8f6d41a8789d4",
-	"win-arm64":    "8502f4a50b458d4cc38ed8f2001556c2cd239d464920f74017926ccb1e1c157f",
-	"win-x64":      "57f71ab3652e797d84acddc79c81cc9ff1c6ddb2a1974cdb83f00fee9bff4c73",
+	"darwin-arm64": "fceeebf57c1f4f18aa6aa92114e60e3a55fa8a31210fffac52a2886b24a957c6",
+	"darwin-x64":   "fea7684ed898b204119a840a8283e7062eb61c5a185c1965996d2ebfc36ef666",
+	"linux-arm64":  "bf65da170e4379961830989f2ae8e56cc537797ff836568da955ea66a267a7fd",
+	"linux-x64":    "87245483164e626bcc267117435d5642609c53df37a26cc51d9545cc9956b49a",
+	"win-arm64":    "aae1d7736df4a9ba8d29aa4e15690b067f3444d19c1988ffddc9edfa7e9fc348",
+	"win-x64":      "7f8cb5585b380e593928948c25f94dedea987f5f5a8d51fbbf3b2a1511cc8772",
 }
 
 // NodeRelease is a Node.js release: its version, and the SHA-256 sums of

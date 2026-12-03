@@ -28,8 +28,8 @@ var aiSource embed.FS
 
 const (
 	// The C++/WinRT axx builds its library with, pinned by its package's SHA-256.
-	cppwinrtVersion = "2.0.250303.1"
-	cppwinrtSum     = "955e3051b35db1c00177ed14ab6b7b995c3b32a53fdb6c184ea53b1dba66e439"
+	cppwinrtVersion = "3.0.260818.1"
+	cppwinrtSum     = "a8993608ae9263a8288e1a1d9ee2684a5632f4acc59e1e89ddd86b3b889a7367"
 	// aiMarker is the library's own export (ai/exports.def), by which axx knows its file.
 	aiMarker = "AxxModelsWindows"
 	// aiRevision is how the library is built (buildLibrary), part of its cache's key with its

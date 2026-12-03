@@ -37,7 +37,7 @@ Point your service's SMTP settings at the mail server of the test environment, a
 ```yaml title="compose.yaml"
 services:
   mail:
-    image: rnwood/smtp4dev:3.15.0
+    image: rnwood/smtp4dev:3.16.1
     ports: ['1025:25', '1143:143', '8025:80'] # SMTP, IMAP, its web interface
   app:
     environment:
@@ -88,7 +88,7 @@ What does your service do when a mail server refuses its email? Stub the refusal
 ```yaml title="compose.yaml"
 services:
   mail:
-    image: rnwood/smtp4dev:3.15.0
+    image: rnwood/smtp4dev:3.16.1
     environment:
       # quince-and-quill's mail server is busy: it asks to be tried again later.
       ServerOptions__RecipientValidationExpression: >-

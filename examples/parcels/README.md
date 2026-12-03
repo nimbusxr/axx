@@ -218,12 +218,12 @@ browser at it. The host ports are the ones the features use:
 | `postgres` | `postgres:16` | 5432 | parcels, manifest lines, pickups and shops' settings |
 | `mongo` | `mongo:7` | 27017 | depot scans and the tracking read model |
 | `kafka` | `apache/kafka-native:4.4.0` | 9092 | single-node KRaft broker |
-| `schema-registry` | `confluentinc/cp-schema-registry:7.9.2-1-ubi8` | 9081 | Avro schemas for the events |
-| `rabbitmq` | `rabbitmq:4.2.9-alpine` | 5672 | label print jobs and the printers' reports (AMQP 0-9-1) |
-| `mosquitto` | `eclipse-mosquitto:2.0.22` | 1883 | the depots' handheld scanners (MQTT 5) |
-| `nats` | `nats:2.15.0-alpine` | 4222 | couriers' delivery confirmations, and tracking updates in the TRACKING stream (JetStream) |
-| `valkey` | `valkey/valkey:9.1.2-alpine` | 6379 | the service's cache: tracking views and idempotency keys |
-| `mail` | `rnwood/smtp4dev:3.15.0` | 1025, 1143, 8025 | the service's mail server in the tests: SMTP (1025), IMAP for the features (1143) and its web interface (8025); its recipient expression stubs a shop whose mail server is busy |
+| `schema-registry` | `confluentinc/cp-schema-registry:7.9.11-3-ubi8` | 9081 | Avro schemas for the events |
+| `rabbitmq` | `rabbitmq:4.4.1-alpine` | 5672 | label print jobs and the printers' reports (AMQP 0-9-1) |
+| `mosquitto` | `eclipse-mosquitto:2.0.23` | 1883 | the depots' handheld scanners (MQTT 5) |
+| `nats` | `nats:2.15.3-alpine` | 4222 | couriers' delivery confirmations, and tracking updates in the TRACKING stream (JetStream) |
+| `valkey` | `valkey/valkey:9.2.1-alpine` | 6379 | the service's cache: tracking views and idempotency keys |
+| `mail` | `rnwood/smtp4dev:3.16.1` | 1025, 1143, 8025 | the service's mail server in the tests: SMTP (1025), IMAP for the features (1143) and its web interface (8025); its recipient expression stubs a shop whose mail server is busy |
 | `exports` | `busybox:1.37` | (none) | empties `exports/`, and makes it writable, before the service starts |
 
 The address service mock builds the WireMock extension from this repository

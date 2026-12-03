@@ -22,7 +22,7 @@ import (
 	"github.com/nimbusxr/axx/internal/match"
 )
 
-const collectorImage = "otel/opentelemetry-collector:0.164.0"
+const collectorImage = "otel/opentelemetry-collector:0.166.0"
 
 const collectorConfig = `receivers:
   otlp:
@@ -251,11 +251,14 @@ func TestTheScenariosTrace(t *testing.T) {
 	if len(said) != 4 {
 		t.Fatalf("%d exchanges, want one of each step that found something: %+v", len(said), said)
 	}
+	// What a step found is the trace as it was then: the first step passes as soon as its span is
+	// written, and the Collector may write the child's a moment later, so the child is looked for
+	// in what the next step found, which needs both.
 	if x := said[0]; x.Peer != "trace" || x.Kind != "trace" || !strings.HasPrefix(x.Sent.Title, "span where name = POST /api/parcels and status = OK") ||
-		!strings.HasPrefix(x.Seen.Title, "POST /api/parcels (parcels-api, ") || !strings.Contains(x.Seen.Body, `"name":"store parcel"`) || strings.Count(x.Seen.Body, `"about":true`) != 1 {
+		!strings.HasPrefix(x.Seen.Title, "POST /api/parcels (parcels-api, ") || strings.Count(x.Seen.Body, `"about":true`) != 1 {
 		t.Errorf("a span: %+v, %+v", x.Sent, x.Seen)
 	}
-	if x := said[1]; x.Sent.Title != `"store parcel" is a child of "POST /api/parcels"` || strings.Count(x.Seen.Body, `"about":true`) != 2 {
+	if x := said[1]; x.Sent.Title != `"store parcel" is a child of "POST /api/parcels"` || !strings.Contains(x.Seen.Body, `"name":"store parcel"`) || strings.Count(x.Seen.Body, `"about":true`) != 2 {
 		t.Errorf("a child: %+v, %+v", x.Sent, x.Seen)
 	}
 	if x := said[2]; x.Sent.Title != `"POST /api/parcels" took less than 500ms` {

@@ -23,8 +23,8 @@ import (
 // tests: the stage reads the parser's flowchart (its vertices, edges and
 // subgraphs), which is Mermaid's own to change.
 const (
-	mermaidVersion   = "12.3.0"
-	mermaidIntegrity = "sha512-4113TdXeLAsMruJ79OpFL5O8+LTFXhQqZ260rF3tgUmiNAtRm4Uume04I+65PRN6yZ69J4f8rVYWW8zRk65UYw=="
+	mermaidVersion   = "12.4.1"
+	mermaidIntegrity = "sha512-8uCLCSeow+N6CrNzAB54lbNFipC1DOPXZeOTeSlfvJaNUohg0A9eebmJNxs4Ik/OyEDqmF2thvyCzkwkmNnTtg=="
 )
 
 // mermaidFile is Mermaid's library in axx's cache, downloaded once from the

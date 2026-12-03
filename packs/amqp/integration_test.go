@@ -67,7 +67,7 @@ func labelService(t *testing.T, url string) {
 }
 
 func TestRabbitMQ(t *testing.T) {
-	addr := cloudtest.Server(t, "rabbitmq:4.2.9-alpine", "5672", nil,
+	addr := cloudtest.Server(t, "rabbitmq:4.4.1-alpine", "5672", nil,
 		map[string]string{"RABBITMQ_DEFAULT_USER": "parcels", "RABBITMQ_DEFAULT_PASS": "parcels"})
 	url := "amqp://parcels:parcels@" + addr + "/"
 	labelService(t, url)

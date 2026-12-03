@@ -2,7 +2,7 @@
 # Wayland), in one image: run.sh builds a build and runs the feature against it. CI runs it
 # from its registry, the image built once for each version of this file: a run anywhere sees
 # the same libraries, and draws the same pixels.
-FROM ubuntu:24.04@sha256:534baea6a22c03a63003dbc8dbe78fe34bc0d7e595d9a9dc9834884ff530eb55
+FROM ubuntu:24.04@sha256:261d8cb462e9e7dba34577fd5e443220b1d9cc650157958bbab4523a5c5124e2
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
       ca-certificates curl git rsync file xz-utils unzip zip \
@@ -17,13 +17,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 # Node.js 22 (Electron's installer needs a newer one than Ubuntu's), Rust (rustup's installer by
 # its sums) and Flutter, pinned.
-ARG NODE=22.23.3 RUST=1.99.0 RUSTUP=1.29.2 FLUTTER=3.47.6
+ARG NODE=22.23.5 RUST=1.100.1 RUSTUP=1.29.3 FLUTTER=3.50.1
 RUN arch=$(dpkg --print-architecture | sed 's/amd64/x64/') \
     && curl -fsSL "https://nodejs.org/dist/v$NODE/node-v$NODE-linux-$arch.tar.xz" | tar -xJ -C /opt \
     && ln -s "/opt/node-v$NODE-linux-$arch/bin/"* /usr/local/bin/
 RUN case "$(dpkg --print-architecture)" in \
-      amd64) target=x86_64-unknown-linux-gnu; sum=5be191e8c70a5007074254cb74d78dbfdd25cd5a61c27de7b8e5410122ec24f4 ;; \
-      arm64) target=aarch64-unknown-linux-gnu; sum=a9c168dbea81a84671c6b7a5c1795cb0eb699020110d107ddfca427bd797e697 ;; \
+      amd64) target=x86_64-unknown-linux-gnu; sum=b1c8cb14e30889e7e2999e6b69e62d9e9b9ffc0f4df8180564d306d9680e6c55 ;; \
+      arm64) target=aarch64-unknown-linux-gnu; sum=9f608c142e0e38a78957d0661ba1dfaf0b6fb37184cfaa4b9a0aa57af6184282 ;; \
     esac \
     && curl -fsSL -o /tmp/rustup-init "https://static.rust-lang.org/rustup/archive/$RUSTUP/$target/rustup-init" \
     && echo "$sum  /tmp/rustup-init" | sha256sum -c --status \

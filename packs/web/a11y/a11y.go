@@ -30,8 +30,8 @@ const since = "0.1.1"
 // axeCore is the axe-core the pack injects into pages (MPL-2.0, Deque
 // Systems): downloaded, never distributed with axx.
 var axeCore = driver.Package{
-	Name: "axe-core", Version: "4.13.0",
-	Integrity: "sha512-UzGt8zg7Ny8djbYMhxl2zuEevVa7r2gJjYY5Lwr1xM7+XU2nd6CkIWFTVcCIbAP63vSz71NaVyyuSk9lHKcy0A==",
+	Name: "axe-core", Version: "4.14.1",
+	Integrity: "sha512-FHfa+lmNjQZfJz1q8wKqIDwC6DExcHt/pkjNQb09a3NPjCKg2rhu5qb2S4r76ASyFNNtuFooJpZe37OgudVGtQ==",
 	File:      "axe.min.js",
 }
 
@@ -59,7 +59,7 @@ packs:
     ignore: [region]       # rules to leave out, by their axe-core id
 ` + "```"
 
-const axeVersionDoc = "4.13.0"
+const axeVersionDoc = "4.14.1"
 
 // configSchema is the pack's section of axx.yaml, packs.web-a11y.
 const configSchema = `{

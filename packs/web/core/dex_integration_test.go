@@ -34,7 +34,7 @@ import (
 // provider, going through its pages in the browser as people do.
 
 const (
-	dexImage     = "ghcr.io/dexidp/dex:v2.45.1"
+	dexImage     = "ghcr.io/dexidp/dex:v2.46.1"
 	portalClient = "parcels-portal"
 	portalSecret = "portal-client-secret"
 )
@@ -259,7 +259,7 @@ func TestSigningInThroughDex(t *testing.T) {
 			h.OK(`the page shows "Not signed in"`)
 			h.OK(`the "Sign in" link is clicked`)
 			h.OK(`the page shows "Log in to dex"`)
-			h.OK(`the "Log in with Email" button is clicked`)
+			h.OK(`the "Log in with Email" link is clicked`)
 			h.OK(`the page shows "Log in to Your Account"`)
 			h.OK(`the "Email Address" field is filled with "orders@fjord-outdoor.example"`)
 			h.OK(`the "Password" field is filled with "${env:FJORD_OUTDOOR_PASSWORD}"`)
@@ -273,7 +273,7 @@ func TestSigningInThroughDex(t *testing.T) {
 			h.OK(`the "Sign out" link is clicked`)
 			h.OK(`the page shows "Not signed in"`)
 			h.OK(`the "Sign in" link is clicked`)
-			h.OK(`the "Log in with Email" button is clicked`)
+			h.OK(`the "Log in with Email" link is clicked`)
 			h.OK(`the "Password" field has the value '""'`)
 			h.OK(`the "Email Address" field is filled with "orders@maple-crafts.example"`)
 			h.OK(`the "Password" field is filled with "${env:MAPLE_CRAFTS_PASSWORD}"`)
@@ -293,7 +293,7 @@ func TestAWrongPasswordIsTurnedDown(t *testing.T) {
 	h, app := newHarness(t, "chromium")
 	h.OK("the portal web app with the following properties:", app)
 	h.OK(`the "/login" page is opened`)
-	h.OK(`the "Log in with Email" button is clicked`)
+	h.OK(`the "Log in with Email" link is clicked`)
 	h.OK(`the "Email Address" field is filled with "orders@maple-crafts.example"`)
 	h.OK(`the "Password" field is filled with "${env:STALE_PASSWORD}"`)
 	h.OK(`the "Login" button is clicked`)
@@ -315,11 +315,11 @@ func TestTheMockConnectorSignsInStraightAway(t *testing.T) {
 	h, app := newHarness(t, "chromium")
 	h.OK("the portal web app with the following properties:", app)
 	h.OK(`the "/login" page is opened`)
-	h.OK(`the "Log in with Example" button is clicked`)
+	h.OK(`the "Log in with Example" link is clicked`)
 	h.OK(`the "Cancel" button is clicked`)
 	h.OK(`the page shows "Approval rejected."`)
 	h.OK(`the "/login" page is opened`)
-	h.OK(`the "Log in with Example" button is clicked`)
+	h.OK(`the "Log in with Example" link is clicked`)
 	h.OK(`the "Grant Access" button is clicked`)
 	h.OK(`the page shows "Signed in as Kilgore Trout (kilgore@kilgore.trout)"`)
 	if err := h.End("passed"); err != nil {
@@ -346,7 +346,7 @@ func TestShopsSignedInSideBySide(t *testing.T) {
 			}
 			for _, step := range []string{
 				`the "/login" page is opened`,
-				`the "Log in with Email" button is clicked`,
+				`the "Log in with Email" link is clicked`,
 				`the "Email Address" field is filled with "` + shop.Email + `"`,
 				`the "Password" field is filled with "${env:` + shop.Env + `}"`,
 				`the "Login" button is clicked`,
@@ -380,7 +380,7 @@ func TestPasswordsStayOutOfTraces(t *testing.T) {
 	h, app := newHarness(t, "chromium")
 	h.OK("the portal web app with the following properties:", app)
 	h.OK(`the "/login" page is opened`)
-	h.OK(`the "Log in with Email" button is clicked`)
+	h.OK(`the "Log in with Email" link is clicked`)
 	h.OK(`the "Email Address" field is filled with "orders@fjord-outdoor.example"`)
 	h.OK(`the "Password" field is filled with "${env:FJORD_OUTDOOR_PASSWORD}"`)
 	err := h.Fails(`within 1s the "Password" field has the value "${env:MAPLE_CRAFTS_PASSWORD}"`,

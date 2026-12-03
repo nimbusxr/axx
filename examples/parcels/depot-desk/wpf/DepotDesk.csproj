@@ -2,14 +2,14 @@
   <!-- The depot desk in WPF (../README.md). -->
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net8.0-windows</TargetFramework>
+    <TargetFramework>net10.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>DepotDesk</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="System.Speech" Version="8.0.0" />
+    <PackageReference Include="System.Speech" Version="10.0.15" />
   </ItemGroup>
   <ItemGroup>
     <None Include="..\depot.png" Link="depot.png" CopyToOutputDirectory="PreserveNewest" />

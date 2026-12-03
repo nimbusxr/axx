@@ -4,45 +4,50 @@ version = "0.1.0"
 description = "The parcels service's support desk: tickets from customers' messages and voicemails, with the help-centre article that answers each and a draft reply."
 requires-python = "==3.12.*"
 dependencies = [
-    "fastapi==0.143.0",
+    "fastapi==0.163.2",
     "uvicorn==0.54.0",
-    "psycopg[binary]==3.3.6",
+    "psycopg[binary]==3.3.9",
     "faster-whisper==1.2.1",
     "openai-whisper==20250625",
-    # faster-whisper 1.2.1 opens recordings with an argument PyAV 19 no longer takes.
-    "av==18.1.0",
-    "sentence-transformers==6.1.0",
-    "transformers==5.19.0",
-    "torch==2.14.1",
+    # faster-whisper 1.2.1 opens recordings with an argument PyAV 19 no longer takes. 18.1.1 is
+    # the first 18 without a double free in decoding audio with custom channel layouts (18.1.0
+    # is yanked for it).
+    "av==18.1.1",
+    "sentence-transformers==6.3.0",
+    "transformers==5.23.0",
+    "torch==2.15.0",
     "keras==3.15.1",
-    "ncnn==1.0.20260526",
-    "MNN==3.6.1",
+    "ncnn==1.0.20261020",
+    "MNN==3.6.2",
     # ExecuTorch's runtime (its Python bindings, with XNNPACK), for the photo check exported for it.
-    "executorch==1.5.1",
+    "executorch==1.6.0",
+    # ExecuTorch's Linux wheels need NVIDIA's CUDA runtime libraries (2.5 MB), and its other
+    # wheels do not: uv locks from one wheel's dependencies, the Mac's, so they are named.
+    "nvidia-cuda-runtime>=13,<14 ; sys_platform == 'linux'",
     # ONNX Runtime GenAI, for the drafter exported for it.
-    "onnxruntime-genai==0.17.1",
+    "onnxruntime-genai==0.20.0",
     # MediaPipe's audio classifier, which screens voicemails for speech.
-    "mediapipe==1.1.0",
+    "mediapipe==1.2.3",
     # llama.cpp, which runs the help centre's reranker in the service.
-    "llama-cpp-python==0.3.36",
+    "llama-cpp-python==0.3.37",
     "pillow==13.0.0",
-    "numpy==2.5.3",
+    "numpy==2.5.5",
 ]
 
 [dependency-groups]
-dev = ["pytest==9.1.1", "httpx2==2.13.1"]
+dev = ["pytest==9.2.0", "httpx2==2.16.2"]
 
 [tool.uv]
-# Every version at least two weeks old when the lock was written; but certifi's first release
-# without the root CAs whose intermediate CAs' keys were compromised (GHSA-6q48-6c7w-9gw2),
-# Pillow's first release with the fixes of its decoders' buffer overflows (GHSA-5x8w-8jj5-q52h),
-# filelock's first whose lock follows no planted link (GHSA-v4x8-3wr5-3wq8), setuptools's
-# first that keeps a legacy wheel's namespace packages in the environment (GHSA-xmj3-9gf7-h52w),
-# Hydra's first whose legacy target blacklist refuses PyYAML's unsafe loaders
-# (GHSA-wf6j-7hvr-gr93), and the OpenTelemetry API's first that parses a traceparent header in
-# linear time (GHSA-mf5v-w3w3-f6cg).
-exclude-newer = "2026-10-09T00:00:00Z"
-exclude-newer-package = { certifi = "2026-10-21T00:00:00Z", pillow = "2026-10-17T00:00:00Z", filelock = "2026-10-18T00:00:00Z", setuptools = "2026-10-20T00:00:00Z", hydra-core = "2026-10-26T00:00:00Z", opentelemetry-api = "2026-10-30T00:00:00Z" }
+# Every version at least two weeks old when the lock was written. The constraints are the first
+# releases with security fixes, which that already gives: certifi's without the root CAs whose
+# intermediate CAs' keys were compromised (GHSA-6q48-6c7w-9gw2), filelock's whose lock follows
+# no planted link (GHSA-v4x8-3wr5-3wq8), setuptools's that keeps a legacy wheel's namespace
+# packages in the environment (GHSA-xmj3-9gf7-h52w), Hydra's whose legacy target blacklist
+# refuses PyYAML's unsafe loaders (GHSA-wf6j-7hvr-gr93), and the OpenTelemetry API's that parses
+# a traceparent header in linear time (GHSA-mf5v-w3w3-f6cg). Pillow's is pinned above, and so is
+# PyAV's, which is younger than the rest.
+exclude-newer = "2026-11-18T00:00:00Z"
+exclude-newer-package = { av = "2026-11-22T00:00:00Z" }
 constraint-dependencies = ["certifi>=2026.10.19", "filelock>=4.2.1", "setuptools>=84.1.0", "hydra-core>=1.3.8", "opentelemetry-api>=1.45.2"]
 environments = ["sys_platform == 'linux'", "sys_platform == 'darwin'"]
 

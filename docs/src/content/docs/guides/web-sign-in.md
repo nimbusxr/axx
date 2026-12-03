@@ -15,7 +15,7 @@ Background:
     | url | http://localhost:8400/portal |
   And the "/account" page is opened
   And the "Sign in" link is clicked
-  And the "Log in with Email" button is clicked
+  And the "Log in with Email" link is clicked
   And the "Email Address" field is filled with "orders@fjord-outdoor.example"
   And the "Password" field is filled with "${env:FJORD_OUTDOOR_PASSWORD}"
   And the "Login" button is clicked
@@ -61,7 +61,7 @@ For your own tests, run [Dex](https://dexidp.io), a small OpenID Connect provide
 ```yaml title="compose.yaml"
 services:
   dex:
-    image: ghcr.io/dexidp/dex:v2.45.1
+    image: ghcr.io/dexidp/dex:v2.46.1
     command: ['dex', 'serve', '/etc/dex/config.yaml']
     volumes: ['./dex.yaml:/etc/dex/config.yaml:ro']
     ports: ['5556:5556']

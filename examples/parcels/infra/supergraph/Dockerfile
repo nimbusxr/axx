@@ -1,6 +1,6 @@
 # Composes the parcels supergraph (mesh.config.ts) with GraphQL Mesh's compose CLI, into
 # /supergraph/supergraph.graphql, which the gateway loads.
-FROM node:22-alpine@sha256:fe4f6d74e20370acb04ad889077d14d0f64a9c8ea6a42bc60cddf1e844699914
+FROM node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a
 WORKDIR /compose
 COPY package.json package-lock.json ./
 RUN npm ci --ignore-scripts --no-audit --no-fund

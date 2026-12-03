@@ -56,7 +56,7 @@ func trackingService(t *testing.T, url string) {
 }
 
 func TestNATS(t *testing.T) {
-	addr := cloudtest.Server(t, "nats:2.15.0-alpine", "4222", []string{"nats-server", "-js"}, nil)
+	addr := cloudtest.Server(t, "nats:2.15.3-alpine", "4222", []string{"nats-server", "-js"}, nil)
 	url := "nats://" + addr
 	trackingService(t, url)
 	rows := [][]string{{"url", url}}

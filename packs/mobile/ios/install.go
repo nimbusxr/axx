@@ -19,7 +19,7 @@ import (
 // The WebDriverAgent the pack runs on its simulators, as Appium's project
 // builds it for them: pinned, and downloaded the first time a run needs it.
 const (
-	wdaVersion  = "16.12.11"
+	wdaVersion  = "16.15.3"
 	wdaBundleID = "com.facebook.WebDriverAgentRunner.xctrunner"
 	wdaApp      = "WebDriverAgentRunner-Runner.app"
 )
@@ -27,8 +27,8 @@ const (
 // wdaSums are the SHA-256 sums of its builds for simulators, by the Mac's
 // processor.
 var wdaSums = map[string]string{
-	"arm64":  "fc47e5334061040c5c5da660b7d7b68bcc4e7252a06c1857fcd6bc9be18cafa3",
-	"x86_64": "33805030743aab14c59d8d5fc6436f6e840a09fa2c5ff697bb2e8f77923f7a33",
+	"arm64":  "02f22b68338bd9c63b30626bb0c639f9e7d6fb260d3b9e30e72c3eb2dd710e1e",
+	"x86_64": "3afe526c18fdd3100228af60d8149edfcbb41feb1fd8f8a7e81738aabe54a50c",
 }
 
 // wdaFor is WebDriverAgent for the Mac's simulators, downloaded once into

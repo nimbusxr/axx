@@ -33,18 +33,14 @@ jobs:
           # (packs/models/core/internal/piperrun/requirements.txt), in a container of their own.
           allow-dependencies-licenses: >-
             pkg:npm/unorm@1.6.0, pkg:pypi/piper-tts@1.2.0,
-            pkg:pub/code_assets, pkg:pub/hooks, pkg:pub/jni, pkg:pub/jni_flutter,
-            pkg:pub/material_color_utilities, pkg:pub/objective_c, pkg:pub/platform,
-            pkg:pub/pub_semver, pkg:pub/record_use, pkg:pub/shared_preferences_android,
-            pkg:pub/shared_preferences_foundation, pkg:pub/vector_math, pkg:pub/yaml
-          # glib 0.18 (RUSTSEC-2024-0429: unsound VariantStrIter iterators, fixed in 0.20) comes
-          # with Tauri 2's Linux stack, the archived GTK 3 bindings (gtk-rs 0.18), which glib 0.20
-          # does not build with: no Tauri release can take the fix. It is in the depot desk's
-          # Tauri build (examples/parcels/depot-desk/tauri), a test fixture that never calls
-          # VariantStrIter.
+            pkg:pub/code_assets, pkg:pub/crypto, pkg:pub/hooks, pkg:pub/jni, pkg:pub/jni_flutter,
+            pkg:pub/listen, pkg:pub/material_color_utilities, pkg:pub/objective_c, pkg:pub/platform,
+            pkg:pub/pub_semver, pkg:pub/record_use, pkg:pub/shared_preferences,
+            pkg:pub/shared_preferences_android, pkg:pub/shared_preferences_foundation,
+            pkg:pub/vector_math, pkg:pub/web, pkg:pub/yaml
           # diskcache (GHSA-w8v5-vhqr-4h9v: its cache unpickles what is in its folder; no release
           # fixes it) comes with llama-cpp-python, which needs it, in parcel-support's service
           # (examples/parcel-support/app/uv.lock), which runs its reranker with no cache of it:
           # nothing there makes a diskcache.
-          allow-ghsas: GHSA-wrw7-89jp-8q8g, GHSA-w8v5-vhqr-4h9v
+          allow-ghsas: GHSA-w8v5-vhqr-4h9v
           comment-summary-in-pr: on-failure

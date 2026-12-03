@@ -49,7 +49,7 @@ service:
 ```yaml title="compose.yaml"
 services:
   otel-collector:
-    image: otel/opentelemetry-collector:0.164.0
+    image: otel/opentelemetry-collector:0.166.0
     command: ["--config=/etc/otel-collector.yaml"]
     # The exporter writes into the folder below, which root owns on Linux.
     user: "0:0"

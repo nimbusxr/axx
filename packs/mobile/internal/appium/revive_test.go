@@ -53,8 +53,9 @@ func TestSessionRevivesItsServer(t *testing.T) {
 
 // A connection that is taken and closed at once, as adb's forward does for a device whose server
 // is gone, is a server that is down, however Go's client comes to know it: as the end of the
-// connection where an answer was due, or, when it sees the connection closed before it sent the
-// request, as a "server closed idle connection", which it has no error value for.
+// connection where an answer was due; as a closed network connection, when it closed the
+// connection under the request it was writing; or, when it sees the connection closed before it
+// sent the request, as a "server closed idle connection", which it has no error value for.
 func TestAConnectionClosedAtOnceIsAServerDown(t *testing.T) {
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {

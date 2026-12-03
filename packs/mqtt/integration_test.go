@@ -43,7 +43,7 @@ func scanService(t *testing.T, url string) {
 }
 
 func TestMosquitto(t *testing.T) {
-	addr := cloudtest.Server(t, "eclipse-mosquitto:2.0.22", "1883", []string{"mosquitto", "-c", "/mosquitto-no-auth.conf"}, nil)
+	addr := cloudtest.Server(t, "eclipse-mosquitto:2.0.23", "1883", []string{"mosquitto", "-c", "/mosquitto-no-auth.conf"}, nil)
 	url := "mqtt://" + addr
 	scanService(t, url)
 	rows := [][]string{{"url", url}}
@@ -132,7 +132,7 @@ channels:
 
 // MQTT over WebSockets.
 func TestMosquittoOverWebSockets(t *testing.T) {
-	addr := cloudtest.Server(t, "eclipse-mosquitto:2.0.22", "9001", []string{
+	addr := cloudtest.Server(t, "eclipse-mosquitto:2.0.23", "9001", []string{
 		"sh", "-c",
 		`printf 'listener 9001\nprotocol websockets\nallow_anonymous true\n' > /tmp/ws.conf && exec mosquitto -c /tmp/ws.conf`,
 	}, nil)

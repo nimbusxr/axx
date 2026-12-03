@@ -154,15 +154,15 @@ Start the brokers next to your service in the Compose file your [service definit
 ```yaml title="compose.yaml"
 services:
   rabbitmq:
-    image: rabbitmq:4.2.9-alpine
+    image: rabbitmq:4.4.1-alpine
     ports: ['5672:5672']
     environment: { RABBITMQ_DEFAULT_USER: parcels, RABBITMQ_DEFAULT_PASS: parcels }
   mosquitto:
-    image: eclipse-mosquitto:2.0.22
+    image: eclipse-mosquitto:2.0.23
     command: ['mosquitto', '-c', '/mosquitto-no-auth.conf']
     ports: ['1883:1883']
   nats:
-    image: nats:2.15.0-alpine
+    image: nats:2.15.3-alpine
     command: ['nats-server', '-js']
     ports: ['4222:4222']
 ```
