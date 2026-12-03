@@ -42,11 +42,24 @@ const (
 	serdeString serde = iota
 	serdeBytes
 	serdeAvro
+	serdeJSONSchema
+	serdeProtobuf
 )
 
 // registered says the (de)serializer writes the Confluent wire format,
 // naming a schema of the Schema Registry.
-func (s serde) registered() bool { return s == serdeAvro }
+func (s serde) registered() bool { return s >= serdeAvro }
+
+// format is the kind of schema a Confluent (de)serializer writes with.
+func (s serde) format() format {
+	switch s {
+	case serdeJSONSchema:
+		return formatJSON
+	case serdeProtobuf:
+		return formatProtobuf
+	}
+	return formatAvro
+}
 
 func (s serde) String() string {
 	switch s {
@@ -54,25 +67,48 @@ func (s serde) String() string {
 		return "ByteArray"
 	case serdeAvro:
 		return "KafkaAvro"
+	case serdeJSONSchema:
+		return "KafkaJsonSchema"
+	case serdeProtobuf:
+		return "KafkaProtobuf"
 	}
 	return "String"
 }
 
+// class is the Java class of the (de)serializer.
+func (s serde) class(deser bool) string {
+	names := map[serde][2]string{
+		serdeString: {stringSerializer, stringDeserializer}, serdeBytes: {bytesSerializer, bytesDeserializer},
+		serdeAvro: {avroSerializer, avroDeserializer}, serdeJSONSchema: {jsonSchemaSerializer, jsonSchemaDeserializer},
+		serdeProtobuf: {protobufSerializer, protobufDeserializer},
+	}[s]
+	if deser {
+		return names[1]
+	}
+	return names[0]
+}
+
 // Serializer and deserializer class names.
 const (
-	stringSerializer     = "org.apache.kafka.common.serialization.StringSerializer"
-	stringDeserializer   = "org.apache.kafka.common.serialization.StringDeserializer"
-	bytesSerializer      = "org.apache.kafka.common.serialization.ByteArraySerializer"
-	bytesDeserializer    = "org.apache.kafka.common.serialization.ByteArrayDeserializer"
-	avroSerializer       = "io.confluent.kafka.serializers.KafkaAvroSerializer"
-	avroDeserializer     = "io.confluent.kafka.serializers.KafkaAvroDeserializer"
-	topicNameStrategy    = "io.confluent.kafka.serializers.subject.TopicNameStrategy"
-	recordNameStrategy   = "io.confluent.kafka.serializers.subject.RecordNameStrategy"
-	topicRecordStrategy  = "io.confluent.kafka.serializers.subject.TopicRecordNameStrategy"
-	jmxReporter          = "org.apache.kafka.common.metrics.JmxReporter"
-	defaultPartitioner   = "org.apache.kafka.clients.producer.internals.DefaultPartitioner"
-	roundRobinPartitoner = "org.apache.kafka.clients.producer.RoundRobinPartitioner"
-	uniformStickyPart    = "org.apache.kafka.clients.producer.UniformStickyPartitioner"
+	stringSerializer       = "org.apache.kafka.common.serialization.StringSerializer"
+	stringDeserializer     = "org.apache.kafka.common.serialization.StringDeserializer"
+	bytesSerializer        = "org.apache.kafka.common.serialization.ByteArraySerializer"
+	bytesDeserializer      = "org.apache.kafka.common.serialization.ByteArrayDeserializer"
+	avroSerializer         = "io.confluent.kafka.serializers.KafkaAvroSerializer"
+	avroDeserializer       = "io.confluent.kafka.serializers.KafkaAvroDeserializer"
+	jsonSchemaSerializer   = "io.confluent.kafka.serializers.json.KafkaJsonSchemaSerializer"
+	jsonSchemaDeserializer = "io.confluent.kafka.serializers.json.KafkaJsonSchemaDeserializer"
+	protobufSerializer     = "io.confluent.kafka.serializers.protobuf.KafkaProtobufSerializer"
+	protobufDeserializer   = "io.confluent.kafka.serializers.protobuf.KafkaProtobufDeserializer"
+	defaultRefStrategy     = "io.confluent.kafka.serializers.subject.DefaultReferenceSubjectNameStrategy"
+	qualifiedRefStrategy   = "io.confluent.kafka.serializers.subject.QualifiedReferenceSubjectNameStrategy"
+	topicNameStrategy      = "io.confluent.kafka.serializers.subject.TopicNameStrategy"
+	recordNameStrategy     = "io.confluent.kafka.serializers.subject.RecordNameStrategy"
+	topicRecordStrategy    = "io.confluent.kafka.serializers.subject.TopicRecordNameStrategy"
+	jmxReporter            = "org.apache.kafka.common.metrics.JmxReporter"
+	defaultPartitioner     = "org.apache.kafka.clients.producer.internals.DefaultPartitioner"
+	roundRobinPartitoner   = "org.apache.kafka.clients.producer.RoundRobinPartitioner"
+	uniformStickyPart      = "org.apache.kafka.clients.producer.UniformStickyPartitioner"
 )
 
 // clientSpec is a translated producer or consumer configuration.
@@ -127,6 +163,13 @@ type registrySpec struct {
 	UseSchemaID     int
 	KeyStrategy     string
 	ValueStrategy   string
+	// FailInvalid validates JSON Schema keys and values (json.fail.invalid.schema).
+	FailInvalid bool
+	// QualifiedReferences names an import's subject as
+	// QualifiedReferenceSubjectNameStrategy does; ReferenceLookupOnly looks
+	// imports up rather than registering them.
+	QualifiedReferences bool
+	ReferenceLookupOnly bool
 }
 
 // tlsSpec holds the ssl.* properties.
@@ -162,8 +205,8 @@ var (
 	offsetResets        = []string{"earliest", "latest"}
 	isolationLevels     = []string{"read_uncommitted", "read_committed"}
 	credentialSources   = []string{"URL", "USER_INFO", "SASL_INHERIT"}
-	serializerClasses   = []string{stringSerializer, bytesSerializer, avroSerializer}
-	deserializerClasses = []string{stringDeserializer, bytesDeserializer, avroDeserializer}
+	serializerClasses   = []string{stringSerializer, bytesSerializer, avroSerializer, jsonSchemaSerializer, protobufSerializer}
+	deserializerClasses = []string{stringDeserializer, bytesDeserializer, avroDeserializer, jsonSchemaDeserializer, protobufDeserializer}
 	partitioners        = []string{defaultPartitioner, roundRobinPartitoner, uniformStickyPart}
 	subjectStrategies   = []string{topicNameStrategy, recordNameStrategy, topicRecordStrategy}
 )
@@ -278,24 +321,24 @@ func buildProps() []propDef {
 		// Serialization.
 		{
 			Key: "key.serializer", Roles: roleProducer, Values: serializerClasses, Default: stringSerializer,
-			Takes: "how the producer writes keys: `StringSerializer` as text, `ByteArraySerializer` as the text's bytes, `KafkaAvroSerializer` as an Avro string",
+			Takes: "how the producer writes keys: `StringSerializer` as text, `ByteArraySerializer` as the text's bytes; `KafkaAvroSerializer` and `KafkaJsonSchemaSerializer` a text key as a string of their schema, and the Confluent serializers a key with its own schema (`key schema is`) in it",
 		},
 		{
 			Key: "value.serializer", Roles: roleProducer, Values: serializerClasses, Default: stringSerializer,
-			Takes: "how the producer writes payloads: `StringSerializer` and `ByteArraySerializer` as text, `KafkaAvroSerializer` as Avro, which publishing with a schema needs",
+			Takes: "how the producer writes payloads: `StringSerializer` and `ByteArraySerializer` as text; `KafkaAvroSerializer`, `KafkaJsonSchemaSerializer` and `KafkaProtobufSerializer` in the Confluent wire format, which publishing with a schema of their kind needs",
 		},
 		{
 			Key: "key.deserializer", Roles: roleConsumer, Values: deserializerClasses, Default: stringDeserializer,
-			Takes: "how assertions read keys: `StringDeserializer` and `ByteArrayDeserializer` as text, `KafkaAvroDeserializer` as Avro",
+			Takes: "how assertions read keys: `StringDeserializer` and `ByteArrayDeserializer` as text; `KafkaAvroDeserializer`, `KafkaJsonSchemaDeserializer` and `KafkaProtobufDeserializer` with the schema the record names, a key of text as its text and any other as JSON",
 		},
 		{
 			Key: "value.deserializer", Roles: roleConsumer, Values: deserializerClasses, Default: stringDeserializer,
-			Takes: "how assertions read payloads: `StringDeserializer` and `ByteArrayDeserializer` as text, `KafkaAvroDeserializer` as Avro, whose properties are checked on Avro's text form of the record",
+			Takes: "how assertions read payloads: `StringDeserializer` and `ByteArrayDeserializer` as text; with the schema the record names, `KafkaAvroDeserializer` as Avro's text form of the record, `KafkaJsonSchemaDeserializer` as its JSON, `KafkaProtobufDeserializer` as proto JSON (the fields' JSON names, their default values shown, 64-bit integers as numbers)",
 		},
 		// Confluent serializer settings.
 		{
 			Key: "schema.registry.url", Roles: roleBoth, Registry: true,
-			Takes: "the Schema Registry's URLs, a comma-separated list, which the Avro serializers need; `user:password@` in a URL signs in with basic auth",
+			Takes: "the Schema Registry's URLs, a comma-separated list, which the Confluent serializers need; `user:password@` in a URL signs in with basic auth",
 			Set:   func(c *clientSpec, v string) error { c.Registry.URLs = splitList(v); return nil },
 		},
 		{
@@ -371,13 +414,60 @@ func buildProps() []propDef {
 		},
 		{
 			Key: "key.subject.name.strategy", Roles: roleProducer, Registry: true, Values: subjectStrategies, Default: topicNameStrategy,
-			Takes: "the subject of a key's schema: `<topic>-key` (`TopicNameStrategy`); the record strategies fail, since a key is an Avro string",
+			Takes: "the subject of a key's schema: `<topic>-key` (`TopicNameStrategy`), or for a key with its own schema, its name (`RecordNameStrategy`: an Avro record's full name, a JSON schema's title, a Protobuf message's full name) or `<topic>-<name>` (`TopicRecordNameStrategy`)",
 			Set:   func(c *clientSpec, v string) error { return setStrategy(&c.Registry.KeyStrategy, v) },
 		},
 		{
 			Key: "value.subject.name.strategy", Roles: roleProducer, Registry: true, Values: subjectStrategies, Default: topicNameStrategy,
-			Takes: "the subject of a payload's schema: `<topic>-value` (`TopicNameStrategy`), the record's full name (`RecordNameStrategy`), or `<topic>-<full name>` (`TopicRecordNameStrategy`)",
+			Takes: "the subject of a payload's schema: `<topic>-value` (`TopicNameStrategy`), the schema's name (`RecordNameStrategy`: an Avro record's full name, a JSON schema's title, a Protobuf message's full name), or `<topic>-<name>` (`TopicRecordNameStrategy`)",
 			Set:   func(c *clientSpec, v string) error { return setStrategy(&c.Registry.ValueStrategy, v) },
+		},
+		{
+			Key: "json.fail.invalid.schema", Roles: roleBoth, Registry: true, Default: "false",
+			Takes: "`true` checks JSON Schema keys and payloads against their schema: before they are published, and when assertions read them, as Confluent's JSON Schema (de)serializers do",
+			Set: func(c *clientSpec, v string) error {
+				b, err := parseBool(v)
+				c.Registry.FailInvalid = b
+				return err
+			},
+		},
+		{
+			Key: "reference.subject.name.strategy", Roles: roleProducer, Registry: true, Values: []string{defaultRefStrategy, qualifiedRefStrategy}, Default: defaultRefStrategy,
+			Takes: "the subject a file a Protobuf schema imports is registered under: its import path (`DefaultReferenceSubjectNameStrategy`), or that path without `.proto` and with dots for slashes (`QualifiedReferenceSubjectNameStrategy`)",
+			Set: func(c *clientSpec, v string) error {
+				s, err := oneOf(v, defaultRefStrategy, qualifiedRefStrategy)
+				c.Registry.QualifiedReferences = s == qualifiedRefStrategy
+				return err
+			},
+		},
+		{
+			Key: "reference.lookup.only", Roles: roleProducer, Registry: true, Default: "false",
+			Takes: "`true` looks up the files a Protobuf schema imports, rather than registering them",
+			Set: func(c *clientSpec, v string) error {
+				b, err := parseBool(v)
+				c.Registry.ReferenceLookupOnly = b
+				return err
+			},
+		},
+		{
+			Key: "skip.known.types", Roles: roleProducer, Registry: true, Values: []string{"true"}, Default: "true",
+			Takes: "only `true`: the well-known types a Protobuf schema imports (`google/protobuf/*`, `google/type/*`) are neither registered nor referenced, since the Schema Registry knows them",
+			Set: func(_ *clientSpec, v string) error {
+				if b, err := parseBool(v); err != nil || !b {
+					return fmt.Errorf("skip.known.types=%s is not supported: axx leaves the well-known types to the Schema Registry", v)
+				}
+				return nil
+			},
+		},
+		{
+			Key: "derive.type", Roles: roleConsumer, Registry: true, Values: []string{"false"}, Default: "false",
+			Takes: "only `false`: axx has no generated classes and reads dynamic messages",
+			Set: func(_ *clientSpec, v string) error {
+				if b, err := parseBool(v); err != nil || b {
+					return fmt.Errorf("derive.type=%s is not supported: axx reads dynamic messages", v)
+				}
+				return nil
+			},
 		},
 		{
 			Key: "schema.reflection", Roles: roleBoth, Registry: true, Values: []string{"false"},
@@ -731,9 +821,9 @@ func indexProps(defs []propDef) map[string]propDef {
 
 func setSerde(dst *serde, v string, deser bool) error {
 	v = strings.TrimSpace(v)
-	names := map[string]serde{stringSerializer: serdeString, bytesSerializer: serdeBytes, avroSerializer: serdeAvro}
-	if deser {
-		names = map[string]serde{stringDeserializer: serdeString, bytesDeserializer: serdeBytes, avroDeserializer: serdeAvro}
+	names := map[string]serde{}
+	for _, s := range []serde{serdeString, serdeBytes, serdeAvro, serdeJSONSchema, serdeProtobuf} {
+		names[s.class(deser)] = s
 	}
 	if s, ok := names[v]; ok {
 		*dst = s
@@ -802,6 +892,14 @@ var ignoredProps = []struct {
 		},
 		roleBoth, "axx writes and reads generic Avro records", true,
 	},
+	{
+		[]string{
+			"json.oneof.for.nullables", "json.write.dates.iso8601", "json.schema.spec.version", "json.schema.scan.packages",
+			"json.default.property.inclusion", "json.indent.output", "json.fail.unknown.properties", "type.property",
+			"json.type.allowed.packages",
+		},
+		roleBoth, "they shape the Java objects the JSON Schema (de)serializers write and read, and axx writes and reads the JSON itself", true,
+	},
 }
 
 // rejectedProps name Java classes (or Java-only mechanisms) axx cannot run.
@@ -815,6 +913,10 @@ var rejectedProps = map[string]string{
 	"context.name.strategy":              "schema context strategies are Java classes",
 	"specific.avro.key.type":             "specific records need generated Java classes",
 	"specific.avro.value.type":           "specific records need generated Java classes",
+	"specific.protobuf.key.type":         "specific messages need generated Java classes",
+	"specific.protobuf.value.type":       "specific messages need generated Java classes",
+	"json.key.type":                      "the JSON Schema deserializer's Java classes are Java code",
+	"json.value.type":                    "the JSON Schema deserializer's Java classes are Java code",
 }
 
 // prop is one property row with its prefix removed.
@@ -904,8 +1006,10 @@ func (c *clientSpec) finish() error {
 			return fmt.Errorf("%s.sasl.jaas.config: %w", c.Role, err)
 		}
 	}
-	if (c.Key == serdeAvro || c.Value == serdeAvro) && len(c.Registry.URLs) == 0 {
-		return fmt.Errorf("%s: the Kafka Avro (de)serializer needs %s.schema.registry.url", c.Role, c.Role)
+	for _, s := range []serde{c.Key, c.Value} {
+		if s.registered() && len(c.Registry.URLs) == 0 {
+			return fmt.Errorf("%s: the %s (de)serializer needs %s.schema.registry.url", c.Role, s.class(c.Role == roleConsumer), c.Role)
+		}
 	}
 	if c.Registry.CredentialsFrom == "USER_INFO" && !strings.Contains(c.Registry.UserInfo, ":") {
 		return fmt.Errorf("%s: basic.auth.credentials.source=USER_INFO needs basic.auth.user.info as user:password", c.Role)

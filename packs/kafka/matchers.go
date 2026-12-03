@@ -18,6 +18,7 @@ import (
 type label struct {
 	Name     string
 	Keys     []string
+	KeyProps []payloadMatcher
 	Payload  []payloadMatcher
 	Headers  []headerMatcher
 	Metadata []metadataMatcher
@@ -102,6 +103,9 @@ func (l *label) matchers() []string {
 	for _, k := range l.Keys {
 		out = append(out, "key == "+strconv.Quote(k))
 	}
+	for _, p := range l.KeyProps {
+		out = append(out, "key "+p.String())
+	}
 	for _, p := range l.Payload {
 		out = append(out, p.String())
 	}
@@ -125,6 +129,17 @@ func (l *label) eval(r *record, d *decoded, distinctHeaders bool) (bool, string)
 			return false, fmt.Sprintf("key is null, expected %q", k)
 		case *d.Key != k:
 			return false, fmt.Sprintf("key is %q, expected %q", *d.Key, k)
+		}
+	}
+	if len(l.KeyProps) > 0 {
+		doc, err := d.keyDoc()
+		if err != nil {
+			return false, "key: " + err.Error()
+		}
+		for _, p := range l.KeyProps {
+			if why := p.mismatch(doc); why != "" {
+				return false, "key " + strings.Replace(why, "the event's payload", "the key", 1)
+			}
 		}
 	}
 	if len(l.Payload) > 0 {

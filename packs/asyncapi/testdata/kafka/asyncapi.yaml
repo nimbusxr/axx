@@ -1,0 +1,71 @@
+asyncapi: 3.0.0
+info:
+  title: Depot scans
+  version: 1.0.0
+servers:
+  events:
+    host: kafka.parcels.example:9092
+    protocol: kafka
+    bindings:
+      kafka:
+        schemaRegistryUrl: http://schema-registry.parcels.example:8081
+        schemaRegistryVendor: confluent
+channels:
+  scans:
+    address: depot.scans
+    bindings:
+      kafka:
+        topic: depot-scans.v1
+        partitions: 6
+    messages:
+      scanned:
+        name: ShipmentScanned
+        payload:
+          schemaFormat: application/vnd.google.protobuf;version=3
+          schema: |
+            syntax = "proto3";
+            package parcels.scans.v1;
+            import "google/protobuf/timestamp.proto";
+            import "google/type/latlng.proto";
+
+            message Location {
+              string depot = 1;
+              google.type.LatLng position = 2;
+            }
+
+            // A depot's scan of a parcel. @RootNode
+            message ShipmentScanned {
+              string shipment_id = 1;
+              int64 weight_grams = 2;
+              Location location = 3;
+              google.protobuf.Timestamp scanned_at = 4;
+            }
+
+            message Audit {
+              string by = 1;
+            }
+        bindings:
+          kafka:
+            key:
+              type: string
+              pattern: '^[A-Z]{3}\|SHP-[0-9]+$'
+            schemaIdLocation: payload
+  states:
+    address: parcel-state
+    messages:
+      state:
+        name: ParcelState
+        payload:
+          type: object
+          required: [state]
+          properties:
+            state: {type: string}
+        bindings:
+          kafka:
+            key:
+              type: object
+              required: [building, shipmentId]
+              properties:
+                building: {type: string, pattern: '^[A-Z]{3}$'}
+                shipmentId: {type: string}
+            schemaIdLocation: header

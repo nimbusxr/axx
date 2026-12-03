@@ -209,7 +209,7 @@ type registry struct {
 	cl *sr.Client
 
 	mu   sync.Mutex
-	byID map[int]avro.Schema
+	byID map[int]*registered
 	ids  map[string]int
 }
 
@@ -262,12 +262,12 @@ func registryFor(suite *core.Suite, c *clientSpec) (*registry, error) {
 		if err != nil {
 			return nil, err
 		}
-		return &registry{cl: cl, byID: map[int]avro.Schema{}, ids: map[string]int{}}, nil
+		return &registry{cl: cl, byID: map[int]*registered{}, ids: map[string]int{}}, nil
 	})
 }
 
-// schema returns the writer schema with the given ID.
-func (r *registry) schema(ctx context.Context, id int) (avro.Schema, error) {
+// schema returns the schema with the given ID, parsed to read with.
+func (r *registry) schema(ctx context.Context, id int) (*registered, error) {
 	r.mu.Lock()
 	s, ok := r.byID[id]
 	r.mu.Unlock()
@@ -278,12 +278,8 @@ func (r *registry) schema(ctx context.Context, id int) (avro.Schema, error) {
 	if err != nil {
 		return nil, fmt.Errorf("fetching schema %d from the registry: %w", id, err)
 	}
-	if got.Type != sr.TypeAvro {
-		return nil, fmt.Errorf("schema %d is %s, not Avro", id, got.Type)
-	}
-	s, err = parseSchema(got.Schema)
-	if err != nil {
-		return nil, fmt.Errorf("schema %d: %w", id, err)
+	if s, err = r.parseRegistered(ctx, id, got); err != nil {
+		return nil, err
 	}
 	r.mu.Lock()
 	r.byID[id] = s
@@ -291,22 +287,24 @@ func (r *registry) schema(ctx context.Context, id int) (avro.Schema, error) {
 	return s, nil
 }
 
-// writerID returns the schema ID (and the schema to write with) for a value
-// of schema text under subject, following the Confluent serializer:
-// auto.register.schemas first, then use.schema.id, then use.latest.version,
-// and otherwise a lookup of the exact schema.
-func (r *registry) writerID(ctx context.Context, spec registrySpec, subject, text string, local avro.Schema) (int, avro.Schema, error) {
-	cacheKey := subject + "\x00" + text
+// writerID returns the schema ID for a key or a value of schema under
+// subject, following the Confluent serializer: auto.register.schemas first,
+// then use.schema.id, then use.latest.version, and otherwise a lookup of the
+// exact schema. With use.schema.id and use.latest.version it returns the
+// registry's schema too, which an Avro value is written with; otherwise nil,
+// and the value is written with schema.
+func (r *registry) writerID(ctx context.Context, spec registrySpec, subject string, schema sr.Schema) (int, *registered, error) {
+	refs, _ := json.Marshal(schema.References)
+	cacheKey := subject + "\x00" + schema.Schema + "\x00" + string(refs)
 	r.mu.Lock()
 	id, ok := r.ids[cacheKey]
 	r.mu.Unlock()
 	if ok {
-		return id, local, nil
+		return id, nil, nil
 	}
 	if spec.Normalize {
 		ctx = sr.WithParams(ctx, sr.Normalize)
 	}
-	schema := sr.Schema{Schema: text, Type: sr.TypeAvro}
 	switch {
 	case spec.AutoRegister:
 		got, err := r.cl.RegisterSchema(ctx, subject, schema, -1, -1)
@@ -325,7 +323,7 @@ func (r *registry) writerID(ctx context.Context, spec registrySpec, subject, tex
 		if err != nil {
 			return 0, nil, fmt.Errorf("reading the latest schema of subject %s: %w", subject, err)
 		}
-		s, err := parseSchema(got.Schema.Schema)
+		s, err := r.schema(ctx, got.ID)
 		if err != nil {
 			return 0, nil, fmt.Errorf("latest schema of subject %s: %w", subject, err)
 		}
@@ -344,7 +342,7 @@ func (r *registry) writerID(ctx context.Context, spec registrySpec, subject, tex
 	r.mu.Lock()
 	r.ids[cacheKey] = id
 	r.mu.Unlock()
-	return id, local, nil
+	return id, nil, nil
 }
 
 // parseSchema parses Avro schema text in its own cache, so named types of

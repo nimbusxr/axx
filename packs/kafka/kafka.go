@@ -116,9 +116,12 @@ type TopicClient struct {
 
 // Event is a drafted Kafka event.
 type Event struct {
-	Key     *string
-	Headers []Header // unique keys, in the order they were first set
-	Payload string
+	Key *string
+	// KeySchema is the schema file the key is written with, when it has
+	// one of its own: Key is then its JSON.
+	KeySchema string
+	Headers   []Header // unique keys, in the order they were first set
+	Payload   string
 	// Tombstone publishes the event without a value (null), as a compacted
 	// topic's producer deletes its key; Payload is then not sent.
 	Tombstone bool

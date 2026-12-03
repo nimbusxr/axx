@@ -1,12 +1,15 @@
-package grpc
+package protoload
 
 import (
 	"bytes"
 	"encoding/json"
 	"regexp"
 
+	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/reflect/protoregistry"
+	"google.golang.org/protobuf/types/dynamicpb"
 )
 
 // Proto JSON writes a 64-bit integer as a string ("weightGrams": "1200"), for
@@ -17,6 +20,25 @@ import (
 // lacks, stay the strings proto JSON writes.
 
 var integerJSON = regexp.MustCompile(`^"-?[0-9]+"$`)
+
+// MarshalJSON writes a message as proto JSON (Java's JsonFormat: the fields'
+// JSON names, lowerCamelCase), compact, with its fields' default values,
+// and its 64-bit integers, floats and doubles as the numbers they are
+// (typedNumbers): the form the grpc pack's and the kafka pack's checks read
+// a message in. types resolves the messages in its Any fields.
+func MarshalJSON(m proto.Message, types *dynamicpb.Types) ([]byte, error) {
+	b, err := protojson.MarshalOptions{EmitDefaultValues: true, Resolver: types}.Marshal(m)
+	if err != nil {
+		return nil, err
+	}
+	// protojson varies its spacing on purpose; the checks and the reports
+	// read compact JSON.
+	var out bytes.Buffer
+	if err := json.Compact(&out, b); err != nil {
+		return nil, err
+	}
+	return typedNumbers(out.Bytes(), m.ProtoReflect().Descriptor(), types), nil
+}
 
 // typedNumbers rewrites the 64-bit integers, floats and doubles of a message's
 // proto JSON, md's, anywhere in it, keeping everything else as it is. types

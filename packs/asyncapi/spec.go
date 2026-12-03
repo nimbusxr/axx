@@ -8,7 +8,10 @@ import (
 
 	"github.com/iskorotkov/avro/v2"
 	"github.com/santhosh-tekuri/jsonschema/v6"
+	"google.golang.org/protobuf/reflect/protoreflect"
 
+	"github.com/nimbusxr/axx/internal/protoload"
+	_ "github.com/nimbusxr/axx/internal/protoload/googletype" // Google's common types, which a contract's Protobuf may import
 	"github.com/nimbusxr/axx/internal/schemadoc"
 )
 
@@ -27,6 +30,11 @@ type channel struct {
 	res       []*regexp.Regexp // its address, and with its servers' paths before it
 	protocols []string         // the protocols of its servers; empty: any
 	messages  []*message
+	// kafkaTopic and partitions are its Kafka binding's: the topic its
+	// records are on, when not its address, and how many partitions it has
+	// (0: not said).
+	kafkaTopic string
+	partitions int
 }
 
 type message struct {
@@ -34,16 +42,24 @@ type message struct {
 	contentType string
 	payload     *schema // nil: any payload
 	headers     *schema // nil: any headers
+	// key is its Kafka binding's schema of a record's key (nil: any key),
+	// and schemaIDLocation where the binding says a record names its
+	// schema: "payload" (the Confluent wire format) or "header".
+	key              *schema
+	schemaIDLocation string
 }
 
 // schema is a message's payload or headers schema, in the format the
 // document gives it in.
 type schema struct {
-	format string // "json" or "avro"
+	format string // "json", "avro" or "protobuf"
 	json   *jsonschema.Schema
 	avro   avro.Schema
-	raw    any // the schema as the document gives it
-	where  string
+	// proto is a Protobuf schema's file, and md the message it is.
+	proto *protoload.Set
+	md    protoreflect.MessageDescriptor
+	raw   any // the schema as the document gives it
+	where string
 }
 
 // load reads and reduces an AsyncAPI document.
@@ -150,6 +166,9 @@ func (r *reducer) channel2(address string, ch schemadoc.Node) (*channel, error) 
 		on = append(on, r.servers[name])
 	}
 	r.on(c, on)
+	if err := r.kafkaChannel(c, ch); err != nil {
+		return nil, err
+	}
 	seen := map[string]bool{}
 	for _, op := range []string{"publish", "subscribe"} {
 		m := ch.Get(op).Get("message")
@@ -194,6 +213,9 @@ func (r *reducer) channel3(id string, ch schemadoc.Node) (*channel, error) {
 		on = append(on, info)
 	}
 	r.on(c, on)
+	if err := r.kafkaChannel(c, ch); err != nil {
+		return nil, err
+	}
 	msgs := ch.Get("messages")
 	for _, name := range msgs.Keys() {
 		msg, err := r.message(msgs.Get(name), name)
@@ -224,7 +246,48 @@ func (r *reducer) message(n schemadoc.Node, name string) (*message, error) {
 	if msg.headers, err = r.schema(m.Get("headers"), ""); err != nil {
 		return nil, fmt.Errorf("the headers of %s: %w", msg.name, err)
 	}
+	kafka, err := r.kafkaBinding(m)
+	if err != nil {
+		return nil, fmt.Errorf("the Kafka binding of %s: %w", msg.name, err)
+	}
+	if msg.key, err = r.schema(kafka.Get("key"), ""); err != nil {
+		return nil, fmt.Errorf("the Kafka key of %s: %w", msg.name, err)
+	}
+	msg.schemaIDLocation = strings.ToLower(kafka.Str("schemaIdLocation"))
 	return msg, nil
+}
+
+// kafkaBinding is the Kafka binding of a channel or a message, or a node of
+// nothing.
+func (r *reducer) kafkaBinding(n schemadoc.Node) (schemadoc.Node, error) {
+	b := n.Get("bindings")
+	if b.V == nil {
+		return b, nil
+	}
+	b, err := r.l.Deref(b)
+	if err != nil {
+		return b, err
+	}
+	k := b.Get("kafka")
+	if k.V == nil {
+		return k, nil
+	}
+	return r.l.Deref(k)
+}
+
+// kafkaChannel reads a channel's Kafka binding: its topic and partitions.
+func (r *reducer) kafkaChannel(c *channel, ch schemadoc.Node) error {
+	kafka, err := r.kafkaBinding(ch)
+	if err != nil {
+		return fmt.Errorf("its Kafka binding: %w", err)
+	}
+	c.kafkaTopic = kafka.Str("topic")
+	if n, ok := kafka.Get("partitions").V.(json.Number); ok {
+		if v, err := n.Int64(); err == nil && v > 0 {
+			c.partitions = int(v)
+		}
+	}
+	return nil
 }
 
 // schema compiles a payload or headers schema; a 3.x multi-format schema
@@ -260,8 +323,23 @@ func (r *reducer) schema(n schemadoc.Node, format string) (*schema, error) {
 			return nil, fmt.Errorf("the Avro schema at %s: %w", d.Ref(), err)
 		}
 		return &schema{format: kind, avro: s, raw: d.V, where: d.Ref()}, nil
+	case "protobuf":
+		// AsyncAPI inlines a non-JSON schema as text.
+		text, ok := d.V.(string)
+		if !ok {
+			return nil, fmt.Errorf("the Protobuf schema at %s is not the text of a .proto: AsyncAPI inlines it as a string", d.Ref())
+		}
+		set, err := protoload.CompileSources(map[string]string{"payload.proto": text}, "payload.proto", true)
+		if err != nil {
+			return nil, fmt.Errorf("the Protobuf schema at %s: %w", d.Ref(), err)
+		}
+		md, err := protoload.RootMessage(set.Main())
+		if err != nil {
+			return nil, fmt.Errorf("the Protobuf schema at %s: %w", d.Ref(), err)
+		}
+		return &schema{format: kind, proto: set, md: md, raw: d.V, where: d.Ref()}, nil
 	}
-	return nil, nil // a format the checks do not read: Protobuf, RAML...
+	return nil, nil // a format the checks do not read: RAML, XSD...
 }
 
 // formatOf is how a schemaFormat's schemas are read: "json", "avro", or
@@ -274,6 +352,8 @@ func formatOf(format string) string {
 		return "json"
 	case "application/vnd.apache.avro", "application/vnd.apache.avro+json", "application/vnd.apache.avro+yaml":
 		return "avro"
+	case "application/vnd.google.protobuf":
+		return "protobuf"
 	}
 	return ""
 }

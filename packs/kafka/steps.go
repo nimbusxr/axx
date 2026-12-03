@@ -157,6 +157,62 @@ func steps() []core.StepDef {
 			},
 		},
 		{
+			ID: "kafka.event.key.schema", Keyword: "Given",
+			Expr: "the[[ {ordinal} ordered]] {word} kafka event key schema is {filepath}" + serviceSuffix,
+			Doc: "Give a drafted event's key a schema of its own, which the key is written with: an Avro schema (`.avsc`), a JSON Schema (`.json`), " +
+				"or a Protobuf file (`.proto`) with the message after a `#` when it has several.\n\n" +
+				"- The key's properties come from `key properties are:`, as JSON: an Avro key in Avro's JSON encoding, a Protobuf key in proto JSON.\n" +
+				"- The topic client's `producer.key.serializer` must be the Confluent serializer of the schema's kind; the key's subject is `<topic>-key`, " +
+				"or the schema's name with `producer.key.subject.name.strategy`.\n" +
+				"- " + ordinalDoc,
+			Examples: []string{
+				"Given the depot-scans kafka event key schema is schemas/scan.proto#ScanKey",
+				"Given the 2nd ordered depot-scans kafka event key schema is schemas/scan-key.avsc on the events kafka service",
+			},
+			Run: func(sc *core.Scenario, a core.Args) error {
+				tc, ev, err := eventAndClient(sc, a, 0, 1, 3)
+				if err != nil {
+					return err
+				}
+				if _, err := parseRef(a.String(2)); err != nil {
+					return err
+				}
+				tc.mu.Lock()
+				ev.KeySchema = a.String(2)
+				tc.mu.Unlock()
+				return nil
+			},
+		},
+		{
+			ID: "kafka.event.key.properties", Keyword: "Given", Arg: core.ArgTable,
+			Expr: "the[[ {ordinal} ordered]] {word} kafka event key properties" + serviceSuffix + " are:",
+			Doc: "Set the properties of a drafted event's key, a JSON object, for a key with a schema of its own (`key schema is`).\n\n" +
+				"- The key is built in the order of the rows: a JSON key's bytes, which the default partitioner hashes, follow it.\n" +
+				"- A key that is already a JSON object keeps its other properties.\n" +
+				"- " + ordinalDoc,
+			Table: &core.TableDoc{
+				Columns: []string{"property", "value"},
+				Note:    "A row sets a property of the key (`building`, or `location.depot` in an object of it) to the value, as written; `undefined` removes it.",
+				Values:  core.JSONValues, Undefined: true,
+			},
+			Examples: []string{
+				"Given the depot-scans kafka event key properties are:\n" +
+					"  | building   | LEJ      |\n" +
+					"  | shipmentId | SHP-4101 |",
+				"Given the 2nd ordered depot-scans kafka event key properties on the events kafka service are:\n" +
+					"  | building | HAM |",
+			},
+			Run: func(sc *core.Scenario, a core.Args) error {
+				tc, ev, err := eventAndClient(sc, a, 0, 1, 2)
+				if err != nil {
+					return err
+				}
+				tc.mu.Lock()
+				defer tc.mu.Unlock()
+				return setKeyProperties(ev, a.Table)
+			},
+		},
+		{
 			ID: "kafka.event.headers", Keyword: "Given", Arg: core.ArgTable,
 			Expr: "the[[ {ordinal} ordered]] {word} kafka event headers" + serviceSuffix + " are:",
 			Doc:  "Set headers of a drafted event. " + ordinalDoc,
@@ -348,14 +404,20 @@ func steps() []core.StepDef {
 		{
 			ID: "kafka.event.publish.schema", Keyword: "When",
 			Expr: "the[[ {ordinal} ordered]] {word} kafka event is published using schema {filepath}" + serviceSuffix,
-			Doc: "Publish a drafted event as Confluent Avro, with an `.avsc` schema file.\n\n" +
-				"- The payload, Avro's JSON encoding of the record, is read with the schema; a payload that does not fit it fails the step with the JSONPath of the mismatch.\n" +
-				"- The schema is registered, or looked up, in the Schema Registry under the subject of `value.subject.name.strategy`, `<topic>-value` by default.\n" +
-				"- The record is written as magic byte 0, the schema ID and the Avro binary.\n" +
-				"- The topic client needs `producer.value.serializer=io.confluent.kafka.serializers.KafkaAvroSerializer` and `producer.schema.registry.url`.\n" +
+			Doc: "Publish a drafted event in a schema, as Confluent's serializer of its kind writes it: an Avro schema (`.avsc`), a JSON Schema (`.json`), " +
+				"or a Protobuf file (`.proto`), with the message to write after a `#` when the file has several (`scan.proto#ShipmentScanned`).\n\n" +
+				"- The payload is read with the schema, and one that does not fit it fails the step: Avro's JSON encoding of the record (with the JSONPath of a mismatch), " +
+				"the JSON of a JSON Schema (checked against it with `producer.json.fail.invalid.schema=true`, as Java does), or a Protobuf message in proto JSON.\n" +
+				"- The schema is registered, or looked up, in the Schema Registry under the subject of `value.subject.name.strategy`, `<topic>-value` by default; " +
+				"the files a `.proto` imports first, under their import paths, but for the well-known types (`google/protobuf/*`, `google/type/*`), which the registry knows.\n" +
+				"- The record is written as magic byte 0, the schema ID and the Avro binary, the compact JSON, or Protobuf's message indexes and binary.\n" +
+				"- The topic client needs the Confluent serializer of the schema's kind in `producer.value.serializer` " +
+				"(`KafkaAvroSerializer`, `KafkaJsonSchemaSerializer`, `KafkaProtobufSerializer`) and `producer.schema.registry.url`.\n" +
 				"- " + ordinalDoc,
 			Examples: []string{
 				"When the depot-scans kafka event is published using schema schemas/depot-scan.avsc",
+				"When the depot-scans kafka event is published using schema schemas/depot-scan.schema.json",
+				"When the depot-scans kafka event is published using schema schemas/scans.proto#ShipmentScanned",
 				"When the 2nd ordered depot-scans kafka event is published using schema schemas/depot-scan.avsc on the events kafka service",
 			},
 			Run: func(sc *core.Scenario, a core.Args) error {
@@ -363,7 +425,7 @@ func steps() []core.StepDef {
 				if err != nil {
 					return err
 				}
-				return tc.publishAvro(sc, ev, a.String(2))
+				return tc.publishWithSchema(sc, ev, a.String(2))
 			},
 		},
 		{
@@ -399,6 +461,41 @@ func steps() []core.StepDef {
 			Run: func(sc *core.Scenario, a core.Args) error {
 				return consume(sc, a, 3, false, func(l *label) error {
 					l.Keys = append(l.Keys, a.String(2))
+					return nil
+				})
+			},
+		},
+		{
+			ID: "kafka.consumed.key.properties", Keyword: "Then", Arg: core.ArgTable,
+			Expr: "the {word} kafka event named {word} key properties" + serviceSuffix + " are:",
+			Doc:  "Expect properties of the label's record key, a key with a schema of its own read as JSON (`consumer.key.deserializer`), or a key that is JSON text.\n\n" + consumeDoc,
+			Table: &core.TableDoc{
+				Columns: []string{"JSONPath", "value"},
+				Note:    "A row expects the property of the key at the JSONPath to have the value.",
+				Values:  core.JSONValues, Undefined: true,
+			},
+			Examples: []string{
+				"Then the depot-scans kafka event named scanned key properties are:\n" +
+					"  | building   | LEJ      |\n" +
+					"  | shipmentId | SHP-4101 |",
+				"Then the depot-scans kafka event named scanned key properties on the events kafka service are:\n" +
+					"  | $.building | LEJ |",
+			},
+			Run: func(sc *core.Scenario, a core.Args) error {
+				pairs, err := a.Table.Pairs()
+				if err != nil {
+					return err
+				}
+				var ms []payloadMatcher
+				for _, p := range pairs {
+					m, err := newPayloadMatcher(p.Key, p.Value, p.Null)
+					if err != nil {
+						return err
+					}
+					ms = append(ms, m)
+				}
+				return consume(sc, a, 2, false, func(l *label) error {
+					l.KeyProps = append(l.KeyProps, ms...)
 					return nil
 				})
 			},
