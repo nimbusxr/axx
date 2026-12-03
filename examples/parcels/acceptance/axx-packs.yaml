@@ -42,3 +42,4 @@ packs:
   - models-web
   - demo
   - demo-studio
+  - ./depots

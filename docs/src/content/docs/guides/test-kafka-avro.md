@@ -1,9 +1,9 @@
 ---
-title: Test Kafka with Avro
-description: Configure Kafka topic clients, build and publish Avro events with a Schema Registry, verify consumed events, and address several events or clusters in one scenario.
+title: Test Kafka
+description: Configure Kafka topic clients, publish events in Avro, JSON Schema or Protobuf through a Schema Registry, give keys schemas of their own, verify consumed events and their metadata, and address several events or clusters in one scenario.
 ---
 
-The Kafka steps publish the events your service consumes and check the events it produces, with Avro and a Schema Registry or as plain text.
+The Kafka steps publish the events your service consumes and check the events it produces: as plain text, or in Avro, JSON Schema or Protobuf through a Schema Registry.
 
 ## Register the cluster and a topic client
 
@@ -21,7 +21,7 @@ Background:
 
 The service consumes depot scans, so the suite publishes to `depot-scans`; it announces registered parcels on `parcel-events`, so the suite reads that topic. A topic the suite both publishes to and reads takes both sets of properties.
 
-An `asyncapi` row on the service names the AsyncAPI document its topics' events follow: every event a scenario publishes, and every event a check consumes, is checked against it, Avro events in Avro's JSON encoding ([Validate against AsyncAPI](/guides/validate-asyncapi/)).
+An `asyncapi` row on the service names the AsyncAPI document its topics' events follow: every event a scenario publishes, and every event a check consumes, is checked against it, with its key and the document's Kafka bindings ([Validate against AsyncAPI](/guides/validate-asyncapi/)).
 
 The topic client's properties use the Kafka client property names, prefixed with `producer.` or `consumer.`. Axx translates them to its own Go client, so you do not need a JVM; the [Kafka pack reference](/references/packs/kafka/) lists every property it understands. Consumer group settings (`group.id`, `enable.auto.commit`) have no effect, because Axx reads topics without a group.
 
@@ -75,13 +75,138 @@ When the depot-scans kafka event is published using schema schemas/depot-scan.av
 
 The payload is read with the Avro schema (`.avsc`, resolved against `resources`), the schema is registered under `<topic>-value` (or looked up, with `producer.auto.register.schemas=false`), and the record is sent in the Confluent wire format with the key and headers you set. A payload that does not fit the schema fails with the path of the mismatch, such as `$.location: expected string, got number 5`.
 
-To publish without Avro (plain text or JSON), a topic client with the default configuration is enough: its `StringSerializer` sends the payload as text. Every event needs a topic client for its topic:
+To publish without a schema (plain text or JSON), a topic client with the default configuration is enough: its `StringSerializer` sends the payload as text. Every event needs a topic client for its topic:
 
 ```gherkin
 Given the delivery-notifications kafka topic client
 And a delivery-notifications kafka event
 And the delivery-notifications kafka event payload is a kafka/delivery-notification.json resource
 When the delivery-notifications kafka event is published
+```
+
+## Publish with JSON Schema or Protobuf
+
+The same step publishes with any of Confluent's three kinds of schema. The schema file's extension says which kind it is:
+
+| Schema | File | `producer.value.serializer` | The payload file holds |
+| --- | --- | --- | --- |
+| Avro | `.avsc` | `io.confluent.kafka.serializers.KafkaAvroSerializer` | Avro's JSON encoding |
+| JSON Schema | `.json` | `io.confluent.kafka.serializers.json.KafkaJsonSchemaSerializer` | the JSON |
+| Protobuf | `.proto` | `io.confluent.kafka.serializers.protobuf.KafkaProtobufSerializer` | the message as proto JSON |
+
+To publish a Protobuf event:
+
+1. Give the topic client the Protobuf serializer and the Schema Registry:
+
+   ```gherkin
+   Given a depot-scans kafka topic client with the following properties:
+     | producer.value.serializer    | io.confluent.kafka.serializers.protobuf.KafkaProtobufSerializer |
+     | producer.schema.registry.url | http://${sys:local.host}:9081                                   |
+   ```
+
+2. Publish the event with the `.proto` file. When the file defines several messages, name the one to write after a `#`:
+
+   ```gherkin
+   When the depot-scans kafka event is published using schema schemas/scans.proto#ShipmentScanned
+   ```
+
+What happens to a Protobuf event:
+
+- **The payload** is the message in proto JSON. A field can go by its JSON name (`shipmentId`) or its own (`shipment_id`). A payload with a field the message doesn't have, or a value of the wrong type, fails the step before anything is sent.
+- **The files it imports** are registered first, each under its import path, as Confluent's serializer does. The well-known types (`google/protobuf/*`, `google/type/*`) are left out, because the Schema Registry already knows them. An import is looked for next to the `.proto`, then in the project.
+- **The record** is written in Confluent's wire format: magic byte 0, the schema ID, the message's place in its file, and the message.
+
+A JSON Schema event works the same way, with a `.json` schema and the payload as plain JSON. As in Java, the payload is only checked against the schema when the topic client sets `producer.json.fail.invalid.schema` to `true`.
+
+## Read records in a schema
+
+The consumer checks read a topic's records with the deserializer of the topic client's `consumer.value.deserializer`, and the schema each record names in the Schema Registry:
+
+| `consumer.value.deserializer` | The payload checks read |
+| --- | --- |
+| `io.confluent.kafka.serializers.KafkaAvroDeserializer` | Avro's text form of the record, as Java prints it |
+| `io.confluent.kafka.serializers.json.KafkaJsonSchemaDeserializer` | the JSON |
+| `io.confluent.kafka.serializers.protobuf.KafkaProtobufDeserializer` | proto JSON, as Java's `JsonFormat` prints it, with two differences |
+
+For Protobuf, the field names are the JSON names (`shipmentId`), and a field left at its default value is shown with it (`0`, `""`, `[]`). The two differences from Java's printer: a 64-bit integer is a number (`1200`, not `"1200"`), and a whole `double` is a decimal (`6.0`), so that a check compares them as the numbers they are.
+
+## Give a key its own schema
+
+A key that is text needs nothing more than `the depot-scans kafka event key is LEJ|SHP-4101`. A key with a schema of its own is built from its properties:
+
+```gherkin
+Given a depot-scans kafka event
+And the depot-scans kafka event key schema is schemas/scans.proto#ScanKey
+And the depot-scans kafka event key properties are:
+  | building   | LEJ      |
+  | shipmentId | SHP-4101 |
+```
+
+- **The schema** is an `.avsc`, a `.json` or a `.proto` file, as for a payload. The topic client's `producer.key.serializer` must be the Confluent serializer of the same kind.
+- **The properties** are set in the order of the rows. A JSON key's bytes follow that order, and the default partitioner hashes those bytes.
+- **The subject** is `<topic>-key`, or the schema's name with `producer.key.subject.name.strategy`.
+
+To check the key of a record your service published, read it with the matching `consumer.key.deserializer` and check its properties:
+
+```gherkin
+Then the depot-scans kafka event named scanned key properties are:
+  | building   | LEJ      |
+  | shipmentId | SHP-4101 |
+```
+
+## Check a record's metadata
+
+A record's metadata says where it landed and when. Check it as Java's `ConsumerRecord` names it:
+
+```gherkin
+Then the depot-scans kafka event named scanned key is LEJ|SHP-4101
+And the depot-scans kafka event named scanned metadata is:
+  | partition     | 2          |
+  | timestampType | CreateTime |
+```
+
+The fields are `topic`, `partition`, `offset`, `timestamp`, `timestampType`, `leaderEpoch`, `serializedKeySize` and `serializedValueSize`, and the Schema Registry IDs `keySchemaId` and `valueSchemaId`. A `timestamp` is a number of milliseconds since 1970, or a time as text (`2026-03-14T09:30:00Z`). A misspelled field fails the step and names the nearest one.
+
+An offset depends on everything published to the partition before, so a check of one breaks easily: check it only when the scenario owns the topic.
+
+## Choose where and when an event is published
+
+A drafted event's metadata sets its partition and its timestamp, as Java's `ProducerRecord` takes them:
+
+```gherkin
+Given the depot-scans kafka event metadata is:
+  | partition | 2                    |
+  | timestamp | 2026-03-14T09:30:00Z |
+```
+
+Without them, the producer's partitioner picks the partition, and the event has the time it is published. A broker refuses a timestamp too far from its own clock: Kafka 4 refuses one more than an hour ahead (`log.message.timestamp.after.max.ms`).
+
+## Delete a key with a tombstone
+
+A compacted topic deletes a key when it gets a record with that key and no value, a tombstone:
+
+```gherkin
+Given a parcel-state kafka event
+And the parcel-state kafka event key is LEJ|SHP-4101
+And the parcel-state kafka event payload is null
+When the parcel-state kafka event is published
+```
+
+To check that your service published a tombstone, check that the record has no value:
+
+```gherkin
+Then the parcel-state kafka event named deleted key is LEJ|SHP-4101
+And the parcel-state kafka event named deleted metadata is:
+  | serializedValueSize | -1 |
+```
+
+## Use your own partitioner
+
+When your services use a partitioner class of their own, a pack of your project runs a Go version of it under the same class name ([Run your own partitioner](/guides/write-custom-steps/#run-your-own-partitioner)). The topic client then names the class as your service's configuration does:
+
+```gherkin
+Given a depot-scans kafka topic client with the following properties:
+  | producer.partitioner.class | com.parcels.kafka.BuildingPartitioner |
 ```
 
 ## Verify consumed events

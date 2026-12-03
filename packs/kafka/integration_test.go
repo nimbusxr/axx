@@ -25,8 +25,10 @@ import (
 )
 
 // startCluster runs a single-node KRaft broker and a Confluent Schema
-// Registry on one Docker network, like examples/parcels/infra.
-func startCluster(t *testing.T) (brokers, registry string) {
+// Registry on one Docker network, like examples/parcels/infra. The registry's
+// container has Confluent's console producers and consumers, which reach the
+// broker at kafka:9094.
+func startCluster(t *testing.T) (brokers, registry string, registryContainer testcontainers.Container) {
 	t.Helper()
 	ctx := context.Background()
 	nw, err := network.New(ctx)
@@ -98,7 +100,7 @@ func startCluster(t *testing.T) (brokers, registry string) {
 	t.Cleanup(func() { _ = reg.Terminate(ctx) })
 	host, _ := reg.Host(ctx)
 	rp, _ := reg.MappedPort(ctx, "8081/tcp")
-	return fmt.Sprintf("127.0.0.1:%d", port), fmt.Sprintf("http://%s:%s", host, rp.Port())
+	return fmt.Sprintf("127.0.0.1:%d", port), fmt.Sprintf("http://%s:%s", host, rp.Port()), reg
 }
 
 const missionSchema = `{
@@ -118,7 +120,7 @@ const missionPayload = `{"event_type": "mission_created", "mission_id": "m-templ
   "destination": "Mars", "timestamp": "2025-06-15T10:00:00Z", "crew": ["ann", "bo"], "metadata": {"string": "{\"priority\": \"high\"}"}}`
 
 func TestAgainstRealKafka(t *testing.T) {
-	brokers, registryURL := startCluster(t)
+	brokers, registryURL, _ := startCluster(t)
 	h := newHarness(t, `{"timeout": "30s"}`)
 	h.file("schemas/mission-event.avsc", missionSchema)
 	h.file("kafka/mission-created.json", missionPayload)

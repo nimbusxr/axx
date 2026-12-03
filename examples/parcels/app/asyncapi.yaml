@@ -3,8 +3,8 @@ info:
   title: Parcels events
   version: 1.0.0
   description: >-
-    The messages the parcels service sends and hears: the ParcelRegistered event of every
-    registered parcel and the depots' scans on Kafka, the label print jobs and the printers'
+    The messages the parcels service sends and hears: the ParcelRegistered event and the state
+    of every registered parcel, and the depots' scans and weighings on Kafka, the label print jobs and the printers'
     reports over AMQP, the handheld scanners' scans and alerts over MQTT, the couriers'
     delivery confirmations and the tracking updates on NATS, and a parcel's latest scan for
     the tracking page (a websocket) and the shops' systems (an event stream).
@@ -43,6 +43,25 @@ channels:
     servers: [{$ref: '#/servers/events'}]
     messages:
       depotScan: {$ref: '#/components/messages/depotScan'}
+  parcelState:
+    address: parcel-state
+    description: >-
+      Each registered parcel's state, keyed by its reference; a compacted topic, where a
+      cancelled parcel's key gets a tombstone.
+    servers: [{$ref: '#/servers/events'}]
+    messages:
+      parcelState: {$ref: '#/components/messages/parcelState'}
+  depotWeighings:
+    address: depot-weighings
+    description: >-
+      The depots' scales' weighings, keyed by the depot's building and the parcel's reference,
+      and partitioned by building, so that a building's weighings are read in order.
+    servers: [{$ref: '#/servers/events'}]
+    bindings:
+      kafka:
+        partitions: 6
+    messages:
+      parcelWeighed: {$ref: '#/components/messages/parcelWeighed'}
 
   labels:
     address: labels
@@ -200,6 +219,45 @@ components:
               type: {type: enum, name: ScanStatus, symbols: [PICKED_UP, IN_TRANSIT, OUT_FOR_DELIVERY, DELIVERED, EXCEPTION]}
             - {name: location, type: string}
             - {name: scannedAt, type: string}
+    parcelState:
+      name: parcelState
+      title: ParcelState
+      payload:
+        type: object
+        required: [reference, state]
+        additionalProperties: false
+        properties:
+          reference: {type: string}
+          state: {type: string, enum: [REGISTERED]}
+          serviceLevel: {type: string}
+      bindings:
+        kafka:
+          key: {type: string, pattern: '^PX-[A-Z0-9-]+$'}
+          schemaIdLocation: payload
+    parcelWeighed:
+      name: parcelWeighed
+      title: ParcelWeighed
+      payload:
+        schemaFormat: application/vnd.google.protobuf;version=3
+        schema: |
+          syntax = "proto3";
+          package parcels.depots.v1;
+
+          // A parcel a depot's scale weighed.
+          message ParcelWeighed {
+            int64 weight_grams = 1;
+            string scale = 2;
+          }
+      bindings:
+        kafka:
+          key:
+            type: object
+            required: [building, reference]
+            additionalProperties: false
+            properties:
+              building: {type: string, pattern: '^[A-Z]{3}$'}
+              reference: {type: string, pattern: '^PX-[A-Z0-9-]+$'}
+          schemaIdLocation: payload
 
     printJob:
       name: printJob

@@ -144,7 +144,7 @@ func adminCancel(ctx context.Context, svc *service, refs []string, out, errOut i
 			fmt.Fprintf(errOut, "cancelling %s failed: %v\n", ref, err)
 			code = max(code, 1)
 		default:
-			svc.callOffCollection(ctx, cancelled)
+			svc.parcelCancelled(ctx, cancelled)
 			fmt.Fprintf(out, "cancelled %s\n", ref)
 		}
 	}

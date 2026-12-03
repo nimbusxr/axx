@@ -134,6 +134,9 @@ func (s *service) register(ctx context.Context, r registration) (*Parcel, error)
 	if err := s.events.publishRegistered(ctx, ev); err != nil {
 		s.log.Error("publishing ParcelRegistered failed", "reference", p.Reference, "err", err)
 	}
+	if err := s.events.publishState(ctx, p); err != nil {
+		s.log.Error("publishing the parcel's state failed", "reference", p.Reference, "err", err)
+	}
 	if err := s.printing.printJob(ctx, p); err != nil {
 		s.log.Error("sending the label to the printers failed", "reference", p.Reference, "err", err)
 	}
@@ -443,8 +446,17 @@ func (s *service) remove(w http.ResponseWriter, r *http.Request) {
 	if s.notFound(w, r, err) {
 		return
 	}
-	s.callOffCollection(r.Context(), cancelled)
+	s.parcelCancelled(r.Context(), cancelled)
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// parcelCancelled deletes a cancelled parcel's state from the parcel-state
+// topic, with a tombstone, and calls off its collection.
+func (s *service) parcelCancelled(ctx context.Context, p *Parcel) {
+	if err := s.events.publishStateDeleted(ctx, p.Reference); err != nil {
+		s.log.Error("deleting the parcel's state failed", "reference", p.Reference, "err", err)
+	}
+	s.callOffCollection(ctx, p)
 }
 
 // callOffCollection tells the courier that a cancelled express parcel,

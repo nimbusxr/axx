@@ -1,0 +1,17 @@
+// What the depots' scales publish on depot-weighings: a ParcelWeighed
+// message, keyed by a WeighingKey.
+syntax = "proto3";
+
+package parcels.depots.v1;
+
+// A parcel a depot's scale weighed.
+message ParcelWeighed {
+  int64 weight_grams = 1;
+  string scale = 2;
+}
+
+// The key of a weighing: the depot's building and the parcel.
+message WeighingKey {
+  string building = 1;
+  string reference = 2;
+}

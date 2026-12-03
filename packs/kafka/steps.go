@@ -50,13 +50,16 @@ func (pack) Manifest() core.Manifest {
 }
 
 func packDoc() string {
-	return "Publish events to Kafka topics (plain text or Confluent Avro through a Schema Registry) and assert on the records of a topic.\n\n" +
+	return "Publish events to Kafka topics (plain text, or Confluent Avro, JSON Schema or Protobuf through a Schema Registry) and assert on the records of a topic: their keys, payloads, headers and metadata.\n\n" +
 		"A **kafka service** names a cluster; a **topic client** gives one topic its producer and consumer configuration, written as " +
 		"Java client properties (`producer.*`, `consumer.*`); **kafka events** are drafts (key, headers, payload) you build and then " +
 		"publish; a **named kafka event** (`the parcel-events kafka event named registered ...`) is an expectation that one record of the topic must meet.\n\n" +
 		"Consumer assertions scan every record of the topic from its first offset, re-checking for up to 30 seconds as records arrive. " +
 		"Avro values are read through Apache Avro's text form of them (GenericData.toString), which reads as JSON, so JSONPath expectations such as " +
-		"`$.reference` work on Avro records as on JSON, with their types; union values appear without their wrapper.\n\n" +
+		"`$.reference` work on Avro records as on JSON, with their types; union values appear without their wrapper. JSON Schema values are read as their JSON, " +
+		"and Protobuf values as proto JSON (the fields' JSON names, their default values shown, 64-bit integers as numbers).\n\n" +
+		"A key is text, or has a schema of its own (`key schema is`), built from its properties. A record's metadata (partition, offset, timestamp...) is checked as Java's ConsumerRecord names it, " +
+		"and a drafted event's partition and timestamp can be set. A project's pack runs its own partitioner class (`kafka.RegisterPartitioner`).\n\n" +
 		"**Configuration** (`packs.kafka` in axx.yaml): `timeout` (default `30s`), `maxRecords` kept per topic (default 100000), " +
 		"`lenientUnions` (accept Avro union values without their `{\"<branch>\": value}` wrapper when exactly one branch fits).\n\n" +
 		"**Client properties.** A topic client's table takes Java Kafka client properties, prefixed `producer.` or `consumer.`: " +
@@ -381,15 +384,16 @@ func steps() []core.StepDef {
 			Expr: "the[[ {ordinal} ordered]] {word} kafka event metadata" + serviceSuffix + " is:",
 			Doc: "Set the partition or the timestamp of a drafted event, as a ProducerRecord takes them.\n\n" +
 				"- Without a partition, the producer's partitioner picks one; without a timestamp, the event has the time it is published.\n" +
+				"- A broker refuses a timestamp too far from its clock (`log.message.timestamp.before.max.ms`, `log.message.timestamp.after.max.ms`): Kafka 4 one more than an hour ahead.\n" +
 				"- The broker gives the rest of a record's metadata, which `the {word} kafka event named {word} metadata is:` checks.\n" +
 				"- " + ordinalDoc,
 			Table: metadataTable(true),
 			Examples: []string{
 				"Given the depot-scans kafka event metadata is:\n" +
-					"  | partition | 2                      |\n" +
-					"  | timestamp | \"2027-03-14T09:30:00Z\" |",
+					"  | partition | 2                    |\n" +
+					"  | timestamp | 2026-03-14T09:30:00Z |",
 				"Given the 2nd ordered depot-scans kafka event metadata on the events kafka service is:\n" +
-					"  | timestamp | 1805016600000 |",
+					"  | timestamp | 1773480600000 |",
 			},
 			Run: func(sc *core.Scenario, a core.Args) error {
 				tc, ev, err := eventAndClient(sc, a, 0, 1, 2)

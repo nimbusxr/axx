@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/iskorotkov/avro/v2"
+	"github.com/twmb/franz-go/pkg/kerr"
 	"github.com/twmb/franz-go/pkg/kgo"
 	"github.com/twmb/franz-go/pkg/sr"
 
@@ -388,6 +389,11 @@ func (tc *TopicClient) produce(sc *core.Scenario, ev *Event, value []byte, info 
 	}
 	res, err := prod.ProduceSync(sc.Context(), rec).First()
 	if err != nil {
+		if ev.Timestamp != nil && errors.Is(err, kerr.InvalidTimestamp) {
+			return fmt.Errorf("publishing the %s kafka event: %w: the broker refuses a timestamp this far from its clock (%s); "+
+				"its log.message.timestamp.before.max.ms and log.message.timestamp.after.max.ms say how far, and Kafka 4 refuses one more than an hour ahead",
+				tc.Topic, err, ev.Timestamp.Format(time.RFC3339))
+		}
 		return fmt.Errorf("publishing the %s kafka event: %w", tc.Topic, err)
 	}
 	info.Partition, info.Offset = res.Partition, res.Offset

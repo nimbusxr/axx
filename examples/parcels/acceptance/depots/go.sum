@@ -1,0 +1,3 @@
+github.com/nimbusxr/axx v0.8.3/go.mod h1:dXAnUwzbgJrxsvkPgBapAZLVv2fi/MLtDJa0KjhpSf0=
+github.com/twmb/franz-go/pkg/sr v1.9.0/go.mod h1:0e5hm0JSPT4vq7CDAvOLpaKuGAVrV06sWS34RnpRfz4=
+google.golang.org/protobuf v1.36.12/go.mod h1:HTf+CrKn2C3g5S8VImy6tdcUvCska2kB7j23XfzDpco=

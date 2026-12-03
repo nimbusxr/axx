@@ -39,9 +39,9 @@ var metadataFields = []metadataField{
 		value: func(r *record, _ *decoded) string { return strconv.FormatInt(r.Offset, 10) },
 	},
 	{
-		Name: "timestamp", Takes: "the record's timestamp: a number of milliseconds since 1970, as Java's `timestamp()`, or a time as text, `\"2027-03-14T09:30:00Z\"`",
+		Name: "timestamp", Takes: "the record's timestamp: a number of milliseconds since 1970, as Java's `timestamp()`, or a time as text, `2026-03-14T09:30:00Z`",
 		value: func(r *record, _ *decoded) string { return strconv.FormatInt(r.Timestamp.UnixMilli(), 10) },
-		Draft: "the event's timestamp, a number of milliseconds since 1970 or a time as text (`\"2027-03-14T09:30:00Z\"`), in place of the time it is published",
+		Draft: "the event's timestamp, a number of milliseconds since 1970 or a time as text (`2026-03-14T09:30:00Z`), in place of the time it is published",
 	},
 	{
 		Name: "timestampType", Takes: "`CreateTime`, the producer's timestamp, or `LogAppendTime`, the broker's",
@@ -169,7 +169,7 @@ func (m metadataMatcher) mismatch(r *record, d *decoded) string {
 func parseTime(s string) (time.Time, error) {
 	at, err := time.Parse(time.RFC3339Nano, strings.TrimSpace(s))
 	if err != nil {
-		return time.Time{}, fmt.Errorf("timestamp %q is no time: write it as 2027-03-14T09:30:00Z, or as a number of milliseconds since 1970", s)
+		return time.Time{}, fmt.Errorf("timestamp %q is no time: write it as 2026-03-14T09:30:00Z, or as a number of milliseconds since 1970", s)
 	}
 	return at, nil
 }
