@@ -40,7 +40,7 @@ const NO_GO =
   'Stopping at breakpoints in step code needs the Go extension (golang.go), which provides the Go debugger. Debug runs the scenarios without it.';
 const TRACE_SITE = 'https://trace.playwright.dev';
 
-type Mode = 'run' | 'debug' | 'watch' | 'coverage';
+type Mode = 'run' | 'debug' | 'watch' | 'coverage' | 'fresh';
 
 interface ItemData {
   kind: GherkinNode['kind'] | 'step';
@@ -117,6 +117,8 @@ export class AxxTests implements vscode.Disposable {
       this.controller.createRunProfile('Run', vscode.TestRunProfileKind.Run, (r, t) => this.run(r, t, 'run'), true),
       this.controller.createRunProfile('Debug', vscode.TestRunProfileKind.Debug, (r, t) => this.run(r, t, 'debug'), true),
       this.controller.createRunProfile('Watch', vscode.TestRunProfileKind.Run, (r, t) => this.run(r, t, 'watch'), false),
+      // The services `axx up` keeps, started again before the run, and up after it (axx run --fresh).
+      this.controller.createRunProfile('Run Fresh', vscode.TestRunProfileKind.Run, (r, t) => this.run(r, t, 'fresh'), false),
     ];
     // Coverage of the system under test (axx run --coverage): each file's lines, branches and
     // functions, from the run's lcov report.
@@ -405,7 +407,15 @@ export class AxxTests implements vscode.Disposable {
       vscode.workspace.getConfiguration('axx', vscode.Uri.file(project)).get<string[]>('profiles', []),
       findProfiles(project),
     );
-    const args = runArguments(targetArgs(batch), { debug, debugSteps, watchSlowdownMs, pauseAt, profiles, coverage: mode === 'coverage' });
+    const args = runArguments(targetArgs(batch), {
+      debug,
+      debugSteps,
+      watchSlowdownMs,
+      pauseAt,
+      profiles,
+      coverage: mode === 'coverage',
+      fresh: mode === 'fresh',
+    });
     this.output.info(`Running "${axx} ${args.join(' ')}" in ${project}`);
     run.appendOutput(`$ axx ${args.join(' ')}\r\n(in ${project})\r\n`);
     if (missing.length > 0) {

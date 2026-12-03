@@ -152,6 +152,15 @@ In IntelliJ IDEA without its built-in browser (JCEF), traces open in your defaul
 
 A run that stops before it measures anything shows no coverage, never an earlier run's.
 
+## Run on fresh services
+
+While `axx up` keeps the services running, a run reuses them with the data earlier runs left. A fresh run starts them again first, as [`axx run --fresh`](/guides/manage-services/#keep-services-running-to-inspect-them) does, and they stay up after it:
+
+- **IntelliJ IDEA:** add `--fresh` to the *Arguments* of an **axx** run configuration.
+- **VS Code:** run with the **Run Fresh** profile, from the menu next to the run button in the Testing view, or with *Execute Using Profile* on a gutter button.
+
+Without `axx up`, every run starts its own services, so a fresh run is the same as any other.
+
 ## The axx host
 
 For an agent whose sandbox keeps it from Docker, [`axx host`](/guides/run-from-a-sandbox/) starts the project's services on your machine. Both plugins can run it for you:
