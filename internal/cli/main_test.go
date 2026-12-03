@@ -29,6 +29,10 @@ const (
 	installedAPIEnv = "AXX_CLI_INSTALLED_API"
 )
 
+// superviseEnv makes the test binary, started as the supervisor `axx up` starts (`__supervise`),
+// that supervisor, in an axx with every pack: what it starts (the services) keeps its role.
+const superviseEnv = "AXX_CLI_SUPERVISE"
+
 // nestedEnv is set for what a test starts from the test binary. Without a role above, that
 // would run every test again, each starting more: it stops there instead.
 const nestedEnv = "AXX_CLI_NESTED"
@@ -36,6 +40,12 @@ const nestedEnv = "AXX_CLI_NESTED"
 // TestMain builds every pack into the test binary, as axx builds itself
 // with a project's packs.
 func TestMain(m *testing.M) {
+	if os.Getenv(superviseEnv) == "1" && len(os.Args) > 1 && os.Args[1] == "__supervise" {
+		for k, p := range all.Packs() {
+			engine.Register(k, p)
+		}
+		os.Exit(Main(os.Args[1:]))
+	}
 	if v := os.Getenv(installedEnv); v != "" {
 		version.Version = v
 		if api := os.Getenv(installedAPIEnv); api != "" {

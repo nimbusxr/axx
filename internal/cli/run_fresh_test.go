@@ -90,3 +90,75 @@ func TestUpKeepsTheSupervisorsArguments(t *testing.T) {
 		t.Errorf("printed with them: %s %v", out, err)
 	}
 }
+
+// An agent's `axx up` in a sandbox has its services from the axx host. A run
+// with --fresh stops that supervisor, which gives the services back to the
+// host, which stops them and cleans up; starts another, which the host starts
+// them again for; and runs. The host serves throughout: an editor that started
+// it sees one run (the first `axx up`) end and another begin, and nothing else.
+func TestAFreshRunStartsTheServicesAnAxxHostKeepsAgain(t *testing.T) {
+	t.Setenv(helperEnv, "1")
+	t.Setenv(superviseEnv, "1")
+	dir, cleanups := hostProject(t)
+	events := serveHost(t, dir)
+	if stdout, stderr, code := run(t, "up"); code != int(exitcode.OK) {
+		t.Fatalf("up: exit %d:\n%s\n%s", code, stdout, stderr)
+	}
+	t.Cleanup(func() { run(t, "down") })
+	cfg, err := config.Load(config.LoadOptions{WorkDir: dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, ok := liveUp(cfg)
+	if !ok {
+		t.Fatal("axx up keeps nothing")
+	}
+
+	stdout, stderr, code := run(t, "run", "--fresh", "--compact")
+	if code != int(exitcode.OK) {
+		t.Fatalf("run --fresh: exit %d:\n%s\n%s", code, stdout, stderr)
+	}
+	for _, want := range []string{"starting the services `axx up` keeps again: api", "running with services `axx up` started again, which stay up: api"} {
+		if !strings.Contains(stderr, want) {
+			t.Errorf("stderr lacks %q:\n%s", want, stderr)
+		}
+	}
+	second, ok := liveUp(cfg)
+	if !ok || second.PID == first.PID {
+		t.Fatalf("after run --fresh: up %v, supervisor %d, before %d", ok, second.PID, first.PID)
+	}
+	// The host cleaned up after the first supervisor's services.
+	if b, _ := os.ReadFile(cleanups); strings.TrimSpace(string(b)) != "api" {
+		t.Errorf("cleanups after run --fresh: %q", b)
+	}
+
+	// What an editor that started the host sees: it served throughout, the
+	// first `axx up`'s run ended, and the second's started and goes on.
+	served, ended, started := 0, map[int]bool{}, []int{}
+	for _, e := range events() {
+		switch {
+		case e.Event == "serving":
+			served++
+		case e.Event == "run" && e.Command != "axx up":
+			t.Errorf("a run of the host's is not axx up's: %+v", e)
+		case e.Event == "run" && e.State == "started":
+			started = append(started, e.Run)
+		case e.Event == "run" && e.State == "ended":
+			ended[e.Run] = true
+			if e.Error != nil {
+				t.Errorf("the first axx up's run ended with an error: %+v", e.Error)
+			}
+		}
+	}
+	if served != 1 || len(started) != 2 || !ended[started[0]] || ended[started[1]] {
+		t.Errorf("host events: served %d, started %v, ended %v", served, started, ended)
+	}
+
+	// The services stay up after the run, until axx down.
+	if stdout, stderr, code := run(t, "down"); code != int(exitcode.OK) || !strings.Contains(stdout, "stopped: api") {
+		t.Fatalf("down: exit %d:\n%s\n%s", code, stdout, stderr)
+	}
+	if b, _ := os.ReadFile(cleanups); strings.Count(string(b), "api") != 2 {
+		t.Errorf("cleanups after axx down: %q", b)
+	}
+}
