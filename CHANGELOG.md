@@ -1,5 +1,40 @@
 # Changelog
 
+## [0.8.4](https://github.com/nimbusxr/axx/compare/v0.8.3...v0.8.4) (2026-12-03)
+
+
+### Features
+
+* **asyncapi:** Protobuf payloads, and the Kafka bindings: a record's topic, partition, key and schema ID ([59a3371](https://github.com/nimbusxr/axx/commit/59a3371460ffed1beffb054df86f67cf30170096))
+* **cli:** axx run --fresh has the axx up that keeps the services start them again before it runs; a run with them shows in the editor through the axx host ([07370dd](https://github.com/nimbusxr/axx/commit/07370dd6476b4483f871f30ce5e08b5a0e44c171))
+* **cli:** runs have the project's services in the order they asked ([07370dd](https://github.com/nimbusxr/axx/commit/07370dd6476b4483f871f30ce5e08b5a0e44c171))
+* **controls:** exceptions and evidence can be files of the project, named in axx.yaml beside what is written out there ([#450](https://github.com/nimbusxr/axx/issues/450)) ([d09bef2](https://github.com/nimbusxr/axx/commit/d09bef232399b32a1bbcb21c76e91a73d1d9d5ea))
+* **demo-studio:** a studio for a demo, a page to watch it from its last run and change how it is told, each change written into its feature file ([45bf4da](https://github.com/nimbusxr/axx/commit/45bf4daea0181d84b821afa09a3060c9b83a9553))
+* **demo:** a demo has a camera, animations and cards, every screen in a frame of its own, and recorded presentations ([45bf4da](https://github.com/nimbusxr/axx/commit/45bf4daea0181d84b821afa09a3060c9b83a9553))
+* **intellij:** a run with the services axx up keeps says it uses them, and waits for the run that has its turn with them ([07370dd](https://github.com/nimbusxr/axx/commit/07370dd6476b4483f871f30ce5e08b5a0e44c171))
+* **kafka:** a project's own partitioner, which its pack registers ([59a3371](https://github.com/nimbusxr/axx/commit/59a3371460ffed1beffb054df86f67cf30170096))
+* **kafka:** checks of a record's metadata, and a drafted event's partition and timestamp ([59a3371](https://github.com/nimbusxr/axx/commit/59a3371460ffed1beffb054df86f67cf30170096))
+* **kafka:** Confluent JSON Schema and Protobuf records, published with the schema step and read by the checks, with the Schema Registry's references ([59a3371](https://github.com/nimbusxr/axx/commit/59a3371460ffed1beffb054df86f67cf30170096))
+* **kafka:** keys with schemas of their own, and checks of a key's properties ([59a3371](https://github.com/nimbusxr/axx/commit/59a3371460ffed1beffb054df86f67cf30170096))
+* **kafka:** the contract check, a Deserializer, and JSON Schema and Protobuf serializers for a project's own steps ([59a3371](https://github.com/nimbusxr/axx/commit/59a3371460ffed1beffb054df86f67cf30170096))
+* **kafka:** tombstones ([59a3371](https://github.com/nimbusxr/axx/commit/59a3371460ffed1beffb054df86f67cf30170096))
+* **logs,otel:** the steps say what they found in a log and in the scenario's trace, for a demo to show ([45bf4da](https://github.com/nimbusxr/axx/commit/45bf4daea0181d84b821afa09a3060c9b83a9553))
+* **vscode:** a Run Fresh profile runs with axx run --fresh, and a run with the services axx up keeps says it uses them ([07370dd](https://github.com/nimbusxr/axx/commit/07370dd6476b4483f871f30ce5e08b5a0e44c171))
+
+
+### Bug Fixes
+
+* **amqp:** a queue is bound to the routing key its check compares, quoted or a reference ([a35d3ce](https://github.com/nimbusxr/axx/commit/a35d3cea439895a1ecfc53b0b9359e4853c0936c))
+* **deps:** the security alerts' fixes, and every dependency brought up to date, the examples' too ([#447](https://github.com/nimbusxr/axx/issues/447)) ([1b5ef33](https://github.com/nimbusxr/axx/commit/1b5ef33b67cfaed28253f036c6e4d5402c2c7833))
+* **deps:** update all non-major dependencies ([#444](https://github.com/nimbusxr/axx/issues/444)) ([7a7de26](https://github.com/nimbusxr/axx/commit/7a7de2645294068461b7c5cf8dbfe0fa66cc28f8))
+* every value a feature writes expands its references once, before the step runs, in every pack: arguments, table cells and doc strings, names, paths and patterns included; a reference stays text (ADR 0023) ([a35d3ce](https://github.com/nimbusxr/axx/commit/a35d3cea439895a1ecfc53b0b9359e4853c0936c))
+* **mail:** a check reads the mailbox it names, not the first one registered ([a35d3ce](https://github.com/nimbusxr/axx/commit/a35d3cea439895a1ecfc53b0b9359e4853c0936c))
+* **mobile-core:** an app named by a reference is the same app wherever a step names it ([a35d3ce](https://github.com/nimbusxr/axx/commit/a35d3cea439895a1ecfc53b0b9359e4853c0936c))
+* runs of one process that ask for the project's turn at the same moment each get their own place in the queue ([59a3371](https://github.com/nimbusxr/axx/commit/59a3371460ffed1beffb054df86f67cf30170096))
+* **video:** a scenario's video is as long as its frames' times, so its picture keeps time with its sound ([45bf4da](https://github.com/nimbusxr/axx/commit/45bf4daea0181d84b821afa09a3060c9b83a9553))
+* **web-core:** browsers started at the same moment no longer race in Playwright's driver ([45bf4da](https://github.com/nimbusxr/axx/commit/45bf4daea0181d84b821afa09a3060c9b83a9553))
+* what ${env:..} gives is masked in every step's failure and in a demo's take, and a default written in the feature is no secret ([a35d3ce](https://github.com/nimbusxr/axx/commit/a35d3cea439895a1ecfc53b0b9359e4853c0936c))
+
 ## [0.8.3](https://github.com/nimbusxr/axx/compare/v0.8.2...v0.8.3) (2026-11-26)
 
 

@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.8.2026120301](https://github.com/nimbusxr/axx/compare/vscode-v0.8.2026112301...vscode-v0.8.2026120301) (2026-12-03)
+
+
+### Features
+
+* **cli:** axx run --fresh has the axx up that keeps the services start them again before it runs; a run with them shows in the editor through the axx host ([07370dd](https://github.com/nimbusxr/axx/commit/07370dd6476b4483f871f30ce5e08b5a0e44c171))
+* **cli:** runs have the project's services in the order they asked ([07370dd](https://github.com/nimbusxr/axx/commit/07370dd6476b4483f871f30ce5e08b5a0e44c171))
+* **intellij:** a run with the services axx up keeps says it uses them, and waits for the run that has its turn with them ([07370dd](https://github.com/nimbusxr/axx/commit/07370dd6476b4483f871f30ce5e08b5a0e44c171))
+* **vscode:** a Run Fresh profile runs with axx run --fresh, and a run with the services axx up keeps says it uses them ([07370dd](https://github.com/nimbusxr/axx/commit/07370dd6476b4483f871f30ce5e08b5a0e44c171))
+
+
+### Bug Fixes
+
+* **deps:** the security alerts' fixes, and every dependency brought up to date, the examples' too ([#447](https://github.com/nimbusxr/axx/issues/447)) ([1b5ef33](https://github.com/nimbusxr/axx/commit/1b5ef33b67cfaed28253f036c6e4d5402c2c7833))
+* **deps:** update all non-major dependencies ([#444](https://github.com/nimbusxr/axx/issues/444)) ([7a7de26](https://github.com/nimbusxr/axx/commit/7a7de2645294068461b7c5cf8dbfe0fa66cc28f8))
+
 ## [0.8.2026112301](https://github.com/nimbusxr/axx/compare/vscode-v0.7.2026112101...vscode-v0.8.2026112301) (2026-11-23)
 
 
