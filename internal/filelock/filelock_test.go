@@ -4,6 +4,7 @@ package filelock
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -161,5 +162,47 @@ func TestHeldSaysWhetherAProcessHoldsTheLock(t *testing.T) {
 	_ = holder.Wait()
 	if held, err := Held(path); err != nil || held {
 		t.Errorf("after its holder was killed: %v %v", held, err)
+	}
+}
+
+// Waiters have the lock in the order they asked for it; the ticket of a
+// waiter that ended is passed over and removed, and so are the others' once
+// they have the lock.
+func TestLockInOrderServesTheWaitersInTheOrderTheyAsked(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "turn.lock")
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	unlock, err := LockInOrder(ctx, path, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A waiter that ended before its turn left the oldest ticket, held by no one.
+	if err := os.WriteFile(filepath.Join(path+".queue", fmt.Sprintf("%020d-%010d", 1, 1)), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	order := make(chan int, 3)
+	for i := range 3 {
+		asked := make(chan struct{})
+		go func() {
+			release, err := LockInOrder(ctx, path, func() { close(asked) })
+			if err != nil {
+				t.Error(err)
+				close(order)
+				return
+			}
+			order <- i
+			time.Sleep(50 * time.Millisecond)
+			release()
+		}()
+		<-asked // it waits before the next one asks
+	}
+	unlock()
+	for want := range 3 {
+		if got, ok := <-order; !ok || got != want {
+			t.Fatalf("waiter %d had the lock in turn %d", got, want)
+		}
+	}
+	if entries, err := os.ReadDir(path + ".queue"); err != nil || len(entries) != 0 {
+		t.Errorf("tickets left: %v %v", entries, err)
 	}
 }

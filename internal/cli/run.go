@@ -533,44 +533,58 @@ func (a *App) startApps(ctx context.Context, e *engine.Engine, f *runFlags, pick
 		}
 		fmt.Fprintf(a.Stderr, "warning: %s; starting the services here\n", msg)
 	}
+	// The run an axx host shows beside the `axx up` it keeps the services for
+	// (keptAnn): from before the run waits for its turn with them, which the
+	// host shows too.
+	var kept *host.Lease
+	if keptAnn != nil {
+		req, err := a.hostRequest(cfg, f.cf, nil)
+		if err != nil {
+			_ = logFile.Close()
+			return nil, nil, err
+		}
+		req.Kept = true
+		if kept, err = host.Open(ctx, keptAnn, req, out, a.Stderr); err != nil {
+			msg, ok := notListening(err)
+			if !ok {
+				_ = logFile.Close()
+				return nil, nil, err
+			}
+			fmt.Fprintf(a.Stderr, "warning: %s; the run goes on, and the host does not show it\n", msg)
+			kept = nil
+		}
+	}
 	// Here the run has the services to itself by the project's lock, as it has
 	// them from the host by its turn there: the ones `axx up` keeps too, which
 	// stay with their supervisor between the runs.
-	endTurn, err := takeTurn(ctx, cfg, a.Stderr)
+	endTurn, err := takeTurn(ctx, cfg, a.Stderr, func() {
+		if kept != nil {
+			kept.Wait()
+		}
+	})
 	if err != nil {
+		if kept != nil {
+			_ = kept.Stop(context.WithoutCancel(ctx))
+		}
 		_ = logFile.Close()
 		return nil, nil, err
+	}
+	if kept != nil {
+		kept.Turn()
 	}
 	fail := func(err error) error {
 		endTurn()
 		_ = logFile.Close()
 		return err
 	}
-	attach := set(f.attach)
-	// The run an axx host shows beside the `axx up` it keeps the services for.
-	var kept *host.Lease
 	failKept := func(err error) error {
 		if kept != nil {
 			_ = kept.Stop(context.WithoutCancel(ctx))
 		}
 		return fail(err)
 	}
+	attach := set(f.attach)
 	if st, ok := liveUp(cfg); ok {
-		if keptAnn != nil {
-			req, err := a.hostRequest(cfg, f.cf, nil)
-			if err != nil {
-				return nil, nil, fail(err)
-			}
-			req.Kept = true
-			if kept, err = host.Open(ctx, keptAnn, req, out, a.Stderr); err != nil {
-				msg, ok := notListening(err)
-				if !ok {
-					return nil, nil, fail(err)
-				}
-				fmt.Fprintf(a.Stderr, "warning: %s; the run goes on, and the host does not show it\n", msg)
-				kept = nil
-			}
-		}
 		if f.fresh {
 			// Started again by the supervisor that keeps them, in the run's
 			// turn: no other run has them now, and it keeps them after.
@@ -665,11 +679,16 @@ func turnLock(cfg *config.Config) string { return filepath.Join(runDir(cfg), "tu
 // takeTurn waits until no other run of the project has its services, and
 // returns what ends this run's turn with them. Runs take turns always: two
 // at once would share the services' data, and start or stop them under each
-// other. The lock goes with the run's process, so a run that was killed
-// keeps no turn.
-func takeTurn(ctx context.Context, cfg *config.Config, status io.Writer) (func(), error) {
-	end, err := filelock.Lock(ctx, turnLock(cfg), func() {
+// other. They have them in the order they asked (filelock.LockInOrder). The
+// lock goes with the run's process, so a run that was killed keeps no turn,
+// and is passed over while it waits. waiting is called once, when the run
+// waits.
+func takeTurn(ctx context.Context, cfg *config.Config, status io.Writer, waiting func()) (func(), error) {
+	end, err := filelock.LockInOrder(ctx, turnLock(cfg), func() {
 		fmt.Fprintln(status, "axx: waiting for another run of this project to finish with the services")
+		if waiting != nil {
+			waiting()
+		}
 	})
 	if err != nil {
 		if ctx.Err() != nil {

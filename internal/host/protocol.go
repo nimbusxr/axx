@@ -155,6 +155,10 @@ const (
 	MsgResult = "result"
 	// MsgStop asks the host to stop the services.
 	MsgStop = "stop"
+	// MsgWait says a Kept run waits for its turn with the services `axx up`
+	// keeps; MsgTurn, that it has it.
+	MsgWait = "wait"
+	MsgTurn = "turn"
 	// MsgRestart asks the host to stop the services and clean up after them,
 	// then start them again as the run's request said, for the same run:
 	// `axx run --fresh`, through the `axx up` that keeps them.

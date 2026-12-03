@@ -58,7 +58,7 @@ The services keep their data from run to run, and `axx run` warns so when it reu
 
 How fresh they come back is up to each service's `cleanup`, as with `axx down`: a compose stack whose cleanup keeps its volumes (`docker compose down` without `-v`) keeps its data. Without `axx up`, a run starts its services and stops them itself, so `--fresh` changes nothing.
 
-Runs of a project take turns with its services, whether `axx up` keeps them or each run starts them. A run that starts while another is going says that it waits, and goes on when the other is done. `axx run --fresh` starts them again in its own turn, never under another run.
+Runs of a project take turns with its services, whether `axx up` keeps them or each run starts them, in the order they started. A run that starts while another is going says that it waits, and goes on when the runs before it are done. `axx run --fresh` starts them again in its own turn, never under another run.
 
 ## When a run cannot start them
 

@@ -1,15 +1,19 @@
 package cli
 
 import (
+	"context"
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/nimbusxr/axx/internal/config"
 	"github.com/nimbusxr/axx/internal/exitcode"
+	"github.com/nimbusxr/axx/internal/host"
 )
 
 // --fresh starts the services `axx up` keeps again: a run that leaves them
@@ -153,6 +157,9 @@ func TestAFreshRunStartsTheServicesAnAxxHostKeepsAgain(t *testing.T) {
 			if e.State == "ended" && e.Error != nil {
 				t.Errorf("run %d ended with an error: %+v", e.Run, e.Error)
 			}
+			if e.Kept != (e.Run == 2) {
+				t.Errorf("run %d: kept %v", e.Run, e.Kept)
+			}
 		case "report":
 			reports[e.Run]++
 		}
@@ -174,5 +181,74 @@ func TestAFreshRunStartsTheServicesAnAxxHostKeepsAgain(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(cleanups); strings.Count(string(b), "api") != 2 {
 		t.Errorf("cleanups after axx down: %q", b)
+	}
+}
+
+// A run waits for another's turn with the services `axx up` keeps, in the
+// order they asked: in a project an axx host serves, the host shows it
+// waiting for that run, then its turn.
+func TestAFreshRunWaitsForTheOneThatHasItsTurn(t *testing.T) {
+	dir, _, cfg := keptHere(t)
+	events := serveHostAs(t, dir, true)
+	up(t, cfg)
+	// Another run of the project has its turn (run 2 of the host's).
+	ann, err := host.Find(dir)
+	if err != nil || ann == nil {
+		t.Fatalf("the host's announcement: %v %v", ann, err)
+	}
+	other, err := host.Open(context.Background(), ann, host.Request{Command: "axx run (another)", Kept: true}, io.Discard, io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	endTurn, err := takeTurn(context.Background(), cfg, io.Discard, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other.Turn()
+
+	type result struct {
+		stderr string
+		code   int
+	}
+	done := make(chan result, 1)
+	go func() {
+		_, stderr, code := run(t, "run", "--fresh", "--compact")
+		done <- result{stderr, code}
+	}()
+	waiting := func() (host.Event, bool) {
+		for _, e := range events() {
+			if e.Event == "run" && e.Run == 3 && e.State == "waiting" {
+				return e, true
+			}
+		}
+		return host.Event{}, false
+	}
+	for start := time.Now(); ; time.Sleep(20 * time.Millisecond) {
+		if _, ok := waiting(); ok {
+			break
+		}
+		if time.Since(start) > 20*time.Second {
+			t.Fatalf("the fresh run does not wait: %+v", events())
+		}
+	}
+	if e, _ := waiting(); e.Holder != 2 || e.HolderCommand != "axx run (another)" || !e.Kept {
+		t.Errorf("the waiting event: %+v", e)
+	}
+	endTurn()
+	if err := other.Stop(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	r := <-done
+	if r.code != int(exitcode.OK) || !strings.Contains(r.stderr, "waiting for another run of this project") {
+		t.Fatalf("run --fresh: exit %d:\n%s", r.code, r.stderr)
+	}
+	var states []string
+	for _, e := range events() {
+		if e.Event == "run" && e.Run == 3 {
+			states = append(states, e.State)
+		}
+	}
+	if !slices.Equal(states, []string{"queued", "waiting", "started", "ended"}) {
+		t.Errorf("the fresh run's states: %q", states)
 	}
 }

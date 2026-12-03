@@ -279,6 +279,13 @@ func (ls *Lease) follow() {
 	}
 }
 
+// Wait tells the host that the run, a Kept one, waits for its turn with the
+// services `axx up` keeps.
+func (ls *Lease) Wait() { _ = ls.l.write(Message{Type: MsgWait}) }
+
+// Turn tells the host that the run, a Kept one, has its turn with them.
+func (ls *Lease) Turn() { _ = ls.l.write(Message{Type: MsgTurn}) }
+
 // Restart asks the host to stop the services and clean up after them, then
 // start them again as the run's request said, and waits until they are
 // ready: the run keeps its number, and its turn with them.
