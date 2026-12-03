@@ -66,7 +66,9 @@ func Resolve(sc *core.Scenario, s string) (string, error) {
 	return out, err
 }
 
-// In is what the ${env:..} references in s expand to.
+// In is what the ${env:..} references in s expand to from the environment:
+// a default the reference gives (${env:NAME:-local}) is written in the
+// feature, and no secret.
 func In(suite *core.Suite, s string) []string {
 	var out []string
 	for i := 0; ; {
@@ -80,13 +82,36 @@ func In(suite *core.Suite, s string) []string {
 			return out
 		}
 		if j == 0 || s[j-1] != '$' { // $${env:..} is literal text
-			ref := s[j : end+1]
+			name, def, hasDef := cutDefault(s[j+len("${env:") : end])
+			ref := "${env:" + name + "}"
 			if v := suite.Interpolate(ref); v != "" && v != ref {
 				out = append(out, v)
+			} else if hasDef {
+				// The default is the feature's text, but for the references in it.
+				out = append(out, In(suite, def)...)
 			}
 		}
 		i = end + 1
 	}
+}
+
+// cutDefault cuts a reference's body at its default, the first ":-" outside
+// a nested reference.
+func cutDefault(body string) (name, def string, ok bool) {
+	depth := 0
+	for i := 0; i+1 < len(body); i++ {
+		switch body[i] {
+		case '{':
+			depth++
+		case '}':
+			depth--
+		case ':':
+			if depth == 0 && body[i+1] == '-' {
+				return body[:i], body[i+2:], true
+			}
+		}
+	}
+	return body, "", false
 }
 
 // closingBrace is the index of the '}' closing the '{' at open.

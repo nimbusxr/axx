@@ -36,7 +36,8 @@ func TestSecretsAreWhatEnvReferencesExpandTo(t *testing.T) {
 		{"${env:SHOP_PASSWORD}", []string{password}},
 		{"user ${env:SHOP_EMAIL}, password ${env:SHOP_PASSWORD}", []string{"orders@fjord-outdoor.example", password}},
 		{"${env:MISSING:-${env:SHOP_PASSWORD}}", []string{password}},
-		{"${env:MISSING:-local-dev}", []string{"local-dev"}},
+		{"${env:MISSING:-local-dev}", nil}, // a default is the feature's own text
+		{"${env:SHOP_EMAIL:-local-dev}", []string{"orders@fjord-outdoor.example"}},
 		{"$${env:SHOP_PASSWORD}", nil},
 		{"${env:MISSING}", nil},
 		{"${env:EMPTY}", nil},
