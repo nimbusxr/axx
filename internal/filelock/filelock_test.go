@@ -187,7 +187,12 @@ func TestLockInOrderServesTheWaitersInTheOrderTheyAsked(t *testing.T) {
 			release, err := LockInOrder(ctx, path, func() { close(asked) })
 			if err != nil {
 				t.Error(err)
-				close(order)
+				order <- -1
+				select { // an ask that failed before it waited lets the next one ask
+				case <-asked:
+				default:
+					close(asked)
+				}
 				return
 			}
 			order <- i
@@ -204,5 +209,46 @@ func TestLockInOrderServesTheWaitersInTheOrderTheyAsked(t *testing.T) {
 	}
 	if entries, err := os.ReadDir(path + ".queue"); err != nil || len(entries) != 0 {
 		t.Errorf("tickets left: %v %v", entries, err)
+	}
+}
+
+// Asks of one process at the same time, which a coarse clock gives them
+// (Windows'), each have a place in the queue, in the order they asked.
+func TestAsksAtTheSameTimeEachHaveTheirPlace(t *testing.T) {
+	at := time.Now()
+	now = func() time.Time { return at }
+	t.Cleanup(func() { now = time.Now })
+	path := filepath.Join(t.TempDir(), "turn.lock")
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	unlock, err := LockInOrder(ctx, path, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	order := make(chan int, 2)
+	for i := range 2 {
+		asked := make(chan struct{})
+		go func() {
+			release, err := LockInOrder(ctx, path, func() { close(asked) })
+			if err != nil {
+				t.Error(err)
+				order <- -1
+				select { // an ask that failed before it waited lets the next one ask
+				case <-asked:
+				default:
+					close(asked)
+				}
+				return
+			}
+			order <- i
+			release()
+		}()
+		<-asked
+	}
+	unlock()
+	for want := range 2 {
+		if got := <-order; got != want {
+			t.Fatalf("waiter %d had the lock in turn %d", got, want)
+		}
 	}
 }

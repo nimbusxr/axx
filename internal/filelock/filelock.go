@@ -14,6 +14,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"time"
 )
 
@@ -104,6 +105,13 @@ func Held(path string) (bool, error) {
 	return false, nil
 }
 
+// asks counts this process's asks for a place in a queue; now is the clock
+// they are timed by (tests stop it).
+var (
+	asks atomic.Uint64
+	now  = time.Now
+)
+
 // LockInOrder is Lock, with the waiters served in the order they asked. Each
 // leaves a ticket in path's queue folder (path + ".queue"), named after when
 // it asked and locked while it waits, and tries path only once no ticket
@@ -111,7 +119,10 @@ func Held(path string) (bool, error) {
 // over, and removed.
 func LockInOrder(ctx context.Context, path string, waiting func()) (func(), error) {
 	queue := path + ".queue"
-	name := fmt.Sprintf("%020d-%010d", time.Now().UnixNano(), os.Getpid())
+	// When it asked, then which process and which of its asks: a clock may
+	// give two asks of one process the same time (Windows'), and the
+	// sequence keeps them apart and in order.
+	name := fmt.Sprintf("%020d-%010d-%010d", now().UnixNano(), os.Getpid(), asks.Add(1))
 	ticket := filepath.Join(queue, name)
 	leave, ok, err := TryLock(ticket)
 	if err != nil {
