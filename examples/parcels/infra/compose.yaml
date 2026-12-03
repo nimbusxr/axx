@@ -182,7 +182,7 @@ services:
   # The federated graph's gateway, Hive Gateway, on port 4000: queries across the parcels
   # subgraph and the shops subgraph go through it.
   gateway:
-    image: 'ghcr.io/graphql-hive/gateway:2.15.1'
+    image: 'ghcr.io/graphql-hive/gateway:2.15.13'
     command: ['supergraph', '/supergraph/supergraph.graphql', '--port', '4000']
     ports:
       - '4000:4000'
@@ -273,7 +273,7 @@ services:
     stop_signal: SIGKILL
 
   schema-registry:
-    image: 'confluentinc/cp-schema-registry:7.9.2-1-ubi8'
+    image: 'confluentinc/cp-schema-registry:7.9.11-3-ubi8'
     ports:
       - '9081:8081'
     depends_on:
@@ -294,7 +294,7 @@ services:
 
   # Label printing: print jobs and the printers' reports (AMQP 0-9-1).
   rabbitmq:
-    image: 'rabbitmq:4.2.9-alpine'
+    image: 'rabbitmq:4.4.1-alpine'
     ports:
       - '5672:5672'
     environment:
@@ -314,7 +314,7 @@ services:
 
   # The depots' handheld scanners publish their scans here (MQTT 5).
   mosquitto:
-    image: 'eclipse-mosquitto:2.0.22'
+    image: 'eclipse-mosquitto:2.0.23'
     command: ["mosquitto", "-c", "/mosquitto-no-auth.conf"]
     ports:
       - '1883:1883'
@@ -330,7 +330,7 @@ services:
   # Couriers' delivery confirmations, and every tracking update in the TRACKING
   # stream (NATS with JetStream).
   nats:
-    image: 'nats:2.15.0-alpine'
+    image: 'nats:2.15.3-alpine'
     command: ["nats-server", "-js", "-m", "8222"]
     ports:
       - '4222:4222'
@@ -346,7 +346,7 @@ services:
   # The service's cache: tracking views, and idempotency keys (Valkey, which speaks
   # Redis's protocol).
   valkey:
-    image: 'valkey/valkey:9.1.2-alpine'
+    image: 'valkey/valkey:9.2.1-alpine'
     ports:
       - '6379:6379'
     healthcheck:
@@ -362,7 +362,7 @@ services:
   # the tests; the features read what its file exporter writes (telemetry.feature), and
   # another exporter could send the same to Jaeger or Grafana.
   otel-collector:
-    image: 'otel/opentelemetry-collector:0.164.0'
+    image: 'otel/opentelemetry-collector:0.166.0'
     command: ["--config=/etc/otel-collector.yaml"]
     # The file exporter writes into a folder root owns on Linux.
     user: '0:0'
@@ -405,7 +405,7 @@ services:
   # mappings stub the HTTP dependencies: its recipient expression refuses the mail of the
   # recipients it names, with the code it gives. Its web interface is on 8025.
   mail:
-    image: 'rnwood/smtp4dev:3.15.0'
+    image: 'rnwood/smtp4dev:3.16.1'
     ports:
       - '1025:25'
       - '1143:143'
@@ -428,7 +428,7 @@ services:
   # exports folder in the features), emptied for every run so that no document of an
   # earlier run passes a check, and writable by the service's non-root user.
   exports:
-    image: 'busybox:1.37'
+    image: 'busybox:1.38'
     volumes:
       - './exports:/exports'
     command: ['sh', '-c', 'rm -rf /exports/* && chmod 777 /exports']

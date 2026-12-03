@@ -1,5 +1,5 @@
 # The claims service. Build context: this directory.
-FROM golang:1.27-trixie@sha256:c124b9ad3452f46061b5054607d26ea51730dae5372c5e469920063ba2bc6dcc AS build
+FROM golang:1.27-trixie@sha256:0265811751813d84b20ece57dc7af6c2f9832595c5e8dc3d138f05aca9f9bf28 AS build
 ARG TARGETARCH
 # ONNX Runtime, which runs the evidence photo check: its release for the platform, pinned.
 # When its GitHub repository answers 404 (it went offline on 2026-11-17), the library comes
@@ -72,7 +72,7 @@ COPY . .
 # whisper.cpp are linked in (-tags llama,whisper).
 RUN CGO_ENABLED=1 go build -tags llama,whisper -trimpath -ldflags="-s -w" -o /out/claims .
 
-FROM gcr.io/distroless/cc-debian13:nonroot@sha256:3ee00291cf386ec52a552e6a858d555debd74776eb4bfa53fa3df2cd6677515e
+FROM gcr.io/distroless/cc-debian13:nonroot@sha256:29ee70762214fe8190cea04ef1c0a84a8365879e047ce8f911ae5a5ab2355fa2
 COPY --from=build /opt/onnxruntime/libonnxruntime.so /usr/local/lib/libonnxruntime.so
 COPY --from=build /out/claims /usr/local/bin/claims
 EXPOSE 8500

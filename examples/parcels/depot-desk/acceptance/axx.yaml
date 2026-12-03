@@ -62,16 +62,16 @@ profiles:
   windows-winforms:
     # The Windows AI APIs are the Windows App SDK's: the WinUI build's.
     run: {tags: not @macos-models and not @linux-models and not @windows-ai}
-    properties: {desk.app: ../winforms/bin/Release/net8.0-windows/DepotDesk.exe, desk.data: ./Parcels/Depot desk, desk.registry: Software\Parcels\Depot desk}
+    properties: {desk.app: ../winforms/bin/Release/net10.0-windows/DepotDesk.exe, desk.data: ./Parcels/Depot desk, desk.registry: Software\Parcels\Depot desk}
     packs: {desktop-core: {screenshots: {folder: "${sys:desk.screens}/winforms"}}}
   windows-wpf:
     # The Windows AI APIs are the Windows App SDK's: the WinUI build's.
     run: {tags: not @macos-models and not @linux-models and not @windows-ai}
-    properties: {desk.app: ../wpf/bin/Release/net8.0-windows/DepotDesk.exe, desk.data: ./Parcels/Depot desk}
+    properties: {desk.app: ../wpf/bin/Release/net10.0-windows/DepotDesk.exe, desk.data: ./Parcels/Depot desk}
     packs: {desktop-core: {screenshots: {folder: "${sys:desk.screens}/wpf"}}}
   windows-winui:
     run: {tags: not @macos-models and not @linux-models}
-    properties: {desk.app: ../winui/bin/x64/Release/net8.0-windows10.0.19041.0/DepotDesk.exe, desk.data: ./Parcels/Depot desk, desk.registry: Software\Parcels\Depot desk}
+    properties: {desk.app: ../winui/bin/x64/Release/net10.0-windows10.0.19041.0/DepotDesk.exe, desk.data: ./Parcels/Depot desk, desk.registry: Software\Parcels\Depot desk}
     packs: {desktop-core: {screenshots: {folder: "${sys:desk.screens}/winui"}}}
   windows-qt6:
     properties: {desk.app: "${sys:python}", desk.args: ../qt/desk.py, desk.data: ./Parcels/Depot desk, desk.registry: Software\Parcels\Depot desk}

@@ -46,11 +46,11 @@ func TestLaunch(t *testing.T) {
 
 func TestWheelLink(t *testing.T) {
 	page := `<html><body>
-<a href="../../packages/aa/coverage-7.17.3-cp312-cp312-macosx_11_0_arm64.whl#sha256=x">coverage-7.17.3-cp312-cp312-macosx_11_0_arm64.whl</a>
-<a href="../../packages/d1/8e/coverage-7.17.3-py3-none-any.whl#sha256=21745c" data-requires-python="&gt;=3.11">coverage-7.17.3-py3-none-any.whl</a>
+<a href="../../packages/aa/coverage-7.18.0-cp312-cp312-macosx_11_0_arm64.whl#sha256=x">coverage-7.18.0-cp312-cp312-macosx_11_0_arm64.whl</a>
+<a href="../../packages/d1/8e/coverage-7.18.0-py3-none-any.whl#sha256=b4f867" data-requires-python="&gt;=3.11">coverage-7.18.0-py3-none-any.whl</a>
 </body></html>`
 	got, err := wheelLink("https://ci:token@repo.example.com/pypi/simple/coverage/", []byte(page))
-	if err != nil || got != "https://ci:token@repo.example.com/pypi/packages/d1/8e/coverage-7.17.3-py3-none-any.whl" {
+	if err != nil || got != "https://ci:token@repo.example.com/pypi/packages/d1/8e/coverage-7.18.0-py3-none-any.whl" {
 		t.Errorf("%s %v", got, err)
 	}
 	if _, err := wheelLink("https://pypi.org/simple/coverage/", []byte("<a href=x>coverage-7.0.0.tar.gz</a>")); err == nil {

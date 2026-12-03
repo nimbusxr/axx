@@ -59,7 +59,7 @@ func steps() []core.StepDef {
 					{Name: "owner", Takes: "`system` for an app the system runs already, like File Explorer (`explorer.exe`): the scenario reads it as it runs, and never resets, launches or stops it; the windows it shows during the scenario are closed as the scenario ends"},
 				},
 			},
-			Examples: []string{"Given the depot windows app with the following properties:\n  | app      | ..\\depot-desk\\winforms\\bin\\Release\\net8.0-windows\\DepotDesk.exe |\n  | registry | Software\\Parcels\\Depot desk                                       |"},
+			Examples: []string{"Given the depot windows app with the following properties:\n  | app      | ..\\depot-desk\\winforms\\bin\\Release\\net10.0-windows\\DepotDesk.exe |\n  | registry | Software\\Parcels\\Depot desk                                      |"},
 			Run: func(sc *core.Scenario, a core.Args) error {
 				rows, err := desktopcore.Properties(sc, a.Table)
 				if err != nil {

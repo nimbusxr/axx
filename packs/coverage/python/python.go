@@ -105,9 +105,9 @@ type config struct {
 // coverageVersion is the coverage.py axx reads the data with: its pure
 // Python wheel, pinned by SHA-256.
 const (
-	coverageVersion = "7.17.3"
+	coverageVersion = "7.18.0"
 	coverageWheel   = "coverage-" + coverageVersion + "-py3-none-any.whl"
-	coverageSum     = "21745c08f2835b847a16887b748d3084dddeb0571ae2a0d62e33644413568b99"
+	coverageSum     = "b4f867fe47373534b6caed43cbe3882a0f14766aa272e448a1cfc78595538185"
 	pypiSimple      = "https://pypi.org/simple"
 )
 

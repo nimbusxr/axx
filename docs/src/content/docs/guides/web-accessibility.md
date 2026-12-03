@@ -27,7 +27,7 @@ The page has 2 accessibility violations (wcag21aa):
 
 The audit looks in every frame of the page, and the report has the violations axe-core found attached, in full. `the "css=form" element has no accessibility violations` audits one part of the page, by its name or a selector.
 
-Audit the page in the state the scenario is about: after the form showed its errors, with the menu open. The pack downloads axe-core 4.13.0 the first time, as the web-core pack downloads its browsers.
+Audit the page in the state the scenario is about: after the form showed its errors, with the menu open. The pack downloads axe-core 4.14.1 the first time, as the web-core pack downloads its browsers.
 
 ## Check what a screen reader reads
 

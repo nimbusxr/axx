@@ -28,7 +28,7 @@ services:
   # phone system's spool of call-backs (./spool, the spool folder) and the support line's
   # sounds, which it plays in them (./sounds, the sounds folder).
   folders:
-    image: 'busybox:1.37'
+    image: 'busybox:1.38'
     volumes:
       - './voicemail:/voicemail'
       - './uploads:/uploads'

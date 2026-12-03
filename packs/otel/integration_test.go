@@ -22,7 +22,7 @@ import (
 	"github.com/nimbusxr/axx/internal/match"
 )
 
-const collectorImage = "otel/opentelemetry-collector:0.164.0"
+const collectorImage = "otel/opentelemetry-collector:0.166.0"
 
 const collectorConfig = `receivers:
   otlp:

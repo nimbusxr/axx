@@ -29,7 +29,7 @@ Stubs are ordinary WireMock mapping files. Axx does not create stubs; it verifie
 ```yaml title="infra/compose.yaml (excerpt)"
 services:
   address-service:
-    image: wiremock/wiremock:3.13.0
+    image: wiremock/wiremock:3.13.2
     ports: ["8081:8080"]
     volumes: ["./wiremock:/home/wiremock"]
 ```

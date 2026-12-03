@@ -80,7 +80,7 @@ func startCluster(t *testing.T) (brokers, registry string) {
 
 	reg, err := testcontainers.GenericContainer(ctx, testcontainers.GenericContainerRequest{
 		ContainerRequest: testcontainers.ContainerRequest{
-			Image:        "confluentinc/cp-schema-registry:7.9.2-1-ubi8",
+			Image:        "confluentinc/cp-schema-registry:7.9.11-3-ubi8",
 			Networks:     []string{nw.Name},
 			ExposedPorts: []string{"8081/tcp"},
 			Env: map[string]string{

@@ -5,6 +5,8 @@
     "node-llama-cpp": "3.22.4"
   },
   "overrides": {
-    "simple-git": "4.1.0"
+    "simple-git": "4.1.0",
+    "cross-spawn": "7.1.2",
+    "tar": "8.1.0"
   }
 }

@@ -4,7 +4,7 @@ The depot desk (`../README.md`) in WinUI 3, unpackaged, with the Windows App SDK
 
 ```sh
 dotnet build -c Release -p:Platform=x64
-bin/x64/Release/net8.0-windows10.0.19041.0/DepotDesk.exe
+bin/x64/Release/net10.0-windows10.0.19041.0/DepotDesk.exe
 ```
 
 - `EnableMsixTooling` gives `dotnet build` the Windows App SDK's own resource tools, as it has no

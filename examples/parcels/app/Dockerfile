@@ -1,5 +1,5 @@
 # The parcels service. Build context: this directory.
-FROM golang:1.27@sha256:9048d5e7751706200eb1719c7dae0436950d362f29a1da91fa05e5c63867c60f AS build
+FROM golang:1.27@sha256:6c84d962396dfb090cedb41e7ec9e9f979888641bb159a317a2bcb11c4f99bd5 AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
@@ -14,7 +14,7 @@ RUN CGO_ENABLED=0 go build $GO_BUILD_FLAGS -trimpath -ldflags="-s -w" -o /out/pa
 # portal-vendor's lockfile pins them. And the model
 # library WebLLM runs the return reasons' model with (SmolLM2-135M's, of
 # float32s), of WebLLM's prebuilt libraries' commit.
-FROM node:24-alpine@sha256:06d7adf3e0ef61a13f1d28682726366f97a15aa1888c934d3ecec86c33918b53 AS portal-vendor
+FROM node:24-alpine@sha256:da569d43a16b0fb87cfd57abdbf55e8bf7175a19683ebca4328bbddb68061a4c AS portal-vendor
 WORKDIR /vendor
 COPY portal-vendor/package.json portal-vendor/package-lock.json ./
 RUN npm ci --ignore-scripts --no-audit --no-fund \

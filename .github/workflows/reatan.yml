@@ -144,6 +144,13 @@ jobs:
       # The steps that run it put it on their own PATH.
       - name: axx, with every pack
         run: go build -o "$RUNNER_TEMP/bin/axx.exe" ./internal/tools/axxall
+      # The .NET SDK the desks target, in the runner's own tool folder: the Reatan's own .NET is
+      # left as it is.
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.tool_cache }}/dotnet
       - name: the desk's build
         working-directory: examples/parcels/depot-desk/${{ matrix.build }}
         # WinUI builds for a platform: the Reatan's is x64.

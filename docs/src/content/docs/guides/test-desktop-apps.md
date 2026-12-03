@@ -40,8 +40,8 @@ Background:
   Given the depot macos app with the following properties:
     | app | ../appkit/build/Depot desk.app |
   And the depot windows app with the following properties:
-    | app      | ../winforms/bin/Release/net8.0-windows/DepotDesk.exe |
-    | registry | Software\Parcels\Depot desk                          |
+    | app      | ../winforms/bin/Release/net10.0-windows/DepotDesk.exe |
+    | registry | Software\Parcels\Depot desk                           |
   And the depot linux app with the following properties:
     | app  | python3         |
     | args | ../gtk4/desk.py |

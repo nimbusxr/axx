@@ -71,12 +71,12 @@ func run(t *testing.T, image string, cmd []string, url string) {
 }
 
 func TestValkey(t *testing.T) {
-	run(t, "valkey/valkey:9.1.2-alpine", nil, "redis://HOST/0")
+	run(t, "valkey/valkey:9.2.1-alpine", nil, "redis://HOST/0")
 }
 
 // Redis itself, with a password the failures never show.
 func TestRedis(t *testing.T) {
-	run(t, "redis:8.8.3-alpine", []string{"redis-server", "--requirepass", "cache-pass-cache"}, "redis://:cache-pass-cache@HOST/2")
+	run(t, "redis:8.12.0-alpine", []string{"redis-server", "--requirepass", "cache-pass-cache"}, "redis://:cache-pass-cache@HOST/2")
 	h := cloudtest.New(t, Pack())
 	err := h.Fails("the cache redis server with the following properties:", "the redis server's url is",
 		[][]string{{"url", "redis://:cache-pass-cache@HOST:x/0"}})
