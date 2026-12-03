@@ -16,10 +16,12 @@ import (
 // assertion step adds matchers to it, and passes when one record of the
 // topic satisfies all of them at once.
 type label struct {
-	Name    string
-	Keys    []string
-	Payload []payloadMatcher
-	Headers []headerMatcher
+	Name     string
+	Keys     []string
+	KeyProps []payloadMatcher
+	Payload  []payloadMatcher
+	Headers  []headerMatcher
+	Metadata []metadataMatcher
 	// Matched is the record the last passing assertion found.
 	Matched *recordInfo
 }
@@ -101,18 +103,24 @@ func (l *label) matchers() []string {
 	for _, k := range l.Keys {
 		out = append(out, "key == "+strconv.Quote(k))
 	}
+	for _, p := range l.KeyProps {
+		out = append(out, "key "+p.String())
+	}
 	for _, p := range l.Payload {
 		out = append(out, p.String())
 	}
 	for _, h := range l.Headers {
 		out = append(out, h.String())
 	}
+	for _, m := range l.Metadata {
+		out = append(out, m.String())
+	}
 	return out
 }
 
 // eval checks a record against every matcher, in order (key, payload,
-// headers), and says why the first failing one failed.
-func (l *label) eval(d *decoded, distinctHeaders bool) (bool, string) {
+// headers, metadata), and says why the first failing one failed.
+func (l *label) eval(r *record, d *decoded, distinctHeaders bool) (bool, string) {
 	for _, k := range l.Keys {
 		switch {
 		case d.KeyErr != "":
@@ -121,6 +129,17 @@ func (l *label) eval(d *decoded, distinctHeaders bool) (bool, string) {
 			return false, fmt.Sprintf("key is null, expected %q", k)
 		case *d.Key != k:
 			return false, fmt.Sprintf("key is %q, expected %q", *d.Key, k)
+		}
+	}
+	if len(l.KeyProps) > 0 {
+		doc, err := d.keyDoc()
+		if err != nil {
+			return false, "key: " + err.Error()
+		}
+		for _, p := range l.KeyProps {
+			if why := p.mismatch(doc); why != "" {
+				return false, "key " + strings.Replace(why, "the event's payload", "the key", 1)
+			}
 		}
 	}
 	if len(l.Payload) > 0 {
@@ -158,6 +177,11 @@ func (l *label) eval(d *decoded, distinctHeaders bool) (bool, string) {
 		}
 		if !ok {
 			return false, fmt.Sprintf("header %s is %q, which does not match %s", h.Key, got, h.Value)
+		}
+	}
+	for _, m := range l.Metadata {
+		if why := m.mismatch(r, d); why != "" {
+			return false, why
 		}
 	}
 	return true, ""

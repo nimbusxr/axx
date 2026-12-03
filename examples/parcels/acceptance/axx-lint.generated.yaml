@@ -11,6 +11,14 @@ rules:
   description: Identity declared by features/depot-scanners/mqtt/scans.factory.yaml;
     every fixture in the directory must own a unique value
   validation: cross-file-unique
+- name: "features/depot-weighings/kafka/weighings.factory.yaml: weighingId uniqueness"
+  filePatterns:
+  - features/depot-weighings/kafka/*.json
+  type: jsonpath
+  jsonPath: weighingId
+  description: Identity declared by features/depot-weighings/kafka/weighings.factory.yaml;
+    every fixture in the directory must own a unique value
+  validation: cross-file-unique
 - name: "features/manifest-import/seeds/manifests/csv/manifests-csv.factory.yaml:\
     \ parcels.manifest_lines.id uniqueness"
   filePatterns:

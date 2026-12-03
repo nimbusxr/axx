@@ -54,8 +54,49 @@ A message is checked against a **channel**, then one of the channel's **messages
 - **Schemas.**
   - JSON Schema is draft 7 unless the schema says otherwise, and AsyncAPI's own schema format is read as JSON Schema.
   - Avro payloads (`schemaFormat: application/vnd.apache.avro;version=1.9.0`) are in Avro's JSON encoding, as the Kafka pack publishes them.
+  - Protobuf payloads (`schemaFormat: application/vnd.google.protobuf;version=3`) are in proto JSON, as the Kafka pack publishes and reads them. The schema is the `.proto`'s text, inline, as AsyncAPI requires, and it may import Google's types only. Its payload message is the one no other message of the file has a field of; when there are several, a comment that says `@RootNode` marks it, as AsyncAPI's own Protobuf parser takes it.
   - Payloads are JSON unless their content type says YAML or text.
   - A message's `contentType` (or the document's `defaultContentType`) is checked against the content type the message has, when it has one.
+
+## Kafka bindings
+
+A Kafka record is also checked against the Kafka bindings of its channel and its message:
+
+```yaml
+channels:
+  scans:
+    address: depot.scans
+    bindings:
+      kafka:
+        topic: depot-scans.v1
+        partitions: 6
+    messages:
+      scanned:
+        payload:
+          schemaFormat: application/vnd.google.protobuf;version=3
+          schema: |
+            syntax = "proto3";
+            package parcels.scans.v1;
+            message ShipmentScanned {
+              string shipment_id = 1;
+              int64 weight_grams = 2;
+            }
+        bindings:
+          kafka:
+            key:
+              type: string
+              pattern: '^[A-Z]{3}\|SHP-[0-9]+$'
+            schemaIdLocation: payload
+```
+
+| Binding | What is checked |
+| --- | --- |
+| the channel's `topic` | the topic the channel's records are on, in place of its address |
+| the channel's `partitions` | that a record is on one of the topic's partitions |
+| the message's `key` | the record's key against the schema: a key is text, unless its schema says it is something else, which it is then read as (a key with a schema of its own is its JSON) |
+| the message's `schemaIdLocation` | where the record names its schema: `payload`, Confluent's wire format, or `header` |
+
+The key is checked on every record, a tombstone's too; a tombstone's missing payload is not.
 
 ## Validation levels
 
@@ -68,6 +109,11 @@ Each rule has a key and a level:
 | `validation.message.payload.format` | the payload is not JSON (or YAML) |
 | `validation.message.payload.schema.<keyword>` | the payload breaks a JSON Schema keyword (`required`, `type`, `enum`...), or `avro` its Avro schema |
 | `validation.message.headers.schema.<keyword>` | the headers break a keyword of their schema |
+| `validation.message.payload.schema.protobuf` | the payload is not the Protobuf schema's message: a field it has not, or a value of the wrong type |
+| `validation.message.key.format` | a Kafka record's key is not JSON, and its schema is not of text |
+| `validation.message.key.schema.<keyword>` | a Kafka record's key breaks a keyword of its key schema |
+| `validation.message.partition` | a Kafka record is on a partition the topic has not |
+| `validation.message.schemaIdLocation` | a Kafka record names its schema elsewhere than the binding says |
 
 `ERROR` fails the step, `WARN` and `INFO` log the finding, and `IGNORE` drops it. Everything is `ERROR` by default; `FAIL` is an alias of `ERROR`.
 

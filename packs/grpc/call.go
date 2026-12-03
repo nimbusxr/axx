@@ -1,7 +1,6 @@
 package grpc
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -309,20 +308,9 @@ func (c *call) finish(st *status.Status, trailer metadata.MD) {
 }
 
 // marshal writes a message as proto JSON, with its fields' default values,
-// and its 64-bit integers, floats and doubles as the numbers they are
-// (typedNumbers).
+// and its 64-bit integers, floats and doubles as the numbers they are.
 func marshal(m *dynamicpb.Message, set *protoload.Set) ([]byte, error) {
-	b, err := protojson.MarshalOptions{EmitDefaultValues: true, Resolver: set.Types()}.Marshal(m)
-	if err != nil {
-		return nil, err
-	}
-	// protojson varies its spacing on purpose; the checks and the reports
-	// read compact JSON.
-	var out bytes.Buffer
-	if err := json.Compact(&out, b); err != nil {
-		return nil, err
-	}
-	return typedNumbers(out.Bytes(), m.Descriptor(), set.Types()), nil
+	return protoload.MarshalJSON(m, set.Types())
 }
 
 // statusText is a status as the steps name it, with its message.

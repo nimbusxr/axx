@@ -29,7 +29,8 @@ The service has no dependency on Axx or on any test framework.
 | `telemetry` | every registration is traced from the request to the database, logged in its trace and counted by its shop, and a recipient's name stays out of it all | spans, logs, counters, histograms and gauges read from a real OpenTelemetry Collector, each scenario with a trace of its own |
 | `database-failures` | brief database failures are retried; lasting ones ask the shop to try again later | fault-injecting triggers, `@isolated` scenarios, counting log entries (one per retry) |
 | `tracking` | the tracking summary shows the latest scan, however late or often scans arrive | MongoDB seeds and polling queries, publishing Avro events |
-| `registration-events` | every registered parcel is announced as a ParcelRegistered event, and a refused one is not | consuming Avro events through the Schema Registry, a log entry that proves an event was not published |
+| `registration-events` | every registered parcel is announced as a ParcelRegistered event, and a refused one is not; its state is kept on a compacted topic until it is cancelled | consuming Avro and JSON Schema events through the Schema Registry, a record's metadata, a tombstone, a log entry that proves an event was not published |
+| `depot-weighings` | a depot's scale weighs a parcel, and the service records the weighing at the time the scale took it | a Protobuf event with a key of its own schema, published with its timestamp and with the depots' own partitioner (`depots/`, a pack of the project's), and the partition it landed on |
 | `shop-portal` | the portal's quotes and registration form, a parcel's customs description drafted in the page, a photo of its contents cut out of its background in the page, a shop's parcels, phones, pickup times, sessions and going offline; the browser's built-in AI filling in an address a customer wrote, drafting a message to a recipient and making it shorter, and putting a long delivery note in a line | a web app in real browsers (Chromium, and WebKit as an iPhone), forms, an upload, a download, the browser's clock and connection, a session to start with, selectors, screenshots, accessibility audits and Lighthouse scores; the language model and the background remover the page runs itself (transformers.js), stubs of which the test deployment serves (`models/`), and a screenshot of the cutout; stubs of the browser's built-in AI (its Prompt API, `Writer`, `Rewriter` and `Summarizer`) in the web app's `axx-models` folder; the registered parcel checked in the database and on Kafka |
 | `portal-parcels` | a parcel's page: its label, its tracking page, cancelling it, reporting a problem, times in the shop's time zone | menus, dialogs, a new browser tab, a downloaded label compared byte for byte, tabs, a locale and a time zone |
 | `portal-planning` | planning a parcel's pickup, the courier told of it (and not of a day the shop does not offer), when it cannot be planned, and a shop's settings | drag and drop, the form fields a mock received (and did not), a form sent as a request payload, requests that fail or answer with an error, several options chosen, an upload, the rows the portal wrote |
@@ -94,7 +95,8 @@ parcels/
                     model's contract and mappings (`go generate` in axx's repository builds the
                     couriers' apps', the portal's and the features' stubs)
     kafka/          depot scan events (generated from a factory) that six tracking features share
-    schemas/        the depot scans' Avro schema, which they share too
+    schemas/        the depot scans' Avro schema, which they share too, and the scales' weighings' Protobuf
+    depots/         the project's own pack: the depots' partitioner, which axx cannot run in Java, in Go
 ```
 
 A step names a file from its feature's folder (`a seeds/manifest-kestrel.yaml db seed` in

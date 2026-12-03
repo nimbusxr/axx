@@ -11,7 +11,7 @@ files:
   factory: ../infra/wiremock/__files/postcodes.factory.yaml
   fixture: postcode-remote
 - path: axx-lint.generated.yaml
-  sha256: d8a2607329c81c2514aaa2032692c7a5c1423c08d3f00bd3223b7385dcd1d99d
+  sha256: 4bdcc2677390dcec7024fdbad69408e82383b21cfe508c62025f55aa10b20a66
   factory: <axx-fixtures>
   fixture: <generated lint rules>
 - path: features/depot-scanners/mqtt/.gitignore
@@ -22,6 +22,14 @@ files:
   sha256: 8baeb0fc39981fe649f70eaeb7626da751c401654b8798bffc473f7830c20ad3
   factory: features/depot-scanners/mqtt/scans.factory.yaml
   fixture: scan-unknown
+- path: features/depot-weighings/kafka/.gitignore
+  sha256: 67629c1e27032a9bd1830b5a830737d609e76ad3cea13bd6d10e6b6669ce680d
+  factory: <axx-fixtures>
+  fixture: <ignored outputs>
+- path: features/depot-weighings/kafka/weighing-lej.json
+  sha256: 6871c0ca24eb33b648a7ee579bc96424e708215d7f578b3e9bb89a238aebbd60
+  factory: features/depot-weighings/kafka/weighings.factory.yaml
+  fixture: weighing-lej
 - path: features/manifest-import/seeds/manifests/csv/.gitignore
   sha256: 78852063700adaabc07f21c42e3ee3e32e0ae1ba27a19714d35e8763e1347fd9
   factory: <axx-fixtures>

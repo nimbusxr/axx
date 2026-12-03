@@ -3544,7 +3544,7 @@
     },
     {
       "name": "kafka",
-      "doc": "Publish events to Kafka topics (plain text or Confluent Avro through a Schema Registry) and assert on the records of a topic.\n\nA **kafka service** names a cluster; a **topic client** gives one topic its producer and consumer configuration, written as Java client properties (`producer.*`, `consumer.*`); **kafka events** are drafts (key, headers, payload) you build and then publish; a **named kafka event** (`the parcel-events kafka event named registered ...`) is an expectation that one record of the topic must meet.\n\nConsumer assertions scan every record of the topic from its first offset, re-checking for up to 30 seconds as records arrive. Avro values are read through Apache Avro's text form of them (GenericData.toString), which reads as JSON, so JSONPath expectations such as `$.reference` work on Avro records as on JSON, with their types; union values appear without their wrapper.\n\n**Configuration** (`packs.kafka` in axx.yaml): `timeout` (default `30s`), `maxRecords` kept per topic (default 100000), `lenientUnions` (accept Avro union values without their `{\"\u003cbranch\u003e\": value}` wrapper when exactly one branch fits).\n\n**Client properties.** A topic client's table takes Java Kafka client properties, prefixed `producer.` or `consumer.`: `a(n) {word} kafka topic client with the following properties:` lists those axx applies. Without them, a client writes and reads keys and payloads as text, reads every record of the topic, and uses no consumer group.\n\nJava client properties axx accepts without effect:\n\n- `group.id`, `group.instance.id`, `group.protocol`, `group.remote.assignor`, `enable.auto.commit`, `auto.commit.interval.ms`, `session.timeout.ms`, `heartbeat.interval.ms`, `max.poll.interval.ms`, `max.poll.records`, `partition.assignment.strategy`, `internal.leave.group.on.close`, `exclude.internal.topics`, `default.api.timeout.ms`, `client.rack`, `check.crcs`, `internal.throw.on.fetch.stable.offset.unsupported`: axx reads each topic from the start without a consumer group, and never commits offsets.\n- `batch.size`, `max.block.ms`, `metadata.max.idle.ms`, `partitioner.ignore.keys`, `partitioner.adaptive.partitioning.enable`, `partitioner.availability.timeout.ms`, `transaction.timeout.ms`, `compression.gzip.level`, `compression.lz4.level`, `compression.zstd.level`: axx sizes batches by `max.request.size`, and publishes one event at a time.\n- `client.dns.lookup`, `receive.buffer.bytes`, `send.buffer.bytes`, `reconnect.backoff.ms`, `reconnect.backoff.max.ms`, `retry.backoff.max.ms`, `socket.connection.setup.timeout.max.ms`, `metadata.recovery.strategy`, `metrics.num.samples`, `metrics.recording.level`, `metrics.sample.window.ms`, `auto.include.jmx.reporter`, `enable.metrics.push`, `ssl.provider`, `ssl.cipher.suites`, `ssl.keymanager.algorithm`, `ssl.trustmanager.algorithm`, `ssl.secure.random.implementation`, `sasl.kerberos.service.name`, `sasl.login.connect.timeout.ms`, `sasl.login.read.timeout.ms`, `sasl.login.retry.backoff.ms`, `sasl.login.retry.backoff.max.ms`, `sasl.login.refresh.window.factor`, `sasl.login.refresh.window.jitter`, `sasl.login.refresh.min.period.seconds`, `sasl.login.refresh.buffer.seconds`, `key.serializer.encoding`, `value.serializer.encoding`, `serializer.encoding`, `key.deserializer.encoding`, `value.deserializer.encoding`, `deserializer.encoding`: they tune Java, and axx has no counterpart for them; its text is always UTF-8.\n- `latest.compatibility.strict`, `id.compatibility.strict`, `avro.remove.java.properties`, `avro.use.logical.type.converters`, `avro.reflection.allow.null`, `max.schemas.per.subject`, `use.latest.with.metadata`, `auto.register.schemas.retry`: axx writes and reads generic Avro records.\n\nThose that fail the step, since they name Java classes: `context.name.strategy`, `interceptor.classes`, `sasl.client.callback.handler.class`, `sasl.login.callback.handler.class`, `sasl.login.class`, `security.providers`, `specific.avro.key.type`, `specific.avro.value.type`, `ssl.engine.factory.class`, `metric.reporters` other than JmxReporter, and any other `*.class` or `*.classes` property.",
+      "doc": "Publish events to Kafka topics (plain text, or Confluent Avro, JSON Schema or Protobuf through a Schema Registry) and assert on the records of a topic: their keys, payloads, headers and metadata.\n\nA **kafka service** names a cluster; a **topic client** gives one topic its producer and consumer configuration, written as Java client properties (`producer.*`, `consumer.*`); **kafka events** are drafts (key, headers, payload) you build and then publish; a **named kafka event** (`the parcel-events kafka event named registered ...`) is an expectation that one record of the topic must meet.\n\nConsumer assertions scan every record of the topic from its first offset, re-checking for up to 30 seconds as records arrive. Avro values are read through Apache Avro's text form of them (GenericData.toString), which reads as JSON, so JSONPath expectations such as `$.reference` work on Avro records as on JSON, with their types; union values appear without their wrapper. JSON Schema values are read as their JSON, and Protobuf values as proto JSON (the fields' JSON names, their default values shown, 64-bit integers as numbers).\n\nA key is text, or has a schema of its own (`key schema is`), built from its properties. A record's metadata (partition, offset, timestamp...) is checked as Java's ConsumerRecord names it, and a drafted event's partition and timestamp can be set. A project's pack runs its own partitioner class (`kafka.RegisterPartitioner`).\n\n**Configuration** (`packs.kafka` in axx.yaml): `timeout` (default `30s`), `maxRecords` kept per topic (default 100000), `lenientUnions` (accept Avro union values without their `{\"\u003cbranch\u003e\": value}` wrapper when exactly one branch fits).\n\n**Client properties.** A topic client's table takes Java Kafka client properties, prefixed `producer.` or `consumer.`: `a(n) {word} kafka topic client with the following properties:` lists those axx applies. Without them, a client writes and reads keys and payloads as text, reads every record of the topic, and uses no consumer group.\n\nJava client properties axx accepts without effect:\n\n- `group.id`, `group.instance.id`, `group.protocol`, `group.remote.assignor`, `enable.auto.commit`, `auto.commit.interval.ms`, `session.timeout.ms`, `heartbeat.interval.ms`, `max.poll.interval.ms`, `max.poll.records`, `partition.assignment.strategy`, `internal.leave.group.on.close`, `exclude.internal.topics`, `default.api.timeout.ms`, `client.rack`, `check.crcs`, `internal.throw.on.fetch.stable.offset.unsupported`: axx reads each topic from the start without a consumer group, and never commits offsets.\n- `batch.size`, `max.block.ms`, `metadata.max.idle.ms`, `partitioner.ignore.keys`, `partitioner.adaptive.partitioning.enable`, `partitioner.availability.timeout.ms`, `transaction.timeout.ms`, `compression.gzip.level`, `compression.lz4.level`, `compression.zstd.level`: axx sizes batches by `max.request.size`, and publishes one event at a time.\n- `client.dns.lookup`, `receive.buffer.bytes`, `send.buffer.bytes`, `reconnect.backoff.ms`, `reconnect.backoff.max.ms`, `retry.backoff.max.ms`, `socket.connection.setup.timeout.max.ms`, `metadata.recovery.strategy`, `metrics.num.samples`, `metrics.recording.level`, `metrics.sample.window.ms`, `auto.include.jmx.reporter`, `enable.metrics.push`, `ssl.provider`, `ssl.cipher.suites`, `ssl.keymanager.algorithm`, `ssl.trustmanager.algorithm`, `ssl.secure.random.implementation`, `sasl.kerberos.service.name`, `sasl.login.connect.timeout.ms`, `sasl.login.read.timeout.ms`, `sasl.login.retry.backoff.ms`, `sasl.login.retry.backoff.max.ms`, `sasl.login.refresh.window.factor`, `sasl.login.refresh.window.jitter`, `sasl.login.refresh.min.period.seconds`, `sasl.login.refresh.buffer.seconds`, `key.serializer.encoding`, `value.serializer.encoding`, `serializer.encoding`, `key.deserializer.encoding`, `value.deserializer.encoding`, `deserializer.encoding`: they tune Java, and axx has no counterpart for them; its text is always UTF-8.\n- `latest.compatibility.strict`, `id.compatibility.strict`, `avro.remove.java.properties`, `avro.use.logical.type.converters`, `avro.reflection.allow.null`, `max.schemas.per.subject`, `use.latest.with.metadata`, `auto.register.schemas.retry`: axx writes and reads generic Avro records.\n- `json.oneof.for.nullables`, `json.write.dates.iso8601`, `json.schema.spec.version`, `json.schema.scan.packages`, `json.default.property.inclusion`, `json.indent.output`, `json.fail.unknown.properties`, `type.property`, `json.type.allowed.packages`: they shape the Java objects the JSON Schema (de)serializers write and read, and axx writes and reads the JSON itself.\n\nThose that fail the step, since they name Java classes: `context.name.strategy`, `interceptor.classes`, `json.key.type`, `json.value.type`, `sasl.client.callback.handler.class`, `sasl.login.callback.handler.class`, `sasl.login.class`, `security.providers`, `specific.avro.key.type`, `specific.avro.value.type`, `specific.protobuf.key.type`, `specific.protobuf.value.type`, `ssl.engine.factory.class`, `metric.reporters` other than JmxReporter, and any other `*.class` or `*.classes` property.",
       "steps": [
         {
           "id": "kafka.service",
@@ -3627,47 +3627,55 @@
               },
               {
                 "name": "producer.key.serializer",
-                "takes": "how the producer writes keys: `StringSerializer` as text, `ByteArraySerializer` as the text's bytes, `KafkaAvroSerializer` as an Avro string",
+                "takes": "how the producer writes keys: `StringSerializer` as text, `ByteArraySerializer` as the text's bytes; `KafkaAvroSerializer` and `KafkaJsonSchemaSerializer` a text key as a string of their schema, and the Confluent serializers a key with its own schema (`key schema is`) in it",
                 "values": [
                   "org.apache.kafka.common.serialization.StringSerializer",
                   "org.apache.kafka.common.serialization.ByteArraySerializer",
-                  "io.confluent.kafka.serializers.KafkaAvroSerializer"
+                  "io.confluent.kafka.serializers.KafkaAvroSerializer",
+                  "io.confluent.kafka.serializers.json.KafkaJsonSchemaSerializer",
+                  "io.confluent.kafka.serializers.protobuf.KafkaProtobufSerializer"
                 ],
                 "default": "org.apache.kafka.common.serialization.StringSerializer"
               },
               {
                 "name": "producer.value.serializer",
-                "takes": "how the producer writes payloads: `StringSerializer` and `ByteArraySerializer` as text, `KafkaAvroSerializer` as Avro, which publishing with a schema needs",
+                "takes": "how the producer writes payloads: `StringSerializer` and `ByteArraySerializer` as text; `KafkaAvroSerializer`, `KafkaJsonSchemaSerializer` and `KafkaProtobufSerializer` in the Confluent wire format, which publishing with a schema of their kind needs",
                 "values": [
                   "org.apache.kafka.common.serialization.StringSerializer",
                   "org.apache.kafka.common.serialization.ByteArraySerializer",
-                  "io.confluent.kafka.serializers.KafkaAvroSerializer"
+                  "io.confluent.kafka.serializers.KafkaAvroSerializer",
+                  "io.confluent.kafka.serializers.json.KafkaJsonSchemaSerializer",
+                  "io.confluent.kafka.serializers.protobuf.KafkaProtobufSerializer"
                 ],
                 "default": "org.apache.kafka.common.serialization.StringSerializer"
               },
               {
                 "name": "consumer.key.deserializer",
-                "takes": "how assertions read keys: `StringDeserializer` and `ByteArrayDeserializer` as text, `KafkaAvroDeserializer` as Avro",
+                "takes": "how assertions read keys: `StringDeserializer` and `ByteArrayDeserializer` as text; `KafkaAvroDeserializer`, `KafkaJsonSchemaDeserializer` and `KafkaProtobufDeserializer` with the schema the record names, a key of text as its text and any other as JSON",
                 "values": [
                   "org.apache.kafka.common.serialization.StringDeserializer",
                   "org.apache.kafka.common.serialization.ByteArrayDeserializer",
-                  "io.confluent.kafka.serializers.KafkaAvroDeserializer"
+                  "io.confluent.kafka.serializers.KafkaAvroDeserializer",
+                  "io.confluent.kafka.serializers.json.KafkaJsonSchemaDeserializer",
+                  "io.confluent.kafka.serializers.protobuf.KafkaProtobufDeserializer"
                 ],
                 "default": "org.apache.kafka.common.serialization.StringDeserializer"
               },
               {
                 "name": "consumer.value.deserializer",
-                "takes": "how assertions read payloads: `StringDeserializer` and `ByteArrayDeserializer` as text, `KafkaAvroDeserializer` as Avro, whose properties are checked on Avro's text form of the record",
+                "takes": "how assertions read payloads: `StringDeserializer` and `ByteArrayDeserializer` as text; with the schema the record names, `KafkaAvroDeserializer` as Avro's text form of the record, `KafkaJsonSchemaDeserializer` as its JSON, `KafkaProtobufDeserializer` as proto JSON (the fields' JSON names, their default values shown, 64-bit integers as numbers)",
                 "values": [
                   "org.apache.kafka.common.serialization.StringDeserializer",
                   "org.apache.kafka.common.serialization.ByteArrayDeserializer",
-                  "io.confluent.kafka.serializers.KafkaAvroDeserializer"
+                  "io.confluent.kafka.serializers.KafkaAvroDeserializer",
+                  "io.confluent.kafka.serializers.json.KafkaJsonSchemaDeserializer",
+                  "io.confluent.kafka.serializers.protobuf.KafkaProtobufDeserializer"
                 ],
                 "default": "org.apache.kafka.common.serialization.StringDeserializer"
               },
               {
                 "name": "\u003cclient\u003e.schema.registry.url",
-                "takes": "the Schema Registry's URLs, a comma-separated list, which the Avro serializers need; `user:password@` in a URL signs in with basic auth"
+                "takes": "the Schema Registry's URLs, a comma-separated list, which the Confluent serializers need; `user:password@` in a URL signs in with basic auth"
               },
               {
                 "name": "\u003cclient\u003e.basic.auth.credentials.source",
@@ -3719,7 +3727,7 @@
               },
               {
                 "name": "producer.key.subject.name.strategy",
-                "takes": "the subject of a key's schema: `\u003ctopic\u003e-key` (`TopicNameStrategy`); the record strategies fail, since a key is an Avro string",
+                "takes": "the subject of a key's schema: `\u003ctopic\u003e-key` (`TopicNameStrategy`), or for a key with its own schema, its name (`RecordNameStrategy`: an Avro record's full name, a JSON schema's title, a Protobuf message's full name) or `\u003ctopic\u003e-\u003cname\u003e` (`TopicRecordNameStrategy`)",
                 "values": [
                   "io.confluent.kafka.serializers.subject.TopicNameStrategy",
                   "io.confluent.kafka.serializers.subject.RecordNameStrategy",
@@ -3729,13 +3737,48 @@
               },
               {
                 "name": "producer.value.subject.name.strategy",
-                "takes": "the subject of a payload's schema: `\u003ctopic\u003e-value` (`TopicNameStrategy`), the record's full name (`RecordNameStrategy`), or `\u003ctopic\u003e-\u003cfull name\u003e` (`TopicRecordNameStrategy`)",
+                "takes": "the subject of a payload's schema: `\u003ctopic\u003e-value` (`TopicNameStrategy`), the schema's name (`RecordNameStrategy`: an Avro record's full name, a JSON schema's title, a Protobuf message's full name), or `\u003ctopic\u003e-\u003cname\u003e` (`TopicRecordNameStrategy`)",
                 "values": [
                   "io.confluent.kafka.serializers.subject.TopicNameStrategy",
                   "io.confluent.kafka.serializers.subject.RecordNameStrategy",
                   "io.confluent.kafka.serializers.subject.TopicRecordNameStrategy"
                 ],
                 "default": "io.confluent.kafka.serializers.subject.TopicNameStrategy"
+              },
+              {
+                "name": "\u003cclient\u003e.json.fail.invalid.schema",
+                "takes": "`true` checks JSON Schema keys and payloads against their schema: before they are published, and when assertions read them, as Confluent's JSON Schema (de)serializers do",
+                "default": "false"
+              },
+              {
+                "name": "producer.reference.subject.name.strategy",
+                "takes": "the subject a file a Protobuf schema imports is registered under: its import path (`DefaultReferenceSubjectNameStrategy`), or that path without `.proto` and with dots for slashes (`QualifiedReferenceSubjectNameStrategy`)",
+                "values": [
+                  "io.confluent.kafka.serializers.subject.DefaultReferenceSubjectNameStrategy",
+                  "io.confluent.kafka.serializers.subject.QualifiedReferenceSubjectNameStrategy"
+                ],
+                "default": "io.confluent.kafka.serializers.subject.DefaultReferenceSubjectNameStrategy"
+              },
+              {
+                "name": "producer.reference.lookup.only",
+                "takes": "`true` looks up the files a Protobuf schema imports, rather than registering them",
+                "default": "false"
+              },
+              {
+                "name": "producer.skip.known.types",
+                "takes": "only `true`: the well-known types a Protobuf schema imports (`google/protobuf/*`, `google/type/*`) are neither registered nor referenced, since the Schema Registry knows them",
+                "values": [
+                  "true"
+                ],
+                "default": "true"
+              },
+              {
+                "name": "consumer.derive.type",
+                "takes": "only `false`: axx has no generated classes and reads dynamic messages",
+                "values": [
+                  "false"
+                ],
+                "default": "false"
               },
               {
                 "name": "\u003cclient\u003e.schema.reflection",
@@ -3809,7 +3852,7 @@
               },
               {
                 "name": "producer.partitioner.class",
-                "takes": "how records are spread over the partitions: by the key's murmur2 hash (`DefaultPartitioner`), in turn (`RoundRobinPartitioner`) or a batch at a time (`UniformStickyPartitioner`); other classes fail the step",
+                "takes": "how records are spread over the partitions: by the key's murmur2 hash (`DefaultPartitioner`), in turn (`RoundRobinPartitioner`), a batch at a time (`UniformStickyPartitioner`), or by a class of the project's, which a pack of the project registers with its Go counterpart (`kafka.RegisterPartitioner`); any other class fails the step",
                 "values": [
                   "org.apache.kafka.clients.producer.internals.DefaultPartitioner",
                   "org.apache.kafka.clients.producer.RoundRobinPartitioner",
@@ -4015,6 +4058,37 @@
           "arg": "none"
         },
         {
+          "id": "kafka.event.key.schema",
+          "expr": "the[[ {ordinal} ordered]] {word} kafka event key schema is {filepath}[[ on the {word} kafka service]]",
+          "keyword": "Given",
+          "doc": "Give a drafted event's key a schema of its own, which the key is written with: an Avro schema (`.avsc`), a JSON Schema (`.json`), or a Protobuf file (`.proto`) with the message after a `#` when it has several.\n\n- The key's properties come from `key properties are:`, as JSON: an Avro key in Avro's JSON encoding, a Protobuf key in proto JSON.\n- The topic client's `producer.key.serializer` must be the Confluent serializer of the schema's kind; the key's subject is `\u003ctopic\u003e-key`, or the schema's name with `producer.key.subject.name.strategy`.\n- With `the {ordinal} ordered` the step works on that event of the topic (`1st` is the first event created); without it, on the first event.",
+          "examples": [
+            "Given the depot-scans kafka event key schema is schemas/scan.proto#ScanKey",
+            "Given the 2nd ordered depot-scans kafka event key schema is schemas/scan-key.avsc on the events kafka service"
+          ],
+          "arg": "none"
+        },
+        {
+          "id": "kafka.event.key.properties",
+          "expr": "the[[ {ordinal} ordered]] {word} kafka event key properties[[ on the {word} kafka service]] are:",
+          "keyword": "Given",
+          "doc": "Set the properties of a drafted event's key, a JSON object, for a key with a schema of its own (`key schema is`).\n\n- The key is built in the order of the rows: a JSON key's bytes, which the default partitioner hashes, follow it.\n- A key that is already a JSON object keeps its other properties.\n- With `the {ordinal} ordered` the step works on that event of the topic (`1st` is the first event created); without it, on the first event.",
+          "examples": [
+            "Given the depot-scans kafka event key properties are:\n  | building   | LEJ      |\n  | shipmentId | SHP-4101 |",
+            "Given the 2nd ordered depot-scans kafka event key properties on the events kafka service are:\n  | building | HAM |"
+          ],
+          "arg": "table",
+          "table": {
+            "columns": [
+              "property",
+              "value"
+            ],
+            "note": "A row sets a property of the key (`building`, or `location.depot` in an object of it) to the value, as written; `undefined` removes it.",
+            "values": "json",
+            "undefined": true
+          }
+        },
+        {
           "id": "kafka.event.headers",
           "expr": "the[[ {ordinal} ordered]] {word} kafka event headers[[ on the {word} kafka service]] are:",
           "keyword": "Given",
@@ -4116,12 +4190,54 @@
           "arg": "none"
         },
         {
+          "id": "kafka.event.payload.null",
+          "expr": "the[[ {ordinal} ordered]] {word} kafka event payload is null[[ on the {word} kafka service]]",
+          "keyword": "Given",
+          "doc": "Make a drafted event a tombstone: it is published without a value, as a compacted topic's producer deletes its key.\n\n- Its key and headers are sent as set; a publish step with a schema writes no value either, as Confluent's serializers write none for null.\n- A payload set from a file afterwards makes it an event with a payload again.\n- The contract checks a tombstone's key and headers, not a payload.\n- With `the {ordinal} ordered` the step works on that event of the topic (`1st` is the first event created); without it, on the first event.",
+          "examples": [
+            "Given the parcel-state kafka event payload is null",
+            "Given the 2nd ordered parcel-state kafka event payload is null on the events kafka service"
+          ],
+          "arg": "none"
+        },
+        {
+          "id": "kafka.event.metadata",
+          "expr": "the[[ {ordinal} ordered]] {word} kafka event metadata[[ on the {word} kafka service]] is:",
+          "keyword": "Given",
+          "doc": "Set the partition or the timestamp of a drafted event, as a ProducerRecord takes them.\n\n- Without a partition, the producer's partitioner picks one; without a timestamp, the event has the time it is published.\n- A broker refuses a timestamp too far from its clock (`log.message.timestamp.before.max.ms`, `log.message.timestamp.after.max.ms`): Kafka 4 one more than an hour ahead.\n- The broker gives the rest of a record's metadata, which `the {word} kafka event named {word} metadata is:` checks.\n- With `the {ordinal} ordered` the step works on that event of the topic (`1st` is the first event created); without it, on the first event.",
+          "examples": [
+            "Given the depot-scans kafka event metadata is:\n  | partition | 2                    |\n  | timestamp | 2026-03-14T09:30:00Z |",
+            "Given the 2nd ordered depot-scans kafka event metadata on the events kafka service is:\n  | timestamp | 1773480600000 |"
+          ],
+          "arg": "table",
+          "table": {
+            "columns": [
+              "field",
+              "value"
+            ],
+            "rows": [
+              {
+                "name": "partition",
+                "takes": "the partition the event is published to, from 0, in place of the one the producer's partitioner gives; a partition the topic has not fails the publish"
+              },
+              {
+                "name": "timestamp",
+                "takes": "the event's timestamp, a number of milliseconds since 1970 or a time as text (`2026-03-14T09:30:00Z`), in place of the time it is published"
+              }
+            ],
+            "note": "A row sets the field of the event the publish step sends; the broker gives the others. A value may be a property, `${sys:name}` or `${env:NAME}`, which is text: a time, say, that a hook before `axx run` tells.",
+            "values": "json"
+          }
+        },
+        {
           "id": "kafka.event.publish.schema",
           "expr": "the[[ {ordinal} ordered]] {word} kafka event is published using schema {filepath}[[ on the {word} kafka service]]",
           "keyword": "When",
-          "doc": "Publish a drafted event as Confluent Avro, with an `.avsc` schema file.\n\n- The payload, Avro's JSON encoding of the record, is read with the schema; a payload that does not fit it fails the step with the JSONPath of the mismatch.\n- The schema is registered, or looked up, in the Schema Registry under the subject of `value.subject.name.strategy`, `\u003ctopic\u003e-value` by default.\n- The record is written as magic byte 0, the schema ID and the Avro binary.\n- The topic client needs `producer.value.serializer=io.confluent.kafka.serializers.KafkaAvroSerializer` and `producer.schema.registry.url`.\n- With `the {ordinal} ordered` the step works on that event of the topic (`1st` is the first event created); without it, on the first event.",
+          "doc": "Publish a drafted event in a schema, as Confluent's serializer of its kind writes it: an Avro schema (`.avsc`), a JSON Schema (`.json`), or a Protobuf file (`.proto`), with the message to write after a `#` when the file has several (`scan.proto#ShipmentScanned`).\n\n- The payload is read with the schema, and one that does not fit it fails the step: Avro's JSON encoding of the record (with the JSONPath of a mismatch), the JSON of a JSON Schema (checked against it with `producer.json.fail.invalid.schema=true`, as Java does), or a Protobuf message in proto JSON.\n- The schema is registered, or looked up, in the Schema Registry under the subject of `value.subject.name.strategy`, `\u003ctopic\u003e-value` by default; the files a `.proto` imports first, under their import paths, but for the well-known types (`google/protobuf/*`, `google/type/*`), which the registry knows.\n- The record is written as magic byte 0, the schema ID and the Avro binary, the compact JSON, or Protobuf's message indexes and binary.\n- The topic client needs the Confluent serializer of the schema's kind in `producer.value.serializer` (`KafkaAvroSerializer`, `KafkaJsonSchemaSerializer`, `KafkaProtobufSerializer`) and `producer.schema.registry.url`.\n- With `the {ordinal} ordered` the step works on that event of the topic (`1st` is the first event created); without it, on the first event.",
           "examples": [
             "When the depot-scans kafka event is published using schema schemas/depot-scan.avsc",
+            "When the depot-scans kafka event is published using schema schemas/depot-scan.schema.json",
+            "When the depot-scans kafka event is published using schema schemas/scans.proto#ShipmentScanned",
             "When the 2nd ordered depot-scans kafka event is published using schema schemas/depot-scan.avsc on the events kafka service"
           ],
           "arg": "none"
@@ -4148,6 +4264,26 @@
             "Then the parcel-events kafka event named registered key is PX-4101 on the events kafka service"
           ],
           "arg": "none"
+        },
+        {
+          "id": "kafka.consumed.key.properties",
+          "expr": "the {word} kafka event named {word} key properties[[ on the {word} kafka service]] are:",
+          "keyword": "Then",
+          "doc": "Expect properties of the label's record key, a key with a schema of its own read as JSON (`consumer.key.deserializer`), or a key that is JSON text.\n\n- The expectation joins those of the label (`named {word}`) in the scenario: **one record** of the topic must meet **every** one of them, key, payload properties and headers together.\n- Records are read from the start of the topic, or with `consumer.auto.offset.reset=latest`, only those produced after the step starts.\n- The step fails after 30 seconds (`packs.kafka.timeout`) without a match; the failure lists the label's expectations and the latest records, each with the reason it did not match.",
+          "examples": [
+            "Then the depot-scans kafka event named scanned key properties are:\n  | building   | LEJ      |\n  | shipmentId | SHP-4101 |",
+            "Then the depot-scans kafka event named scanned key properties on the events kafka service are:\n  | $.building | LEJ |"
+          ],
+          "arg": "table",
+          "table": {
+            "columns": [
+              "JSONPath",
+              "value"
+            ],
+            "note": "A row expects the property of the key at the JSONPath to have the value.",
+            "values": "json",
+            "undefined": true
+          }
         },
         {
           "id": "kafka.consumed.properties",
@@ -4186,6 +4322,67 @@
             ],
             "note": "A row expects a header of the record to have the value.",
             "values": "text"
+          }
+        },
+        {
+          "id": "kafka.consumed.metadata",
+          "expr": "the {word} kafka event named {word} metadata[[ on the {word} kafka service]] is:",
+          "keyword": "Then",
+          "doc": "Expect the metadata of the label's record: its partition, offset, timestamp and the rest of what Java's ConsumerRecord says of it, and the schema IDs of the Confluent wire format.\n\n- `serializedValueSize` `-1` expects a tombstone.\n- The expectation joins those of the label (`named {word}`) in the scenario: **one record** of the topic must meet **every** one of them, key, payload properties and headers together.\n- Records are read from the start of the topic, or with `consumer.auto.offset.reset=latest`, only those produced after the step starts.\n- The step fails after 30 seconds (`packs.kafka.timeout`) without a match; the failure lists the label's expectations and the latest records, each with the reason it did not match.",
+          "examples": [
+            "Then the depot-scans kafka event named scanned metadata is:\n  | partition     | 2          |\n  | timestampType | CreateTime |",
+            "Then the parcel-state kafka event named deleted metadata on the events kafka service is:\n  | serializedValueSize | -1 |"
+          ],
+          "arg": "table",
+          "table": {
+            "columns": [
+              "field",
+              "value"
+            ],
+            "rows": [
+              {
+                "name": "topic",
+                "takes": "the topic the record is on"
+              },
+              {
+                "name": "partition",
+                "takes": "the partition the record is on, from 0"
+              },
+              {
+                "name": "offset",
+                "takes": "the record's offset in its partition"
+              },
+              {
+                "name": "timestamp",
+                "takes": "the record's timestamp: a number of milliseconds since 1970, as Java's `timestamp()`, or a time as text, `2026-03-14T09:30:00Z`"
+              },
+              {
+                "name": "timestampType",
+                "takes": "`CreateTime`, the producer's timestamp, or `LogAppendTime`, the broker's"
+              },
+              {
+                "name": "leaderEpoch",
+                "takes": "the epoch of the partition's leader that wrote the record, or null when the broker does not say"
+              },
+              {
+                "name": "serializedKeySize",
+                "takes": "the key's size in bytes, `-1` for a record without a key"
+              },
+              {
+                "name": "serializedValueSize",
+                "takes": "the value's size in bytes, `-1` for a record without a value (a tombstone)"
+              },
+              {
+                "name": "keySchemaId",
+                "takes": "the Schema Registry ID a Confluent key names, or null for a key in no schema"
+              },
+              {
+                "name": "valueSchemaId",
+                "takes": "the Schema Registry ID a Confluent value names, or null for a value in no schema"
+              }
+            ],
+            "note": "A row expects the field of the record's metadata to have the value, which means what it says: `2` is a number, `\"2\"` text. A value may be a property, `${sys:name}` or `${env:NAME}`, which is text: a time, say, that a hook before `axx run` tells.",
+            "values": "json"
           }
         },
         {
@@ -5984,7 +6181,7 @@
     },
     {
       "name": "asyncapi",
-      "doc": "Check messages against an AsyncAPI document: every message a scenario sends, which catches test data that drifted from the contract, and every message a check finds, which catches a service that broke it.\n\nA broker's registration names the document in an `asyncapi` row, a file of the project or a URL:\n\n```gherkin\nGiven the parcels mqtt broker with the following properties:\n  | url      | mqtt://localhost:1883 |\n  | asyncapi | asyncapi.yaml         |\n```\n\nThe row works on every messaging registration: Kafka services, AMQP, MQTT and NATS brokers, AWS accounts (SQS and SNS), Google Cloud projects (Pub/Sub), Service Bus namespaces, WebSockets and event streams. Without this pack in `axx-packs.yaml`, the row fails the registration.\n\n- **Documents:** AsyncAPI 2.x (2.6 and earlier) and 3.x, in YAML or JSON, with `$ref`s to other files and URLs.\n- **Channels:** a message belongs to the channel whose address is the message's topic, queue, subject, exchange or routing key, or the path of a WebSocket or an event stream. A `{parameter}` in an address stands for any text without a slash: `depots/{depot}/scans` is the channel of `depots/LEJ/scans`. When channels say which servers they are on, only the servers of the message's protocol count.\n- **Messages:** a message must be one of its channel's: its payload and headers follow that message's schemas, and its content type, when it has one, is the message's. When a channel has several messages, the failure names the one the message comes closest to.\n- **Schemas:** JSON Schema (draft 7 unless the schema says otherwise, and the AsyncAPI schema format), or Avro, whose payloads are in Avro's JSON encoding. Payloads are JSON unless their content type says YAML or text.\n\nFindings have keys and levels, like the REST pack's OpenAPI findings:\n\n| Key | Found when |\n|---|---|\n| `validation.channel.unknown` | the document has no channel for the message |\n| `validation.message.contentType` | the message's content type is not its message's |\n| `validation.message.payload.format` | the payload is not JSON (or YAML) |\n| `validation.message.payload.schema.\u003ckeyword\u003e` | the payload breaks a JSON Schema keyword (`required`, `type`, `enum`...), or `avro` its Avro schema |\n| `validation.message.headers.schema.\u003ckeyword\u003e` | the headers break a keyword of their schema |\n\n- **Levels:** `ERROR` (or `FAIL`) fails the step, `WARN` and `INFO` log the finding, `IGNORE` drops it. Every finding is an `ERROR` unless `packs.asyncapi.levels` in axx.yaml, or the scenario's `the AsyncAPI validation levels are:`, says otherwise.\n- **Keys cover the keys below them:** `validation.message.payload` sets every payload finding; the most specific key set wins.",
+      "doc": "Check messages against an AsyncAPI document: every message a scenario sends, which catches test data that drifted from the contract, and every message a check finds, which catches a service that broke it.\n\nA broker's registration names the document in an `asyncapi` row, a file of the project or a URL:\n\n```gherkin\nGiven the parcels mqtt broker with the following properties:\n  | url      | mqtt://localhost:1883 |\n  | asyncapi | asyncapi.yaml         |\n```\n\nThe row works on every messaging registration: Kafka services, AMQP, MQTT and NATS brokers, AWS accounts (SQS and SNS), Google Cloud projects (Pub/Sub), Service Bus namespaces, WebSockets and event streams. Without this pack in `axx-packs.yaml`, the row fails the registration.\n\n- **Documents:** AsyncAPI 2.x (2.6 and earlier) and 3.x, in YAML or JSON, with `$ref`s to other files and URLs.\n- **Channels:** a message belongs to the channel whose address is the message's topic, queue, subject, exchange or routing key, or the path of a WebSocket or an event stream. A `{parameter}` in an address stands for any text without a slash: `depots/{depot}/scans` is the channel of `depots/LEJ/scans`. When channels say which servers they are on, only the servers of the message's protocol count.\n- **Messages:** a message must be one of its channel's: its payload and headers follow that message's schemas, and its content type, when it has one, is the message's. When a channel has several messages, the failure names the one the message comes closest to.\n- **Schemas:** JSON Schema (draft 7 unless the schema says otherwise, and the AsyncAPI schema format), Avro, whose payloads are in Avro's JSON encoding, or Protobuf (`application/vnd.google.protobuf;version=3`), whose payloads are in proto JSON: the `.proto`'s text, inline as AsyncAPI has it, importing only Google's types, whose payload message is the one no other message has a field of, or of several the one a comment marks `@RootNode`, as AsyncAPI's Protobuf parser takes it. Payloads are JSON unless their content type says YAML or text.\n- **Kafka bindings:** a channel's `topic` is the topic of its records, in place of its address, and its `partitions` how many partitions the topic has; a message's `key` is the schema of a record's key (a key is text unless its schema says otherwise), and its `schemaIdLocation` where a record names its schema.\n\nFindings have keys and levels, like the REST pack's OpenAPI findings:\n\n| Key | Found when |\n|---|---|\n| `validation.channel.unknown` | the document has no channel for the message |\n| `validation.message.contentType` | the message's content type is not its message's |\n| `validation.message.payload.format` | the payload is not JSON (or YAML) |\n| `validation.message.payload.schema.\u003ckeyword\u003e` | the payload breaks a JSON Schema keyword (`required`, `type`, `enum`...), or `avro` its Avro schema |\n| `validation.message.headers.schema.\u003ckeyword\u003e` | the headers break a keyword of their schema |\n| `validation.message.key.format` | a Kafka record's key is not JSON, and its schema is not of text |\n| `validation.message.key.schema.\u003ckeyword\u003e` | a Kafka record's key breaks a keyword of the key schema of its message's Kafka binding |\n| `validation.message.partition` | a Kafka record is on a partition its channel's Kafka binding (`partitions`) says the topic has not |\n| `validation.message.schemaIdLocation` | a Kafka record names its schema elsewhere than its message's Kafka binding says (`schemaIdLocation`: in its payload, Confluent's wire format, or in a header) |\n\n- **Levels:** `ERROR` (or `FAIL`) fails the step, `WARN` and `INFO` log the finding, `IGNORE` drops it. Every finding is an `ERROR` unless `packs.asyncapi.levels` in axx.yaml, or the scenario's `the AsyncAPI validation levels are:`, says otherwise.\n- **Keys cover the keys below them:** `validation.message.payload` sets every payload finding; the most specific key set wins.",
       "steps": [
         {
           "id": "asyncapi.levels",

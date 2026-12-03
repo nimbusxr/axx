@@ -24,8 +24,9 @@ type adminVerb func(ctx context.Context, svc *service, out, errOut io.Writer) in
 
 // admin is the operations desk's command, `parcels admin <verb>`, run where
 // the service runs: it reads the service's own configuration. Cancelling
-// follows the rules the API and the portal follow, and calls off the
-// courier's collection of an express parcel.
+// follows the rules the API and the portal follow: it deletes the parcel's
+// state from parcel-state, and calls off the courier's collection of an
+// express parcel.
 //
 // Exit codes: 0 done, 1 failed, 2 wrong use, 3 a parcel that can no longer
 // be changed, 4 no such parcel.
@@ -49,10 +50,17 @@ func admin(args []string, in io.Reader, out, errOut io.Writer) int {
 		return 1
 	}
 	defer store.Close()
+	events, err := stateEvents(cfg)
+	if err != nil {
+		fmt.Fprintln(errOut, "parcels admin:", err)
+		return 1
+	}
+	defer events.Close()
 	return verb(ctx, &service{
 		store:   store,
 		courier: &courierClient{base: cfg.CourierURL, http: &http.Client{Timeout: 5 * time.Second}},
 		labels:  labeler{secret: []byte(cfg.LabelSecret)},
+		events:  events,
 		log:     log,
 	}, out, errOut)
 }
@@ -144,7 +152,7 @@ func adminCancel(ctx context.Context, svc *service, refs []string, out, errOut i
 			fmt.Fprintf(errOut, "cancelling %s failed: %v\n", ref, err)
 			code = max(code, 1)
 		default:
-			svc.callOffCollection(ctx, cancelled)
+			svc.parcelCancelled(ctx, cancelled)
 			fmt.Fprintf(out, "cancelled %s\n", ref)
 		}
 	}

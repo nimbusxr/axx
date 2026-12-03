@@ -46,6 +46,9 @@ type config struct {
 	RegistryURL   string
 	EventsTopic   string
 	ScansTopic    string
+	// StateTopic and WeighingsTopic are parcel-state and depot-weighings: depots.go.
+	StateTopic     string
+	WeighingsTopic string
 	// AMQPURL is RabbitMQ, where labels are printed; MQTTURL the broker the
 	// depots' scanners publish to; NATSURL where couriers confirm deliveries
 	// and tracking updates go.
@@ -106,22 +109,24 @@ func env(name, def string) string {
 
 func loadConfig() (config, error) {
 	c := config{
-		Addr:          env("PARCELS_ADDR", ":8400"),
-		DBURL:         env("PARCELS_DB_URL", "postgres://parcels:parcels@localhost:5432/parcels?sslmode=disable"),
-		MongoURI:      env("PARCELS_MONGO_URI", "mongodb://parcels:parcels@localhost:27017/?authSource=admin"),
-		MongoDB:       env("PARCELS_MONGO_DB", "parcels"),
-		AddressURL:    strings.TrimRight(env("PARCELS_ADDRESS_URL", "http://localhost:8081"), "/"),
-		AddressAPIKey: env("PARCELS_ADDRESS_API_KEY", "example-address-key"),
-		CourierURL:    strings.TrimRight(env("PARCELS_COURIER_URL", "http://localhost:8082"), "/"),
-		RatingAddr:    env("PARCELS_RATING_ADDR", "localhost:8084"),
-		GRPCAddr:      env("PARCELS_GRPC_ADDR", ":8410"),
-		LabelSecret:   env("PARCELS_LABEL_SECRET", "example-label-secret"),
-		RegistryURL:   strings.TrimRight(env("PARCELS_SCHEMA_REGISTRY_URL", "http://localhost:9081"), "/"),
-		EventsTopic:   env("PARCELS_EVENTS_TOPIC", "parcel-events"),
-		ScansTopic:    env("PARCELS_SCANS_TOPIC", "depot-scans"),
-		AMQPURL:       env("PARCELS_AMQP_URL", "amqp://parcels:parcels@localhost:5672/"),
-		MQTTURL:       env("PARCELS_MQTT_URL", "mqtt://localhost:1883"),
-		NATSURL:       env("PARCELS_NATS_URL", "nats://localhost:4222"),
+		Addr:           env("PARCELS_ADDR", ":8400"),
+		DBURL:          env("PARCELS_DB_URL", "postgres://parcels:parcels@localhost:5432/parcels?sslmode=disable"),
+		MongoURI:       env("PARCELS_MONGO_URI", "mongodb://parcels:parcels@localhost:27017/?authSource=admin"),
+		MongoDB:        env("PARCELS_MONGO_DB", "parcels"),
+		AddressURL:     strings.TrimRight(env("PARCELS_ADDRESS_URL", "http://localhost:8081"), "/"),
+		AddressAPIKey:  env("PARCELS_ADDRESS_API_KEY", "example-address-key"),
+		CourierURL:     strings.TrimRight(env("PARCELS_COURIER_URL", "http://localhost:8082"), "/"),
+		RatingAddr:     env("PARCELS_RATING_ADDR", "localhost:8084"),
+		GRPCAddr:       env("PARCELS_GRPC_ADDR", ":8410"),
+		LabelSecret:    env("PARCELS_LABEL_SECRET", "example-label-secret"),
+		RegistryURL:    strings.TrimRight(env("PARCELS_SCHEMA_REGISTRY_URL", "http://localhost:9081"), "/"),
+		EventsTopic:    env("PARCELS_EVENTS_TOPIC", "parcel-events"),
+		ScansTopic:     env("PARCELS_SCANS_TOPIC", "depot-scans"),
+		StateTopic:     env("PARCELS_STATE_TOPIC", "parcel-state"),
+		WeighingsTopic: env("PARCELS_WEIGHINGS_TOPIC", "depot-weighings"),
+		AMQPURL:        env("PARCELS_AMQP_URL", "amqp://parcels:parcels@localhost:5672/"),
+		MQTTURL:        env("PARCELS_MQTT_URL", "mqtt://localhost:1883"),
+		NATSURL:        env("PARCELS_NATS_URL", "nats://localhost:4222"),
 		// Keys for the example only; a real service reads them from its vault.
 		CourierCallbackKey: env("PARCELS_COURIER_CALLBACK_KEY", "example-courier-callback-key"),
 		ShopWebhookURL:     env("PARCELS_SHOP_WEBHOOK_URL", "http://localhost:8083/webhooks"),
@@ -292,6 +297,7 @@ func serve(ctx context.Context, cfg config, log *slog.Logger) error {
 	go (&documents{store: store, dir: cfg.ExportDir, log: log}).run(ctx, cfg.PollInterval)
 	go tracking.runProjector(ctx, cfg.PollInterval)
 	go events.consumeScans(ctx, rec)
+	go events.consumeWeighings(ctx, rec)
 
 	stopTrackingAPI, err := serveTrackingAPI(ctx, cfg.GRPCAddr, &trackingAPI{store: store, tracking: tracking, log: log})
 	if err != nil {

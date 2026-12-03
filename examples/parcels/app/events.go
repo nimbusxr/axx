@@ -57,6 +57,10 @@ type events struct {
 	schema     avro.Schema
 	schemaID   int
 	log        *slog.Logger
+	// stateTopic and weighingsTopic: depots.go.
+	stateTopic     string
+	stateSchemaID  int
+	weighingsTopic string
 
 	mu      sync.Mutex
 	writers map[int]avro.Schema
@@ -74,6 +78,7 @@ func openEvents(ctx context.Context, cfg config, log *slog.Logger) (*events, err
 	}
 	e := &events{
 		producer: producer, brokers: cfg.KafkaBrokers, topic: cfg.EventsTopic, scansTopic: cfg.ScansTopic,
+		stateTopic: cfg.StateTopic, weighingsTopic: cfg.WeighingsTopic,
 		log: log, writers: map[int]avro.Schema{},
 	}
 	if err := retry(ctx, log, "kafka", func() error { return e.createTopics(ctx) }); err != nil {
@@ -90,7 +95,12 @@ func openEvents(ctx context.Context, cfg config, log *slog.Logger) (*events, err
 	}
 	err = retry(ctx, log, "schema registry", func() error {
 		s, err := e.registry.CreateSchema(ctx, e.topic+"-value", sr.Schema{Schema: parcelRegisteredSchema, Type: sr.TypeAvro})
+		if err != nil {
+			return err
+		}
 		e.schemaID = s.ID
+		s, err = e.registry.CreateSchema(ctx, e.stateTopic+"-value", sr.Schema{Schema: parcelStateSchema, Type: sr.TypeJSON})
+		e.stateSchemaID = s.ID
 		return err
 	})
 	if err != nil {
@@ -102,16 +112,30 @@ func openEvents(ctx context.Context, cfg config, log *slog.Logger) (*events, err
 
 func (e *events) Close() { e.producer.Close() }
 
-// createTopics makes sure both topics exist, so the scan consumer does not
-// wait for a metadata refresh when the first scan arrives.
+// createTopics makes sure the topics exist, so the consumers do not wait
+// for a metadata refresh when the first record arrives: parcel-state
+// compacted, and depot-weighings with a partition for each of the depots'
+// buildings' lanes.
 func (e *events) createTopics(ctx context.Context) error {
-	res, err := kadm.NewClient(e.producer).CreateTopics(ctx, 1, 1, nil, e.topic, e.scansTopic)
-	if err != nil {
-		return err
-	}
-	for _, r := range res {
-		if r.Err != nil && !errors.Is(r.Err, kerr.TopicAlreadyExists) {
-			return r.Err
+	adm := kadm.NewClient(e.producer)
+	compact := "compact"
+	for _, t := range []struct {
+		partitions int32
+		configs    map[string]*string
+		topics     []string
+	}{
+		{1, nil, []string{e.topic, e.scansTopic}},
+		{1, map[string]*string{"cleanup.policy": &compact}, []string{e.stateTopic}},
+		{6, nil, []string{e.weighingsTopic}},
+	} {
+		res, err := adm.CreateTopics(ctx, t.partitions, 1, t.configs, t.topics...)
+		if err != nil {
+			return err
+		}
+		for _, r := range res {
+			if r.Err != nil && !errors.Is(r.Err, kerr.TopicAlreadyExists) {
+				return r.Err
+			}
 		}
 	}
 	return nil

@@ -37,7 +37,9 @@ func TestServiceAndClientRegistration(t *testing.T) {
 		t.Errorf("acks=1 must disable idempotence like Java: %+v", tc.producer)
 	}
 	h.fails("a bad kafka topic client with the following properties:", "cannot run in axx",
-		[]string{"producer.value.serializer", "io.confluent.kafka.serializers.protobuf.KafkaProtobufSerializer"})
+		[]string{"producer.value.serializer", "io.confluent.kafka.serializers.KafkaJsonSerializer"})
+	h.fails("a bad kafka topic client with the following properties:", "the io.confluent.kafka.serializers.protobuf.KafkaProtobufSerializer (de)serializer needs producer.schema.registry.url",
+		[]string{"producer.value.serializer", protobufSerializer})
 	h.fails("a bad kafka topic client with the following properties:", "needs consumer.schema.registry.url",
 		[]string{"consumer.value.deserializer", avroDeserializer})
 }
@@ -181,8 +183,11 @@ func TestPublishValidation(t *testing.T) {
 	h.must("the plain kafka topic client")
 	h.must("an avro kafka event")
 	h.must("a plain kafka event")
-	h.fails("the plain kafka event is published using schema schemas/x.json", "Supported schema types are .avsc")
-	h.fails("the plain kafka event is published using schema schemas/x.avsc", "publishing with a schema needs producer.value.serializer")
+	h.fails("the plain kafka event is published using schema schemas/x.xsd", "Supported schema types are .avsc (Avro), .json (JSON Schema) and .proto (Protobuf)")
+	h.fails("the plain kafka event is published using schema schemas/x.avsc#X", "names a message after its #, which only a Protobuf file (.proto) has")
+	h.fails("the plain kafka event is published using schema schemas/x.avsc", "publishing with an Avro schema needs producer.value.serializer=io.confluent.kafka.serializers.KafkaAvroSerializer")
+	h.fails("the plain kafka event is published using schema schemas/x.json", "publishing with a JSON schema needs producer.value.serializer=io.confluent.kafka.serializers.json.KafkaJsonSchemaSerializer")
+	h.fails("the plain kafka event is published using schema schemas/x.proto#Scan", "publishing with a Protobuf schema needs producer.value.serializer=io.confluent.kafka.serializers.protobuf.KafkaProtobufSerializer")
 	h.fails("the avro kafka event is published using schema schemas/x.avsc", "Schema file not found: schemas/x.avsc")
 	h.file("schemas/m.avsc", `{"type":"record","name":"M","namespace":"ex","fields":[{"name":"id","type":"string"},{"name":"note","type":["null","string"]}]}`)
 	h.file("m5.json", `{"id": 5, "note": null}`)

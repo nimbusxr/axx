@@ -29,12 +29,12 @@ type Set struct {
 // Compile compiles source, a .proto file found under importPaths, or one of
 // the standard imports such as google/protobuf/type.proto, with its imports.
 func Compile(source string, importPaths []string) (*Set, error) {
-	c := protocompile.Compiler{Resolver: protocompile.WithStandardImports(&protocompile.SourceResolver{ImportPaths: importPaths})}
+	c := protocompile.Compiler{Resolver: resolver(&protocompile.SourceResolver{ImportPaths: importPaths})}
 	files, err := c.Compile(context.Background(), source)
 	if err != nil {
 		return nil, err
 	}
-	s := &Set{files: new(protoregistry.Files)}
+	s := &Set{files: newFiles()}
 	for _, f := range files {
 		if err := s.register(f); err != nil {
 			return nil, err
@@ -42,6 +42,24 @@ func Compile(source string, importPaths []string) (*Set, error) {
 		s.roots = append(s.roots, f)
 	}
 	return s, nil
+}
+
+func newFiles() *protoregistry.Files { return new(protoregistry.Files) }
+
+// resolver finds a file's imports in sources, then among the standard
+// imports, then among the files the program registered: Google's common
+// types, for a pack that imports googletype.
+func resolver(sources *protocompile.SourceResolver) protocompile.Resolver {
+	return protocompile.CompositeResolver{
+		protocompile.WithStandardImports(sources),
+		protocompile.ResolverFunc(func(path string) (protocompile.SearchResult, error) {
+			fd, err := protoregistry.GlobalFiles.FindFileByPath(path)
+			if err != nil {
+				return protocompile.SearchResult{}, err
+			}
+			return protocompile.SearchResult{Desc: fd}, nil
+		}),
+	}
 }
 
 // register registers a file after its imports.

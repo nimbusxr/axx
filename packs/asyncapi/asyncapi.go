@@ -35,7 +35,8 @@ The row works on every messaging registration: Kafka services, AMQP, MQTT and NA
 - **Documents:** AsyncAPI 2.x (2.6 and earlier) and 3.x, in YAML or JSON, with ` + "`$ref`" + `s to other files and URLs.
 - **Channels:** a message belongs to the channel whose address is the message's topic, queue, subject, exchange or routing key, or the path of a WebSocket or an event stream. A ` + "`{parameter}`" + ` in an address stands for any text without a slash: ` + "`depots/{depot}/scans`" + ` is the channel of ` + "`depots/LEJ/scans`" + `. When channels say which servers they are on, only the servers of the message's protocol count.
 - **Messages:** a message must be one of its channel's: its payload and headers follow that message's schemas, and its content type, when it has one, is the message's. When a channel has several messages, the failure names the one the message comes closest to.
-- **Schemas:** JSON Schema (draft 7 unless the schema says otherwise, and the AsyncAPI schema format), or Avro, whose payloads are in Avro's JSON encoding. Payloads are JSON unless their content type says YAML or text.
+- **Schemas:** JSON Schema (draft 7 unless the schema says otherwise, and the AsyncAPI schema format), Avro, whose payloads are in Avro's JSON encoding, or Protobuf (` + "`application/vnd.google.protobuf;version=3`" + `), whose payloads are in proto JSON: the ` + "`.proto`" + `'s text, inline as AsyncAPI has it, importing only Google's types, whose payload message is the one no other message has a field of, or of several the one a comment marks ` + "`@RootNode`" + `, as AsyncAPI's Protobuf parser takes it. Payloads are JSON unless their content type says YAML or text.
+- **Kafka bindings:** a channel's ` + "`topic`" + ` is the topic of its records, in place of its address, and its ` + "`partitions`" + ` how many partitions the topic has; a message's ` + "`key`" + ` is the schema of a record's key (a key is text unless its schema says otherwise), and its ` + "`schemaIdLocation`" + ` where a record names its schema.
 
 Findings have keys and levels, like the REST pack's OpenAPI findings:
 
@@ -46,6 +47,10 @@ Findings have keys and levels, like the REST pack's OpenAPI findings:
 | ` + "`validation.message.payload.format`" + ` | the payload is not JSON (or YAML) |
 | ` + "`validation.message.payload.schema.<keyword>`" + ` | the payload breaks a JSON Schema keyword (` + "`required`" + `, ` + "`type`" + `, ` + "`enum`" + `...), or ` + "`avro`" + ` its Avro schema |
 | ` + "`validation.message.headers.schema.<keyword>`" + ` | the headers break a keyword of their schema |
+| ` + "`validation.message.key.format`" + ` | a Kafka record's key is not JSON, and its schema is not of text |
+| ` + "`validation.message.key.schema.<keyword>`" + ` | a Kafka record's key breaks a keyword of the key schema of its message's Kafka binding |
+| ` + "`validation.message.partition`" + ` | a Kafka record is on a partition its channel's Kafka binding (` + "`partitions`" + `) says the topic has not |
+| ` + "`validation.message.schemaIdLocation`" + ` | a Kafka record names its schema elsewhere than its message's Kafka binding says (` + "`schemaIdLocation`" + `: in its payload, Confluent's wire format, or in a header) |
 
 - **Levels:** ` + "`ERROR`" + ` (or ` + "`FAIL`" + `) fails the step, ` + "`WARN`" + ` and ` + "`INFO`" + ` log the finding, ` + "`IGNORE`" + ` drops it. Every finding is an ` + "`ERROR`" + ` unless ` + "`packs.asyncapi.levels`" + ` in axx.yaml, or the scenario's ` + "`the AsyncAPI validation levels are:`" + `, says otherwise.
 - **Keys cover the keys below them:** ` + "`validation.message.payload`" + ` sets every payload finding; the most specific key set wins.`
@@ -122,15 +127,18 @@ var levelKeys = oaslevel.NewKeys([]string{
 	"validation.channel.unknown",
 	"validation.message.contentType",
 	"validation.message.payload.format",
+	"validation.message.key.format",
 	"validation.message.{part}.schema.{keyword}",
+	"validation.message.partition",
+	"validation.message.schemaIdLocation",
 }, map[string][]string{
-	"{part}": {"payload", "headers"},
+	"{part}": {"payload", "headers", "key"},
 	"{keyword}": {
 		"$ref", "additionalItems", "additionalProperties", "allOf", "anyOf", "avro", "const", "contains",
 		"contentEncoding", "contentMediaType", "contentSchema", "dependencies", "dependentRequired", "enum",
 		"exclusiveMaximum", "exclusiveMinimum", "false", "format", "maxContains", "maxItems", "maxLength",
 		"maxProperties", "maximum", "minContains", "minItems", "minLength", "minProperties", "minimum",
-		"multipleOf", "not", "oneOf", "pattern", "propertyNames", "required", "type", "uniqueItems", "unknownError",
+		"multipleOf", "not", "oneOf", "pattern", "propertyNames", "protobuf", "required", "type", "uniqueItems", "unknownError",
 	},
 }, nil).Named("AsyncAPI", "validation.message.payload")
 

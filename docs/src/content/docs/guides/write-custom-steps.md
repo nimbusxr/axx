@@ -243,7 +243,77 @@ if err != nil {
 client.Produce(ctx, &kgo.Record{Topic: "depot-scans", Value: value}, nil)
 ```
 
-`Producer` is the client the publish steps use: the run closes it, so don't. To produce at a rate it isn't tuned for, make a client of your own from `ProducerOpts`, and close that one. `Serializer` writes values as the topic's producer does, with its Schema Registry and the Confluent wire format.
+`Producer` is the client the publish steps use: the run closes it, so don't. To produce at a rate it isn't tuned for, make a client of your own from `ProducerOpts`, and close that one.
+
+`Serializer` writes values as the topic's producer does, with its Schema Registry and the Confluent wire format. It has a method for each kind of schema:
+
+| Method | Writes |
+| --- | --- |
+| `AvroJSON(ctx, schema, payload)` | a payload in Avro's JSON encoding, with an `.avsc`'s text |
+| `AvroValue(ctx, schema, value)` | a value already in Avro's generic form |
+| `JSONSchemaValue(ctx, schema, payload)` | a JSON payload, with a JSON Schema's text |
+| `ProtobufJSON(ctx, protoFile, message, payload)` | a payload in proto JSON, as a message of a `.proto` file |
+| `Key(ctx, key)` | a key that is text |
+
+## Hold your records to the contract
+
+When the Kafka service has an `asyncapi` row, the publish steps check every event against the contract before it is sent. Your own steps get the same check from `CheckContract`:
+
+```go
+svc, err := kafka.Context(sc).Service()
+if err != nil {
+	return err
+}
+key := "LEJ|SHP-4101"
+payload := `{"shipmentId":"SHP-4101","weightGrams":1200}`
+record := kafka.Record{Topic: "depot-scans", Partition: -1, Key: &key, Value: &payload}
+if err := svc.CheckContract(sc, record, true); err != nil {
+	return err
+}
+```
+
+- `true` says the scenario sends the record. Pass `false` for a record your step found on a topic.
+- A `Partition` of `-1` says the producer has not picked one yet.
+- Without an `asyncapi` row, the check does nothing.
+
+## Read a Kafka service's records
+
+`Deserializer` reads records as the consumer checks do: with the topic's deserializers and the schema each record names in the Schema Registry.
+
+```go
+deserializer, err := svc.Deserializer(sc, "depot-scans")
+if err != nil {
+	return err
+}
+record, err := deserializer.Decode(ctx, rec)
+```
+
+The key and the value come back as text: an Avro value as Avro's text form of it, a JSON Schema value as its JSON, and a Protobuf value as proto JSON. `record` also has the schema IDs, the headers and the record's metadata, ready for `CheckContract`.
+
+## Run your own partitioner
+
+Axx can't run a Java partitioner class, so your pack registers a Go version of it under the class name your services use:
+
+```go
+func init() {
+	kafka.RegisterPartitioner("com.parcels.kafka.BuildingPartitioner",
+		func(topic string, key, value []byte, partitions int) int {
+			building, _, _ := bytes.Cut(key, []byte("|"))
+			return kafka.DefaultPartition(building, partitions)
+		})
+}
+```
+
+A topic client then names the class as your service's configuration does:
+
+```gherkin
+Given a depot-scans kafka topic client with the following properties:
+  | producer.partitioner.class | com.parcels.kafka.BuildingPartitioner |
+```
+
+- The function gets the key and the value as the serializers wrote them, and the topic's number of partitions. It returns a partition from 0, and any other number fails the publish.
+- `kafka.DefaultPartition` is Java's default partitioner: the key's murmur2 hash, modulo the number of partitions. Use it to hash a part of the key as your Java class does.
+- The Go version must give the same partition as the Java class. To check that it does, publish through it and check where your service's own records land, with `the depot-scans kafka event named scanned metadata is:` and a `partition` row.
 
 ## Tell steps apart in a hook
 

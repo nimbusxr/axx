@@ -2,7 +2,7 @@
   "description": "The frozen catalog of built-in step text. Step text is public API: every entry must stay defined, verbatim, by its pack.",
   "counts": {
     "parameterType": 22,
-    "step": 957
+    "step": 977
   },
   "entries": [
     {
@@ -5900,6 +5900,126 @@
       "pack": "azure-blob",
       "keyword": "Then",
       "expression": "within {duration} the {word} blob container has no blob named {path}"
+    },
+    {
+      "kind": "step",
+      "pack": "kafka",
+      "keyword": "Given",
+      "expression": "the {word} kafka event key schema is {filepath}"
+    },
+    {
+      "kind": "step",
+      "pack": "kafka",
+      "keyword": "Given",
+      "expression": "the {ordinal} ordered {word} kafka event key schema is {filepath}"
+    },
+    {
+      "kind": "step",
+      "pack": "kafka",
+      "keyword": "Given",
+      "expression": "the {word} kafka event key schema is {filepath} on the {word} kafka service"
+    },
+    {
+      "kind": "step",
+      "pack": "kafka",
+      "keyword": "Given",
+      "expression": "the {ordinal} ordered {word} kafka event key schema is {filepath} on the {word} kafka service"
+    },
+    {
+      "kind": "step",
+      "pack": "kafka",
+      "keyword": "Given",
+      "expression": "the {word} kafka event key properties are:"
+    },
+    {
+      "kind": "step",
+      "pack": "kafka",
+      "keyword": "Given",
+      "expression": "the {ordinal} ordered {word} kafka event key properties are:"
+    },
+    {
+      "kind": "step",
+      "pack": "kafka",
+      "keyword": "Given",
+      "expression": "the {word} kafka event key properties on the {word} kafka service are:"
+    },
+    {
+      "kind": "step",
+      "pack": "kafka",
+      "keyword": "Given",
+      "expression": "the {ordinal} ordered {word} kafka event key properties on the {word} kafka service are:"
+    },
+    {
+      "kind": "step",
+      "pack": "kafka",
+      "keyword": "Given",
+      "expression": "the {word} kafka event payload is null"
+    },
+    {
+      "kind": "step",
+      "pack": "kafka",
+      "keyword": "Given",
+      "expression": "the {ordinal} ordered {word} kafka event payload is null"
+    },
+    {
+      "kind": "step",
+      "pack": "kafka",
+      "keyword": "Given",
+      "expression": "the {word} kafka event payload is null on the {word} kafka service"
+    },
+    {
+      "kind": "step",
+      "pack": "kafka",
+      "keyword": "Given",
+      "expression": "the {ordinal} ordered {word} kafka event payload is null on the {word} kafka service"
+    },
+    {
+      "kind": "step",
+      "pack": "kafka",
+      "keyword": "Given",
+      "expression": "the {word} kafka event metadata is:"
+    },
+    {
+      "kind": "step",
+      "pack": "kafka",
+      "keyword": "Given",
+      "expression": "the {ordinal} ordered {word} kafka event metadata is:"
+    },
+    {
+      "kind": "step",
+      "pack": "kafka",
+      "keyword": "Given",
+      "expression": "the {word} kafka event metadata on the {word} kafka service is:"
+    },
+    {
+      "kind": "step",
+      "pack": "kafka",
+      "keyword": "Given",
+      "expression": "the {ordinal} ordered {word} kafka event metadata on the {word} kafka service is:"
+    },
+    {
+      "kind": "step",
+      "pack": "kafka",
+      "keyword": "Then",
+      "expression": "the {word} kafka event named {word} key properties are:"
+    },
+    {
+      "kind": "step",
+      "pack": "kafka",
+      "keyword": "Then",
+      "expression": "the {word} kafka event named {word} key properties on the {word} kafka service are:"
+    },
+    {
+      "kind": "step",
+      "pack": "kafka",
+      "keyword": "Then",
+      "expression": "the {word} kafka event named {word} metadata is:"
+    },
+    {
+      "kind": "step",
+      "pack": "kafka",
+      "keyword": "Then",
+      "expression": "the {word} kafka event named {word} metadata on the {word} kafka service is:"
     }
   ]
 }
