@@ -423,6 +423,10 @@ the skills instead: `axx skills install`.
   it so for anything one command must tell of another across a sandbox.
   Runs take turns with a project's services always: the host gives a run its turn, and where a run does
   not ask it (services `axx up` keeps, or no host) the run holds `.axx/run/turn.lock` (`takeTurn`).
+  A run with the services `axx up` keeps still joins the host that serves the project (`Request.Kept`),
+  which shows it and its report and gives it no turn; `axx run --fresh` has the supervisor start them
+  again (`up.restart`, a file, as `axx down`'s `up.stop`), which through a host is the same host run
+  (`MsgRestart`): the supervisor stays, and so does its run.
   A pack can have a side in the host (`core.HostServer`, ADR 0018): its side in a run opens a connection
   with `Suite.HostDial`, which the host hands to the pack once the run gave the host's token, and the two
   speak the pack's own protocol (web-core: a browser). What a pack's host side does for a run must give the

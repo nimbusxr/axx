@@ -32,7 +32,8 @@ type Lease struct {
 	dir   string
 	exits []lifecycle.Exit
 
-	stopped chan *Failure // the host's stopped message; closed when the connection ends
+	stopped   chan *Failure // the host's stopped message; closed when the connection ends
+	restarted chan Message  // the host's answers to Restart
 }
 
 // Open asks the host a announced for the services req names, and waits
@@ -157,7 +158,7 @@ func open(ctx context.Context, a *Announcement, w *waiter, req Request, out, sta
 		return nil, err
 	}
 	req.Protocol, req.Token = Protocol, a.Token
-	ls := &Lease{conn: conn, l: newLines(conn), out: out, dir: req.Dir, stopped: make(chan *Failure, 1)}
+	ls := &Lease{conn: conn, l: newLines(conn), out: out, dir: req.Dir, stopped: make(chan *Failure, 1), restarted: make(chan Message, 1)}
 	accepted := false
 	if err := ls.l.write(req); err != nil {
 		_ = conn.Close()
@@ -268,11 +269,37 @@ func (ls *Lease) follow() {
 		switch m.Type {
 		case MsgOutput:
 			_, _ = io.WriteString(ls.out, m.Text+"\n")
+		case MsgRestarted:
+			ls.restarted <- m
 		case MsgStopped:
 			ls.exits = m.Exits
 			ls.stopped <- m.Error
 			return
 		}
+	}
+}
+
+// Restart asks the host to stop the services and clean up after them, then
+// start them again as the run's request said, and waits until they are
+// ready: the run keeps its number, and its turn with them.
+func (ls *Lease) Restart(ctx context.Context) error {
+	if err := ls.l.write(Message{Type: MsgRestart}); err != nil {
+		return lost(err)
+	}
+	select {
+	case m := <-ls.restarted:
+		if m.Error != nil {
+			return m.Error.err()
+		}
+		ls.started, ls.told = m.Services, m.Told
+		return nil
+	case f, ok := <-ls.stopped:
+		if ok && f != nil {
+			return f.err()
+		}
+		return lost(errors.New("the host stopped the services before it started them again"))
+	case <-ctx.Done():
+		return ctx.Err()
 	}
 }
 

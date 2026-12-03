@@ -208,8 +208,9 @@ services:
 	if out := axxIn("run", "--format", "progress"); !strings.Contains(out, "1 passed") {
 		t.Fatalf("run:\n%s", out)
 	}
-	// --fresh starts them again before the run: another supervisor keeps
-	// them, which is still up after it, and a run after that reuses them.
+	// --fresh has the supervisor start them again before the run: the same
+	// supervisor keeps them after it, a new process of api's, and a run
+	// after that reuses them.
 	upPID := func() int {
 		t.Helper()
 		var st struct{ PID int }
@@ -219,15 +220,37 @@ services:
 		}
 		return st.PID
 	}
-	before := upPID()
+	apiPID := func() int {
+		t.Helper()
+		var env struct {
+			Data struct {
+				Services []struct {
+					Name string
+					PID  int
+				}
+			}
+		}
+		out := axxIn("env", "--json")
+		if err := json.Unmarshal([]byte(out), &env); err != nil {
+			t.Fatalf("env --json: %v\n%s", err, out)
+		}
+		for _, s := range env.Data.Services {
+			if s.Name == "api" {
+				return s.PID
+			}
+		}
+		t.Fatalf("env --json lists no api:\n%s", out)
+		return 0
+	}
+	supervisor, api := upPID(), apiPID()
 	if out := axxIn("run", "--fresh", "--format", "progress"); !strings.Contains(out, "1 passed") || !strings.Contains(out, "starting the services `axx up` keeps again: api") {
 		t.Fatalf("run --fresh:\n%s", out)
 	}
-	if after := upPID(); after == before {
-		t.Errorf("the same supervisor keeps them after run --fresh: %d", after)
+	if after := upPID(); after != supervisor {
+		t.Errorf("another supervisor keeps them after run --fresh: %d, before %d", after, supervisor)
 	}
-	if out := axxIn("env", "--json"); !strings.Contains(out, `"up"`) || !strings.Contains(out, `"api"`) {
-		t.Errorf("not up after run --fresh:\n%s", out)
+	if after := apiPID(); after == api || after == 0 {
+		t.Errorf("api was not started again: pid %d, before %d", after, api)
 	}
 	if out := axxIn("run", "--format", "progress"); !strings.Contains(out, "1 passed") || !strings.Contains(out, "reusing services started by `axx up`: api") {
 		t.Fatalf("run after run --fresh:\n%s", out)

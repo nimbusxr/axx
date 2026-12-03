@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/nimbusxr/axx/internal/config"
 	"github.com/nimbusxr/axx/internal/exitcode"
@@ -65,55 +64,38 @@ func TestAFreshRunWithNothingUpLeavesNothingUp(t *testing.T) {
 	}
 }
 
-// The supervisor keeps the arguments it was started with in up.json, which
-// `axx run --fresh` starts it again with; no command prints them.
-func TestUpKeepsTheSupervisorsArguments(t *testing.T) {
-	dir := t.TempDir()
-	t.Chdir(dir)
-	writeFiles(t, dir, map[string]string{"axx.yaml": "services:\n  api:\n    command: ./never-started\n"})
-	args := supervisorArgs("", configFlags{profile: "ios", defines: []string{"local.host=docker"}}, "api", true, []string{"api"})
-	want := []string{"__supervise", "--profile", "ios", "-D", "local.host=docker", "--debug", "api", "--coverage", "api"}
-	if !slices.Equal(args, want) {
-		t.Fatalf("supervisor arguments: %q, want %q", args, want)
-	}
-	b, _ := json.Marshal(upRecord{upState: upState{PID: os.Getpid(), Services: []string{"api"}, Started: time.Now()}, Locked: true, Args: args})
-	writeFiles(t, dir, map[string]string{".axx/run/up.json": string(b)})
+// keptHere is a project whose service, api, writes to cleanups each time its
+// cleanup runs, with `axx up` keeping it: started by a real supervisor, the
+// tests' binary in that role.
+func keptHere(t *testing.T) (dir, cleanups string, cfg *config.Config) {
+	t.Helper()
+	t.Setenv(helperEnv, "1")
+	t.Setenv(superviseEnv, "1")
+	dir, cleanups = hostProject(t)
 	cfg, err := config.Load(config.LoadOptions{WorkDir: dir})
 	if err != nil {
 		t.Fatal(err)
 	}
-	st, err := readUp(cfg)
-	if err != nil || !slices.Equal(st.args, args) {
-		t.Fatalf("read back: %q %v", st.args, err)
-	}
-	if out, err := json.Marshal(st); err != nil || strings.Contains(string(out), "__supervise") {
-		t.Errorf("printed with them: %s %v", out, err)
-	}
+	return dir, cleanups, cfg
 }
 
-// An agent's `axx up` in a sandbox has its services from the axx host. A run
-// with --fresh stops that supervisor, which gives the services back to the
-// host, which stops them and cleans up; starts another, which the host starts
-// them again for; and runs. The host serves throughout: an editor that started
-// it sees one run (the first `axx up`) end and another begin, and nothing else.
-func TestAFreshRunStartsTheServicesAnAxxHostKeepsAgain(t *testing.T) {
-	t.Setenv(helperEnv, "1")
-	t.Setenv(superviseEnv, "1")
-	dir, cleanups := hostProject(t)
-	events := serveHost(t, dir)
+func up(t *testing.T, cfg *config.Config) upState {
+	t.Helper()
 	if stdout, stderr, code := run(t, "up"); code != int(exitcode.OK) {
 		t.Fatalf("up: exit %d:\n%s\n%s", code, stdout, stderr)
 	}
 	t.Cleanup(func() { run(t, "down") })
-	cfg, err := config.Load(config.LoadOptions{WorkDir: dir})
-	if err != nil {
-		t.Fatal(err)
-	}
-	first, ok := liveUp(cfg)
+	st, ok := liveUp(cfg)
 	if !ok {
 		t.Fatal("axx up keeps nothing")
 	}
+	return st
+}
 
+// freshRun runs with --fresh, and checks that the same `axx up` keeps the
+// services after it, started again: their cleanup ran once.
+func freshRun(t *testing.T, cfg *config.Config, first upState, cleanups string) {
+	t.Helper()
 	stdout, stderr, code := run(t, "run", "--fresh", "--compact")
 	if code != int(exitcode.OK) {
 		t.Fatalf("run --fresh: exit %d:\n%s\n%s", code, stdout, stderr)
@@ -123,38 +105,70 @@ func TestAFreshRunStartsTheServicesAnAxxHostKeepsAgain(t *testing.T) {
 			t.Errorf("stderr lacks %q:\n%s", want, stderr)
 		}
 	}
-	second, ok := liveUp(cfg)
-	if !ok || second.PID == first.PID {
-		t.Fatalf("after run --fresh: up %v, supervisor %d, before %d", ok, second.PID, first.PID)
+	after, ok := liveUp(cfg)
+	if !ok || after.PID != first.PID {
+		t.Fatalf("after run --fresh: up %v, supervisor %d, before %d", ok, after.PID, first.PID)
 	}
-	// The host cleaned up after the first supervisor's services.
 	if b, _ := os.ReadFile(cleanups); strings.TrimSpace(string(b)) != "api" {
 		t.Errorf("cleanups after run --fresh: %q", b)
 	}
+}
 
-	// What an editor that started the host sees: it served throughout, the
-	// first `axx up`'s run ended, and the second's started and goes on.
-	served, ended, started := 0, map[int]bool{}, []int{}
+// Without an axx host, the supervisor of `axx up` stops its services and
+// starts them again for a run with --fresh, and keeps them after it.
+func TestAFreshRunStartsTheServicesAxxUpKeepsAgain(t *testing.T) {
+	_, cleanups, cfg := keptHere(t)
+	first := up(t, cfg)
+	freshRun(t, cfg, first, cleanups)
+	if stdout, stderr, code := run(t, "down"); code != int(exitcode.OK) || !strings.Contains(stdout, "stopped: api") {
+		t.Fatalf("down: exit %d:\n%s\n%s", code, stdout, stderr)
+	}
+	if b, _ := os.ReadFile(cleanups); strings.Count(string(b), "api") != 2 {
+		t.Errorf("cleanups after axx down: %q", b)
+	}
+}
+
+// An agent's `axx up` in a sandbox has its services from the axx host. A run
+// with --fresh has it start them again, which the host does in the same run
+// of its own; the host shows the fresh run beside it, with its scenarios. An
+// editor that started the host sees run 1, `axx up`, go on throughout, and
+// run 2, the fresh run, start and end.
+func TestAFreshRunStartsTheServicesAnAxxHostKeepsAgain(t *testing.T) {
+	dir, cleanups, cfg := keptHere(t)
+	events := serveHostAs(t, dir, true)
+	first := up(t, cfg)
+	freshRun(t, cfg, first, cleanups)
+
+	runs := map[int][]string{}
+	commands := map[int]string{}
+	reports := map[int]int{}
+	served := 0
 	for _, e := range events() {
-		switch {
-		case e.Event == "serving":
+		switch e.Event {
+		case "serving":
 			served++
-		case e.Event == "run" && e.Command != "axx up":
-			t.Errorf("a run of the host's is not axx up's: %+v", e)
-		case e.Event == "run" && e.State == "started":
-			started = append(started, e.Run)
-		case e.Event == "run" && e.State == "ended":
-			ended[e.Run] = true
-			if e.Error != nil {
-				t.Errorf("the first axx up's run ended with an error: %+v", e.Error)
+		case "run":
+			runs[e.Run] = append(runs[e.Run], e.State)
+			commands[e.Run] = e.Command
+			if e.State == "ended" && e.Error != nil {
+				t.Errorf("run %d ended with an error: %+v", e.Run, e.Error)
 			}
+		case "report":
+			reports[e.Run]++
 		}
 	}
-	if served != 1 || len(started) != 2 || !ended[started[0]] || ended[started[1]] {
-		t.Errorf("host events: served %d, started %v, ended %v", served, started, ended)
+	want := map[int][]string{
+		1: {"queued", "starting", "started", "stopping", "starting", "started"},
+		2: {"queued", "started", "ended"},
+	}
+	if served != 1 || !slices.Equal(runs[1], want[1]) || !slices.Equal(runs[2], want[2]) || len(runs) != 2 {
+		t.Errorf("host events: served %d, runs %v", served, runs)
+	}
+	if commands[1] != "axx up" || !strings.HasPrefix(commands[2], "axx run --fresh") || reports[2] == 0 {
+		t.Errorf("commands %v, report lines %v", commands, reports)
 	}
 
-	// The services stay up after the run, until axx down.
+	// The services stay up after the run, until axx down: run 1 ends then.
 	if stdout, stderr, code := run(t, "down"); code != int(exitcode.OK) || !strings.Contains(stdout, "stopped: api") {
 		t.Fatalf("down: exit %d:\n%s\n%s", code, stdout, stderr)
 	}

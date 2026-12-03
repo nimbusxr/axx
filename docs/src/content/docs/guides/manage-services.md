@@ -54,7 +54,7 @@ axx env           # which services are running, left over from a killed run, or 
 axx down          # stop the services and run their cleanup
 ```
 
-The services keep their data from run to run, and `axx run` warns so when it reuses them: a scenario that creates something (registers a parcel by its reference, say) finds what an earlier run created and fails where a fresh start would pass. `axx run --fresh` starts them again before it runs, as `axx down` and `axx up` would, and leaves them up for the runs after it. Check a change on fresh services before you trust its result.
+The services keep their data from run to run, and `axx run` warns so when it reuses them: a scenario that creates something (registers a parcel by its reference, say) finds what an earlier run created and fails where a fresh start would pass. `axx run --fresh` has the `axx up` that keeps them stop them, clean up after them and start them again before it runs, as it started them; the same `axx up` keeps them after the run. Check a change on fresh services before you trust its result.
 
 How fresh they come back is up to each service's `cleanup`, as with `axx down`: a compose stack whose cleanup keeps its volumes (`docker compose down` without `-v`) keeps its data. Without `axx up`, a run starts its services and stops them itself, so `--fresh` changes nothing.
 
