@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"syscall"
+	"testing"
 
 	"github.com/spf13/cobra"
 
@@ -190,6 +191,12 @@ func missingPacks(dir string) ([]packset.Entry, bool) {
 
 // reexec replaces this process with the project's build bin.
 func reexec(bin string) error {
+	if testing.Testing() {
+		// A test runs axx in its own process, whose packs are compiled in:
+		// replacing it would end the package's tests there, the ones after it
+		// never run, and the run passing.
+		return fmt.Errorf("a test cannot hand over to %s, an axx with the project's packs, which would replace the test's process: register the packs this test's axx lacks with engine.Register", bin)
+	}
 	info := version.Get()
 	launcher := info.Launcher // the installed axx, when a project's version was handed over to
 	if launcher == "" {

@@ -35,6 +35,21 @@ type parcelState struct {
 	ServiceLevel string `json:"serviceLevel"`
 }
 
+// stateEvents is what the admin command needs of Kafka: a producer of the
+// parcel-state topic, whose tombstones delete the state of the parcels it
+// cancels.
+func stateEvents(cfg config) (*events, error) {
+	producer, err := kgo.NewClient(
+		kgo.SeedBrokers(cfg.KafkaBrokers...),
+		kgo.ProducerLinger(0),
+		kgo.RequiredAcks(kgo.AllISRAcks()),
+	)
+	if err != nil {
+		return nil, err
+	}
+	return &events{producer: producer, brokers: cfg.KafkaBrokers, stateTopic: cfg.StateTopic}, nil
+}
+
 // publishState publishes a registered parcel's state.
 func (e *events) publishState(ctx context.Context, p *Parcel) error {
 	body, err := json.Marshal(parcelState{Reference: p.Reference, State: "REGISTERED", ServiceLevel: p.ServiceLevel})

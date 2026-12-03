@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/nimbusxr/axx/core"
+	"github.com/nimbusxr/axx/internal/engine"
 	"github.com/nimbusxr/axx/internal/exitcode"
 	"github.com/nimbusxr/axx/internal/lint"
 )
@@ -221,6 +223,11 @@ func TestLintExampleSuite(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The example's own pack (./depots) is a module of the examples, which
+	// this test's binary cannot hold: a pack of the same name stands in for
+	// it. It registers a partitioner and has no steps nor checks, so lint
+	// sees the same as with it.
+	engine.Register("./depots", depotsStandIn{})
 	t.Chdir(dir)
 	out, stderr, code := run(t, "lint", "--compact=false")
 	if code != 0 {
@@ -403,3 +410,8 @@ func TestValidateOnlyWarnsAboutASecondWhen(t *testing.T) {
 		t.Errorf("no warning in:\n%s\n%s", out, stderr)
 	}
 }
+
+// depotsStandIn stands in for the parcels example's own pack.
+type depotsStandIn struct{}
+
+func (depotsStandIn) Manifest() core.Manifest { return core.Manifest{Name: "depots"} }

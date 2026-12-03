@@ -272,9 +272,9 @@ func serializeKey(ctx context.Context, spec *clientSpec, reg *registry, topic st
 // wire is the Confluent wire format of Avro and JSON Schema: magic byte 0,
 // the schema ID (4 bytes, big-endian) and the Avro binary or the JSON.
 func wire(id int, body []byte) []byte {
-	out := make([]byte, 5, 5+len(body))
-	binary.BigEndian.PutUint32(out[1:], uint32(id))
-	return append(out, body...)
+	out := append([]byte{0, 0, 0, 0, 0}, body...)
+	binary.BigEndian.PutUint32(out[1:5], uint32(id))
+	return out
 }
 
 // needsSerializer refuses to publish with a schema of a format through a
