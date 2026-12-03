@@ -46,7 +46,7 @@ const Instructions = `axx runs acceptance criteria, written as Gherkin scenarios
 
 1. Find steps: steps_search without a query lists every step of the project's packs, a line each; with words, the steps that fit, from the packs it lacks too (with the pack to add). A step's line is usually enough to write it: step_explain gives the documentation of those that leave you unsure, several ids in one call. steps_try tries steps in a live scenario.
 2. Write one scenario per acceptance criterion with those steps, written out: each {name} replaced with a value, a(n) as "a" or "an", row(s) as "row" or "rows", [[...]] kept without the brackets or left out.
-3. Run the command axx fmt, which lays out the features as the project's are. Then check and fix, in one turn: feature_validate (no services needed), lint_run (the test-data rules) and scenarios_run, which starts the services and stops them; failure_context explains a failure. env {"action":"up"} only keeps the services running to inspect them. With an axx host serving the project (.axx/host.json), steps_try gets services of its own from it, and scenarios_run ends them first.
+3. Run the command axx fmt, which lays out the features as the project's are. Then check and fix, in one turn: feature_validate (no services needed), lint_run (the test-data rules) and scenarios_run, which starts the services and stops them; failure_context explains a failure. To see why a service fails, read its log first: .axx/logs/services.log. env {"action":"up"} only keeps the services running to inspect them; scenarios_run starts them again first, so its runs never find what earlier runs left. With an axx host serving the project (.axx/host.json), steps_try gets services of its own from it, and scenarios_run ends them first.
 
 - A scenario is one behavior: Given the state it starts from (a request it needs done first is executed in a Given), one When, Then what is true afterwards. A request that checks the outcome is added with the others and executed in the When. A When after a Then is another scenario. Each acceptance criterion is a scenario of its own, even when one action shows several.
 - A scenario registers each service it uses before other steps use it ("the {word} service with the following properties:").
@@ -117,7 +117,7 @@ func newServer(opts Options) (*sdk.Server, *server) {
 		s.lintRun)
 	addTool(srv, &sdk.Tool{
 		Name: "scenarios_run", Annotations: notDestructive,
-		Description: "Run scenarios (starting the services unless they are up): failures with expected and actual, the warnings validate and lint give, and hints.",
+		Description: "Run scenarios (starting the services, or starting those env up keeps again, which stay up): failures with expected and actual, the warnings validate and lint give, and hints.",
 	},
 		s.scenariosRun)
 	addTool(srv, &sdk.Tool{
@@ -804,7 +804,9 @@ func (s *server) scenariosRun(ctx context.Context, _ *sdk.CallToolRequest, in sc
 		// serves one run at a time: the session's services go first.
 		s.end()
 	}
-	args := []string{"run", "--json"}
+	// Services env up keeps are started again first: an agent's run never
+	// finds what earlier runs left in them. Without them, it changes nothing.
+	args := []string{"run", "--json", "--fresh"}
 	if s.opts.ConfigPath != "" {
 		args = append(args, "--config", s.opts.ConfigPath)
 	}

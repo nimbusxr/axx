@@ -208,6 +208,30 @@ services:
 	if out := axxIn("run", "--format", "progress"); !strings.Contains(out, "1 passed") {
 		t.Fatalf("run:\n%s", out)
 	}
+	// --fresh starts them again before the run: another supervisor keeps
+	// them, which is still up after it, and a run after that reuses them.
+	upPID := func() int {
+		t.Helper()
+		var st struct{ PID int }
+		b, err := os.ReadFile(filepath.Join(proj, ".axx", "run", "up.json"))
+		if err != nil || json.Unmarshal(b, &st) != nil {
+			t.Fatalf("up.json: %v\n%s", err, b)
+		}
+		return st.PID
+	}
+	before := upPID()
+	if out := axxIn("run", "--fresh", "--format", "progress"); !strings.Contains(out, "1 passed") || !strings.Contains(out, "starting the services `axx up` keeps again: api") {
+		t.Fatalf("run --fresh:\n%s", out)
+	}
+	if after := upPID(); after == before {
+		t.Errorf("the same supervisor keeps them after run --fresh: %d", after)
+	}
+	if out := axxIn("env", "--json"); !strings.Contains(out, `"up"`) || !strings.Contains(out, `"api"`) {
+		t.Errorf("not up after run --fresh:\n%s", out)
+	}
+	if out := axxIn("run", "--format", "progress"); !strings.Contains(out, "1 passed") || !strings.Contains(out, "reusing services started by `axx up`: api") {
+		t.Fatalf("run after run --fresh:\n%s", out)
+	}
 	// The project's build says which axx started it, and where its packs
 	// come from.
 	var doctor struct {

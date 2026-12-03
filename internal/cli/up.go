@@ -41,12 +41,16 @@ type upState struct {
 	// locked says the supervisor holds the lock its running is told by
 	// (lifecycle.UpLock): up.json's own, which no command prints.
 	locked bool
+	// args are the supervisor's arguments, by which `axx run --fresh` starts
+	// it again as it was: up.json's own too.
+	args []string
 }
 
 // upRecord is upState as up.json has it.
 type upRecord struct {
 	upState
-	Locked bool `json:"locked,omitempty"`
+	Locked bool     `json:"locked,omitempty"`
+	Args   []string `json:"args,omitempty"`
 }
 
 // running reports whether the supervisor that wrote st runs.
@@ -121,7 +125,8 @@ func newUpCmd(app *App) *cobra.Command {
 		Short: "Start the services from axx.yaml and keep them running, to inspect them",
 		Long: `Start the services (all enabled ones, or the ones named) in the background and
 wait until they are ready, to inspect them: ` + "`axx run`" + ` starts and stops what it needs
-by itself, and reuses services kept running this way, with the data earlier runs left.
+by itself, and reuses services kept running this way, with the data earlier runs left;
+` + "`axx run --fresh`" + ` starts them again first, so that it finds none, and they stay up.
 Stop them with ` + "`axx down`" + `. Service output goes to .axx/logs/services.log.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg, err := app.loadConfig(&cf)
@@ -140,67 +145,10 @@ Stop them with ` + "`axx down`" + `. Service output goes to .axx/logs/services.l
 					return err
 				})
 			}
-			self, err := os.Executable()
+			st, err := app.startKept(cmd.Context(), cfg, supervisorArgs(app.Config, cf, debug, coverage, args))
 			if err != nil {
 				return err
 			}
-			sargs := supervisorArgs(app.Config, cf, debug, coverage, args)
-			if err := os.MkdirAll(filepath.Join(cfg.Dir, ".axx", "logs"), 0o755); err != nil {
-				return err
-			}
-			logf, err := os.OpenFile(filepath.Join(cfg.Dir, ".axx", "logs", "supervisor.log"), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
-			if err != nil {
-				return err
-			}
-			defer logf.Close()
-			sup := exec.Command(self, sargs...) //nolint:noctx // the supervisor must outlive this command
-			sup.Dir = cfg.Dir
-			sup.Stderr = logf
-			detach(sup)
-			out, err := sup.StdoutPipe()
-			if err != nil {
-				return err
-			}
-			if err := sup.Start(); err != nil {
-				return err
-			}
-			fmt.Fprintf(app.Stderr, "axx: starting services in the background (logs: %s)\n", relPath(filepath.Join(cfg.Dir, ".axx", "logs")))
-			ready := make(chan error, 1)
-			go func() {
-				sc := bufio.NewScanner(out)
-				var last []string
-				for sc.Scan() {
-					line := sc.Text()
-					if line == readyMarker {
-						ready <- nil
-						return
-					}
-					if e, ok := parseSupervisorError(line); ok {
-						ready <- e
-						return
-					}
-					if strings.HasPrefix(line, "axx: ") {
-						// What it waits for: an axx host's other run, or its approval.
-						fmt.Fprintln(app.Stderr, line)
-						continue
-					}
-					last = append(last, line)
-				}
-				ready <- axxerr.New(lifecycle.CodeExitedEarly, exitcode.Environment, "axx up failed: %s", strings.TrimSpace(strings.Join(last, "\n"))).
-					WithHint("see %s", relPath(logf.Name()))
-			}()
-			select {
-			case err := <-ready:
-				if err != nil {
-					_ = sup.Wait()
-					return err
-				}
-			case <-cmd.Context().Done():
-				_ = sup.Process.Signal(os.Interrupt)
-				return cmd.Context().Err()
-			}
-			_ = sup.Process.Release()
-			st, _ := readUp(cfg)
 			return app.Emit(st, func(w io.Writer) error {
 				_, err := fmt.Fprintf(w, "up: %s (stop with `axx down`)\n", strings.Join(st.Services, ", "))
 				return err
@@ -237,6 +185,121 @@ func supervisorArgs(config string, cf configFlags, debug string, coverage bool, 
 		out = append(out, "--coverage")
 	}
 	return append(out, apps...)
+}
+
+// startKept starts the supervisor of `axx up` with its arguments (sargs), in
+// the background, where it outlives this command, and waits until it says
+// its services are ready.
+func (app *App) startKept(ctx context.Context, cfg *config.Config, sargs []string) (upState, error) {
+	self, err := os.Executable()
+	if err != nil {
+		return upState{}, err
+	}
+	if err := os.MkdirAll(filepath.Join(cfg.Dir, ".axx", "logs"), 0o755); err != nil {
+		return upState{}, err
+	}
+	logf, err := os.OpenFile(filepath.Join(cfg.Dir, ".axx", "logs", "supervisor.log"), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
+	if err != nil {
+		return upState{}, err
+	}
+	defer logf.Close()
+	sup := exec.Command(self, sargs...) //nolint:noctx // the supervisor must outlive this command
+	sup.Dir = cfg.Dir
+	sup.Stderr = logf
+	detach(sup)
+	out, err := sup.StdoutPipe()
+	if err != nil {
+		return upState{}, err
+	}
+	if err := sup.Start(); err != nil {
+		return upState{}, err
+	}
+	fmt.Fprintf(app.Stderr, "axx: starting services in the background (logs: %s)\n", relPath(filepath.Join(cfg.Dir, ".axx", "logs")))
+	ready := make(chan error, 1)
+	go func() {
+		sc := bufio.NewScanner(out)
+		var last []string
+		for sc.Scan() {
+			line := sc.Text()
+			if line == readyMarker {
+				ready <- nil
+				return
+			}
+			if e, ok := parseSupervisorError(line); ok {
+				ready <- e
+				return
+			}
+			if strings.HasPrefix(line, "axx: ") {
+				// What it waits for: an axx host's other run, or its approval.
+				fmt.Fprintln(app.Stderr, line)
+				continue
+			}
+			last = append(last, line)
+		}
+		ready <- axxerr.New(lifecycle.CodeExitedEarly, exitcode.Environment, "axx up failed: %s", strings.TrimSpace(strings.Join(last, "\n"))).
+			WithHint("see %s", relPath(logf.Name()))
+	}()
+	select {
+	case err := <-ready:
+		if err != nil {
+			_ = sup.Wait()
+			return upState{}, err
+		}
+	case <-ctx.Done():
+		_ = sup.Process.Signal(os.Interrupt)
+		return upState{}, ctx.Err()
+	}
+	_ = sup.Process.Release()
+	st, _ := readUp(cfg)
+	return st, nil
+}
+
+// stopKept stops the supervisor of `axx up` that keeps st's services: by the
+// stop file it watches, and by a signal, which a sandbox may keep from it. It
+// waits until the supervisor has let go of its lock, for 3 minutes at most.
+func stopKept(ctx context.Context, cfg *config.Config, st upState) error {
+	_ = os.WriteFile(stopFile(cfg), []byte("stop\n"), 0o644)
+	signalTerm(st.PID)
+	deadline := time.Now().Add(3 * time.Minute)
+	for st.running(cfg) && time.Now().Before(deadline) {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(200 * time.Millisecond):
+		}
+	}
+	return nil
+}
+
+// tidyKept removes what a supervisor of `axx up` leaves once it has stopped,
+// and writes to w what it wrote of the coverage as it stopped the services.
+func tidyKept(cfg *config.Config, w io.Writer) {
+	if said, err := os.ReadFile(downCoverageFile(cfg)); err == nil {
+		_, _ = w.Write(said)
+	}
+	_ = os.Remove(downCoverageFile(cfg))
+	_ = os.Remove(upFile(cfg))
+	_ = os.Remove(stopFile(cfg))
+	if held, _ := filelock.Held(lifecycle.UpLock(cfg.Dir)); !held {
+		_ = os.Remove(lifecycle.UpLock(cfg.Dir))
+	}
+}
+
+// restartKept stops the services `axx up` keeps (st) and starts them again as
+// it started them, for `axx run --fresh`: the run finds none of the data
+// earlier runs left, and they stay up after it.
+func (app *App) restartKept(ctx context.Context, cfg *config.Config, st upState) (upState, error) {
+	sargs := st.args
+	if len(sargs) == 0 {
+		// A supervisor of an axx that did not record its arguments: its
+		// services, with its profile and its coverage.
+		sargs = supervisorArgs(app.Config, configFlags{profile: st.Profile}, "", len(st.Coverage) > 0, st.Services)
+	}
+	if err := stopKept(ctx, cfg, st); err != nil {
+		return upState{}, err
+	}
+	tidyKept(cfg, app.Stderr)
+	return app.startKept(ctx, cfg, sargs)
 }
 
 func newSuperviseCmd(app *App) *cobra.Command {
@@ -367,7 +430,8 @@ func newSuperviseCmd(app *App) *cobra.Command {
 				svcs, started = mgr, mgr.Started()
 			}
 			st := upState{PID: os.Getpid(), Services: started, Started: time.Now(), Profile: cf.profile, Coverage: measured}
-			b, _ := json.MarshalIndent(upRecord{upState: st, Locked: true}, "", "  ")
+			// With the arguments it was started with, for `axx run --fresh`.
+			b, _ := json.MarshalIndent(upRecord{upState: st, Locked: true, Args: supervisorArgs(app.Config, cf, debug, coverage, args)}, "", "  ")
 			err = os.MkdirAll(runDir(cfg), 0o755)
 			if err == nil {
 				err = os.WriteFile(upFile(cfg), b, 0o644)
@@ -427,27 +491,12 @@ func newDownCmd(app *App) *cobra.Command {
 			}
 			var stopped []string
 			if st, ok := liveUp(cfg); ok {
-				_ = os.WriteFile(stopFile(cfg), []byte("stop\n"), 0o644)
-				signalTerm(st.PID)
-				deadline := time.Now().Add(3 * time.Minute)
-				for st.running(cfg) && time.Now().Before(deadline) {
-					select {
-					case <-cmd.Context().Done():
-						return cmd.Context().Err()
-					case <-time.After(200 * time.Millisecond):
-					}
+				if err := stopKept(cmd.Context(), cfg, st); err != nil {
+					return err
 				}
 				stopped = st.Services
 			}
-			if said, err := os.ReadFile(downCoverageFile(cfg)); err == nil {
-				_, _ = app.Stderr.Write(said)
-			}
-			_ = os.Remove(downCoverageFile(cfg))
-			_ = os.Remove(upFile(cfg))
-			_ = os.Remove(stopFile(cfg))
-			if held, _ := filelock.Held(lifecycle.UpLock(cfg.Dir)); !held {
-				_ = os.Remove(lifecycle.UpLock(cfg.Dir))
-			}
+			tidyKept(cfg, app.Stderr)
 			// Reap anything a killed run or supervisor left behind, and run
 			// the cleanups that failed: unless an axx host serves the
 			// project, which cleans up after its runs itself (the state
@@ -503,7 +552,7 @@ func readUp(cfg *config.Config) (upState, error) {
 		return r.upState, err
 	}
 	err = json.Unmarshal(b, &r)
-	r.locked = r.Locked
+	r.locked, r.args = r.Locked, r.Args
 	return r.upState, err
 }
 

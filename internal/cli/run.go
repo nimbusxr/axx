@@ -56,6 +56,8 @@ type runFlags struct {
 	// coverage measures the coverage of the services with a coverage
 	// section.
 	coverage bool
+	// fresh starts the services `axx up` keeps again before the run.
+	fresh bool
 }
 
 func newRunCmd(app *App) *cobra.Command {
@@ -83,6 +85,7 @@ a minimum (--coverage), 130 interrupted.`,
   axx run --tags "@smoke and not @wip" --format junit:build/axx/junit.xml
   axx run --shard 2/3         # one of three runners: a third of the scenarios
   axx run --attach api        # you run the api from your IDE; axx waits for it
+  axx run --fresh             # services axx up keeps: started again first, up after
   axx run --debug=api         # start api with its debug command
   axx run --debug-steps features/register-parcels.feature:17   # stop at breakpoints in step code
   axx run features/shop-portal.feature --pause-at features/shop-portal.feature:24   # pause before that step, where packs can show it`,
@@ -110,11 +113,20 @@ a minimum (--coverage), 130 interrupted.`,
 	fl.StringVar(&f.slowdown, "slowdown", "", `pause after each action of a watched run, e.g. "500ms" (run.slowdown)`)
 	fl.StringVar(&f.rerunFile, "rerun-file", "", "write failed scenario locations (file:line) to this file")
 	fl.BoolVar(&f.coverage, "coverage", false, "measure the coverage of the services with a coverage section, with their runtimes' packs (run.coverage); a run of every scenario under a minimum exits 6")
+	fl.BoolVar(&f.fresh, "fresh", false, "start the services `axx up` keeps again before the run, so it finds none of the data earlier runs left; they stay up after it. Without `axx up`, a run's services are its own anyway")
 	fl.StringArrayVar(&f.pauseAt, "pause-at", nil, "pause before the step at this file:line, with no timeouts, for the packs that can show a person what the scenario does (repeatable)")
 	return cmd
 }
 
 func (a *App) run(ctx context.Context, f *runFlags, args []string) error {
+	if f.fresh && (f.noStart || f.dryRun) {
+		other := "--no-start"
+		if f.dryRun {
+			other = "--dry-run"
+		}
+		return axxerr.New("AXX-E0001", exitcode.Usage, "invalid usage: --fresh starts the services `axx up` keeps again, which %s leaves alone", other).
+			WithHint("leave one of them out")
+	}
 	if f.debugSteps != "" && os.Getenv(envDebuggee) == "" {
 		return a.debugSteps(ctx, f)
 	}
@@ -531,6 +543,13 @@ func (a *App) startApps(ctx context.Context, e *engine.Engine, f *runFlags, pick
 	}
 	attach := set(f.attach)
 	if st, ok := liveUp(cfg); ok {
+		if f.fresh {
+			// Started again, with the run's turn: no other run has them now.
+			fmt.Fprintf(a.Stderr, "axx: starting the services `axx up` keeps again: %s\n", strings.Join(st.Services, ", "))
+			if st, err = a.restartKept(ctx, cfg, st); err != nil {
+				return fail(err)
+			}
+		}
 		// Services kept running by `axx up` are reused: axx only waits for them.
 		for _, n := range st.Services {
 			attach[n] = true
@@ -540,10 +559,14 @@ func (a *App) startApps(ctx context.Context, e *engine.Engine, f *runFlags, pick
 				return fail(err)
 			}
 		}
-		fmt.Fprintf(a.Stderr, "axx: reusing services started by `axx up`: %s\n", strings.Join(st.Services, ", "))
-		// Their data is an earlier run's: a scenario that creates what it
-		// created then finds it there.
-		fmt.Fprintln(a.Stderr, "warning: services started by `axx up` keep the data of earlier runs; `axx down`, then `axx up`, starts them afresh")
+		if f.fresh {
+			fmt.Fprintf(a.Stderr, "axx: running with services `axx up` started again, which stay up: %s\n", strings.Join(st.Services, ", "))
+		} else {
+			fmt.Fprintf(a.Stderr, "axx: reusing services started by `axx up`: %s\n", strings.Join(st.Services, ", "))
+			// Their data is an earlier run's: a scenario that creates what it
+			// created then finds it there.
+			fmt.Fprintln(a.Stderr, "warning: services started by `axx up` keep the data of earlier runs; `axx run --fresh` starts them again first")
+		}
 	}
 	opts := lifecycle.Options{
 		ConfigDir: cfg.Dir,

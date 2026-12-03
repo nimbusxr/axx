@@ -166,7 +166,8 @@ Writing tests:
   axx fmt && axx validate && axx lint && axx run --compact
                              lay out the features, check them and the test data, then run, in
                              one command: a run starts the services and stops them
-  axx up, axx down           only to keep the services running and inspect them
+  axx up, axx down           only to keep the services running and inspect them, after
+                             reading .axx/logs/services.log; while they are up, axx run --fresh
   axx explain AXX-E...       what an error code means, and what to do
 
 A step the project's packs lack: axx steps search <words> finds it in axx's other packs,
