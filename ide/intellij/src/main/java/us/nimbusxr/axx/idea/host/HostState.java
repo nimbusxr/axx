@@ -211,11 +211,16 @@ public final class HostState {
                                             + run.holder()
                                             + " ("
                                             + run.holderCommand()
-                                            + "), which has the services";
+                                            + (run.kept()
+                                                    ? "), which has its turn with the services axx up keeps"
+                                                    : "), which has the services");
                     case HostEvent.APPROVAL_STATE ->
                             "waits for your approval of the services' changed definition";
                     case HostEvent.STARTING -> "starting " + String.join(", ", run.services());
-                    case HostEvent.STARTED -> "ready in " + seconds(run.seconds());
+                    case HostEvent.STARTED ->
+                            run.kept()
+                                    ? "uses the services axx up keeps"
+                                    : "ready in " + seconds(run.seconds());
                     case HostEvent.STOPPING -> "stopping the services";
                     case HostEvent.ENDED -> ended(run);
                     default -> run.state();
@@ -242,7 +247,11 @@ public final class HostState {
             String code = error.code();
             parts.add(code == null || code.isEmpty() ? message : message + " [" + code + "]");
         } else {
-            parts.add("stopped and cleaned up in " + seconds(run.seconds()));
+            if (!run.kept()) { // a kept run stops and cleans up nothing
+                parts.add("stopped and cleaned up in " + seconds(run.seconds()));
+            } else if (parts.isEmpty()) {
+                parts.add("done");
+            }
         }
         return String.join("; ", parts);
     }

@@ -32,6 +32,8 @@ In `.feature` files you get:
   in step code.
 - **Watch:** run web scenarios with their browsers in windows on your desktop as they go, slowed
   down, one scenario at a time, and open the Playwright traces and videos scenarios keep.
+- **Run Fresh:** while `axx up` keeps the services running, start them again before the run
+  (`axx run --fresh`), so it finds none of the data earlier runs left; they stay up after it.
 - **Run with Coverage:** run with `axx run --coverage`, and see in the editor which lines,
   branches and functions of your services the scenarios ran, in the Test Coverage view and in
   the gutters: the services whose `coverage` section in `axx.yaml` names their runtime, measured

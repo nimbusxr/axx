@@ -56,6 +56,8 @@ type runFlags struct {
 	// coverage measures the coverage of the services with a coverage
 	// section.
 	coverage bool
+	// fresh starts the services `axx up` keeps again before the run.
+	fresh bool
 }
 
 func newRunCmd(app *App) *cobra.Command {
@@ -83,6 +85,7 @@ a minimum (--coverage), 130 interrupted.`,
   axx run --tags "@smoke and not @wip" --format junit:build/axx/junit.xml
   axx run --shard 2/3         # one of three runners: a third of the scenarios
   axx run --attach api        # you run the api from your IDE; axx waits for it
+  axx run --fresh             # services axx up keeps: started again first, up after
   axx run --debug=api         # start api with its debug command
   axx run --debug-steps features/register-parcels.feature:17   # stop at breakpoints in step code
   axx run features/shop-portal.feature --pause-at features/shop-portal.feature:24   # pause before that step, where packs can show it`,
@@ -110,11 +113,20 @@ a minimum (--coverage), 130 interrupted.`,
 	fl.StringVar(&f.slowdown, "slowdown", "", `pause after each action of a watched run, e.g. "500ms" (run.slowdown)`)
 	fl.StringVar(&f.rerunFile, "rerun-file", "", "write failed scenario locations (file:line) to this file")
 	fl.BoolVar(&f.coverage, "coverage", false, "measure the coverage of the services with a coverage section, with their runtimes' packs (run.coverage); a run of every scenario under a minimum exits 6")
+	fl.BoolVar(&f.fresh, "fresh", false, "start the services `axx up` keeps again before the run, so it finds none of the data earlier runs left; they stay up after it. Without `axx up`, a run's services are its own anyway")
 	fl.StringArrayVar(&f.pauseAt, "pause-at", nil, "pause before the step at this file:line, with no timeouts, for the packs that can show a person what the scenario does (repeatable)")
 	return cmd
 }
 
 func (a *App) run(ctx context.Context, f *runFlags, args []string) error {
+	if f.fresh && (f.noStart || f.dryRun) {
+		other := "--no-start"
+		if f.dryRun {
+			other = "--dry-run"
+		}
+		return axxerr.New("AXX-E0001", exitcode.Usage, "invalid usage: --fresh starts the services `axx up` keeps again, which %s leaves alone", other).
+			WithHint("leave one of them out")
+	}
 	if f.debugSteps != "" && os.Getenv(envDebuggee) == "" {
 		return a.debugSteps(ctx, f)
 	}
@@ -203,15 +215,20 @@ func (a *App) run(ctx context.Context, f *runFlags, args []string) error {
 
 	// An axx host serving the project starts the services for this run, and
 	// does for its packs what they cannot in a sandbox (web-core: a browser).
-	var hostAnn *host.Announcement
+	// With the services `axx up` keeps, the host only shows the run (keptAnn).
+	var hostAnn, keptAnn *host.Announcement
 	if !f.dryRun {
 		ann, err := host.Find(cfg.Dir)
 		if err != nil {
 			return err
 		}
 		a.useHost(e, ann, f.cf)
-		if _, up := liveUp(cfg); !up && !f.noStart && len(cfg.Services) > 0 {
+		_, up := liveUp(cfg)
+		switch {
+		case !up && !f.noStart && len(cfg.Services) > 0:
 			hostAnn = ann
+		case up && !f.noStart:
+			keptAnn = ann
 		}
 	}
 	reporters, agentBuf, needsMsgs, closeReporters, err := a.reporters(cfg, f, cov != nil)
@@ -221,7 +238,7 @@ func (a *App) run(ctx context.Context, f *runFlags, args []string) error {
 	defer closeReporters()
 	// An editor that started the host shows the run's scenarios as they run.
 	hostReports := &host.Reporter{}
-	if hostAnn != nil {
+	if hostAnn != nil || keptAnn != nil {
 		tc, err := report.New("teamcity", hostReports, report.Options{BaseDir: cfg.Dir})
 		if err != nil {
 			return err
@@ -252,7 +269,7 @@ func (a *App) run(ctx context.Context, f *runFlags, args []string) error {
 		}
 	})
 	if !f.dryRun && len(cfg.Services) > 0 {
-		svcs, lease, err = a.startApps(ctx, e, f, pickles, hostAnn, cov)
+		svcs, lease, err = a.startApps(ctx, e, f, pickles, hostAnn, keptAnn, cov)
 		if svcs != nil {
 			defer stopServices()
 		}
@@ -451,7 +468,7 @@ func hostResult(res *runner.RunResult) host.Result {
 // startApps starts the services the scenarios need: through the axx host
 // serving the project, when there is one (ann; then the lease too), or
 // here.
-func (a *App) startApps(ctx context.Context, e *engine.Engine, f *runFlags, pickles []*feature.Pickle, ann *host.Announcement, cov *runCoverage) (services, *host.Lease, error) {
+func (a *App) startApps(ctx context.Context, e *engine.Engine, f *runFlags, pickles []*feature.Pickle, ann, keptAnn *host.Announcement, cov *runCoverage) (services, *host.Lease, error) {
 	cfg := e.Config
 	var names []string
 	if !f.noStart {
@@ -516,34 +533,83 @@ func (a *App) startApps(ctx context.Context, e *engine.Engine, f *runFlags, pick
 		}
 		fmt.Fprintf(a.Stderr, "warning: %s; starting the services here\n", msg)
 	}
+	// The run an axx host shows beside the `axx up` it keeps the services for
+	// (keptAnn): from before the run waits for its turn with them, which the
+	// host shows too.
+	var kept *host.Lease
+	if keptAnn != nil {
+		req, err := a.hostRequest(cfg, f.cf, nil)
+		if err != nil {
+			_ = logFile.Close()
+			return nil, nil, err
+		}
+		req.Kept = true
+		if kept, err = host.Open(ctx, keptAnn, req, out, a.Stderr); err != nil {
+			msg, ok := notListening(err)
+			if !ok {
+				_ = logFile.Close()
+				return nil, nil, err
+			}
+			fmt.Fprintf(a.Stderr, "warning: %s; the run goes on, and the host does not show it\n", msg)
+			kept = nil
+		}
+	}
 	// Here the run has the services to itself by the project's lock, as it has
 	// them from the host by its turn there: the ones `axx up` keeps too, which
 	// stay with their supervisor between the runs.
-	endTurn, err := takeTurn(ctx, cfg, a.Stderr)
+	endTurn, err := takeTurn(ctx, cfg, a.Stderr, func() {
+		if kept != nil {
+			kept.Wait()
+		}
+	})
 	if err != nil {
+		if kept != nil {
+			_ = kept.Stop(context.WithoutCancel(ctx))
+		}
 		_ = logFile.Close()
 		return nil, nil, err
 	}
-	fail := func(err error) (services, *host.Lease, error) {
+	if kept != nil {
+		kept.Turn()
+	}
+	fail := func(err error) error {
 		endTurn()
 		_ = logFile.Close()
-		return nil, nil, err
+		return err
+	}
+	failKept := func(err error) error {
+		if kept != nil {
+			_ = kept.Stop(context.WithoutCancel(ctx))
+		}
+		return fail(err)
 	}
 	attach := set(f.attach)
 	if st, ok := liveUp(cfg); ok {
+		if f.fresh {
+			// Started again by the supervisor that keeps them, in the run's
+			// turn: no other run has them now, and it keeps them after.
+			fmt.Fprintf(a.Stderr, "axx: starting the services `axx up` keeps again: %s\n", strings.Join(st.Services, ", "))
+			if err := a.restartKept(ctx, cfg, st); err != nil {
+				return nil, nil, failKept(err)
+			}
+		}
 		// Services kept running by `axx up` are reused: axx only waits for them.
 		for _, n := range st.Services {
 			attach[n] = true
 		}
 		if cov != nil {
 			if cov.kept, err = cov.keepCoverage(ctx, e, st); err != nil {
-				return fail(err)
+				return nil, nil, failKept(err)
 			}
 		}
-		fmt.Fprintf(a.Stderr, "axx: reusing services started by `axx up`: %s\n", strings.Join(st.Services, ", "))
-		// Their data is an earlier run's: a scenario that creates what it
-		// created then finds it there.
-		fmt.Fprintln(a.Stderr, "warning: services started by `axx up` keep the data of earlier runs; `axx down`, then `axx up`, starts them afresh")
+		if f.fresh {
+			fmt.Fprintf(a.Stderr, "axx: running with services `axx up` started again, which stay up: %s\n", strings.Join(st.Services, ", "))
+		} else {
+			fmt.Fprintf(a.Stderr, "axx: reusing services started by `axx up`: %s\n", strings.Join(st.Services, ", "))
+			// Their data is an earlier run's: a scenario that creates what it
+			// created then finds it there.
+			fmt.Fprintln(a.Stderr, "warning: services started by `axx up` keep the data of earlier runs; `axx run --fresh` starts them again first")
+		}
 	}
 	opts := lifecycle.Options{
 		ConfigDir: cfg.Dir,
@@ -570,21 +636,40 @@ func (a *App) startApps(ctx context.Context, e *engine.Engine, f *runFlags, pick
 			}
 		}
 		if opts.Coverage, opts.CoverageEnv, err = cov.launch(ctx, e, started); err != nil {
-			return fail(err)
+			return nil, nil, failKept(err)
 		}
 		opts.CoverageDir = cov.dir
 	}
 	mgr, err := lifecycle.New(cfg.Services, opts)
 	if err != nil {
-		return fail(err)
+		return nil, nil, failKept(err)
 	}
 	if len(names) > len(attach) {
 		fmt.Fprintf(a.Stderr, "axx: starting %s (logs: %s)\n", strings.Join(names, ", "), relPath(logFile.Name()))
 	}
+	svcs := logged{keptRun{mgr, kept}, logFile, endTurn}
 	if err := mgr.Start(ctx, names); err != nil {
-		return logged{mgr, logFile, endTurn}, nil, err
+		return svcs, kept, err
 	}
-	return logged{mgr, logFile, endTurn}, nil, nil
+	return svcs, kept, nil
+}
+
+// keptRun is a run's services when `axx up` keeps them in a project an axx
+// host serves: the host shows the run (lease, if it answered), which ends
+// with them.
+type keptRun struct {
+	services
+	lease *host.Lease
+}
+
+func (k keptRun) Stop(ctx context.Context) error {
+	err := k.services.Stop(ctx)
+	if k.lease != nil {
+		if lerr := k.lease.Stop(ctx); err == nil {
+			err = lerr
+		}
+	}
+	return err
 }
 
 // turnLock is the lock a run holds while it has the project's services, when
@@ -594,11 +679,16 @@ func turnLock(cfg *config.Config) string { return filepath.Join(runDir(cfg), "tu
 // takeTurn waits until no other run of the project has its services, and
 // returns what ends this run's turn with them. Runs take turns always: two
 // at once would share the services' data, and start or stop them under each
-// other. The lock goes with the run's process, so a run that was killed
-// keeps no turn.
-func takeTurn(ctx context.Context, cfg *config.Config, status io.Writer) (func(), error) {
-	end, err := filelock.Lock(ctx, turnLock(cfg), func() {
+// other. They have them in the order they asked (filelock.LockInOrder). The
+// lock goes with the run's process, so a run that was killed keeps no turn,
+// and is passed over while it waits. waiting is called once, when the run
+// waits.
+func takeTurn(ctx context.Context, cfg *config.Config, status io.Writer, waiting func()) (func(), error) {
+	end, err := filelock.LockInOrder(ctx, turnLock(cfg), func() {
 		fmt.Fprintln(status, "axx: waiting for another run of this project to finish with the services")
+		if waiting != nil {
+			waiting()
+		}
 	})
 	if err != nil {
 		if ctx.Err() != nil {

@@ -10,6 +10,7 @@ package filelock
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -101,4 +102,72 @@ func Held(path string) (bool, error) {
 	}
 	_ = unlockFile(f)
 	return false, nil
+}
+
+// LockInOrder is Lock, with the waiters served in the order they asked. Each
+// leaves a ticket in path's queue folder (path + ".queue"), named after when
+// it asked and locked while it waits, and tries path only once no ticket
+// older than its own is held: the ticket of a waiter that ended is passed
+// over, and removed.
+func LockInOrder(ctx context.Context, path string, waiting func()) (func(), error) {
+	queue := path + ".queue"
+	name := fmt.Sprintf("%020d-%010d", time.Now().UnixNano(), os.Getpid())
+	ticket := filepath.Join(queue, name)
+	leave, ok, err := TryLock(ticket)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		return nil, fmt.Errorf("%s: another waiter has a ticket of the same name", ticket)
+	}
+	done := func() {
+		leave()
+		_ = os.Remove(ticket)
+	}
+	tick := time.NewTicker(200 * time.Millisecond)
+	defer tick.Stop()
+	for told := false; ; {
+		if first(queue, name) {
+			unlock, ok, err := TryLock(path)
+			if err != nil {
+				done()
+				return nil, err
+			}
+			if ok {
+				done()
+				return unlock, nil
+			}
+		}
+		if !told && waiting != nil {
+			waiting()
+			told = true
+		}
+		select {
+		case <-ctx.Done():
+			done()
+			return nil, ctx.Err()
+		case <-tick.C:
+		}
+	}
+}
+
+// first reports whether no ticket in queue older than name is held: the
+// older ones that are not, of waiters that ended, it removes.
+func first(queue, name string) bool {
+	entries, err := os.ReadDir(queue) // in the order of their names: of when they asked
+	if err != nil {
+		return true
+	}
+	for _, e := range entries {
+		if e.Name() >= name {
+			return true
+		}
+		older := filepath.Join(queue, e.Name())
+		if held, err := Held(older); err == nil && !held {
+			_ = os.Remove(older)
+			continue
+		}
+		return false
+	}
+	return true
 }

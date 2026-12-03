@@ -152,6 +152,15 @@ In IntelliJ IDEA without its built-in browser (JCEF), traces open in your defaul
 
 A run that stops before it measures anything shows no coverage, never an earlier run's.
 
+## Run on fresh services
+
+While `axx up` keeps the services running, a run reuses them with the data earlier runs left. A fresh run starts them again first, as [`axx run --fresh`](/guides/manage-services/#keep-services-running-to-inspect-them) does, and they stay up after it:
+
+- **IntelliJ IDEA:** add `--fresh` to the *Arguments* of an **axx** run configuration.
+- **VS Code:** run with the **Run Fresh** profile, from the menu next to the run button in the Testing view, or with *Execute Using Profile* on a gutter button.
+
+Without `axx up`, every run starts its own services, so a fresh run is the same as any other.
+
 ## The axx host
 
 For an agent whose sandbox keeps it from Docker, [`axx host`](/guides/run-from-a-sandbox/) starts the project's services on your machine. Both plugins can run it for you:
@@ -165,6 +174,7 @@ While the host runs:
 
 - A run whose services changed, or the host as it starts, asks you, with what in the change reaches past a container: in a notification in VS Code, and in a dialog in front of IntelliJ IDEA, whose Dock icon (or taskbar button) asks for you when it's in the back. It stays until you answer, as the terminal's question does. **Show Diff** opens the approved and the proposed definition in the diff view. **Approve** lets runs start the services, and **Refuse** fails the run that waits. Only a click there answers: no command or action approves, so neither other plugins nor an agent's editor tools can. If you closed it, click the host in the status bar, or use **Show axx host approval** (*Tools* menu in IntelliJ IDEA, Command Palette in VS Code), to see it again.
 - The runs the host serves that the editor didn't start, such as the agent's, show in the test results as they run, named after the run (`axx host: run 4 (axx run --compact)`): a tab of the Run tool window in IntelliJ IDEA, and a test run of their own in VS Code's Testing view. In IntelliJ IDEA the Run tool window comes forward for them without taking the focus; to keep the window you're watching in front, uncheck **Bring the Run window forward when the axx host starts a run** in *Settings | Tools | axx*.
+- A run against the services an agent's `axx up` keeps shows as a run of its own too, with its scenarios, beside the `axx up`'s, which goes on after it: it uses those services, and waits, in the order it started, for the runs before it to be done with them. With `axx run --fresh`, the `axx up`'s run shows its services stop and start again, and stays.
 - Your own runs from the editor go through the host too, and take their turn with the agent's. In IntelliJ IDEA, a run that has waited a while for another says which run has the services, such as an agent's `axx up` that keeps them until `axx down`, with **Restart axx Host**, which stops that run's services.
 - The status bar shows what the host is doing: ready, a run's services starting or running, waiting for your approval, or already running in a terminal. A host you started in a terminal serves the editor's runs too, and asks there.
 - The host [moves to the project's version of Axx by itself](/guides/run-from-a-sandbox/#the-host-follows-the-projects-version) when that changes. When it has to ask you first, it asks as it does for an approval.

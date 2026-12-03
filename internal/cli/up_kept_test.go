@@ -64,9 +64,11 @@ func TestARunReusesKeptServicesItCannotSignal(t *testing.T) {
 	if !strings.Contains(stderr, "reusing services started by `axx up`: api") {
 		t.Errorf("stderr:\n%s", stderr)
 	}
+	// The host shows it, as a run that uses the kept services: it asks the
+	// host for none, and waits for no turn there.
 	for _, e := range events() {
-		if e.Event == "run" {
-			t.Errorf("the run asked the host: %+v", e)
+		if e.Event == "run" && (e.State == "waiting" || e.State == "starting" || e.State == "approval" || len(e.Services) > 0) {
+			t.Errorf("the run asked the host for services: %+v", e)
 		}
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".axx", "run", "up.json")); err != nil {

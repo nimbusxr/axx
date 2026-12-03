@@ -51,6 +51,13 @@ func hostProject(t *testing.T) (dir, cleanups string) {
 // events.
 func serveHost(t *testing.T, dir string) func() []host.Event {
 	t.Helper()
+	return serveHostAs(t, dir, false)
+}
+
+// serveHostAs is serveHost, for an editor that shows the runs' reports when
+// report is set.
+func serveHostAs(t *testing.T, dir string, report bool) func() []host.Event {
+	t.Helper()
 	var mu sync.Mutex
 	var events []host.Event
 	srv, err := host.New(context.Background(), host.Options{
@@ -59,6 +66,7 @@ func serveHost(t *testing.T, dir string) func() []host.Event {
 		Events:    func(e host.Event) { mu.Lock(); events = append(events, e); mu.Unlock() },
 		Approvals: "-",
 		Env:       append(os.Environ(), helperEnv+"=1"),
+		Report:    report,
 	})
 	if err != nil {
 		t.Fatal(err)

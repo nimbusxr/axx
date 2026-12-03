@@ -83,6 +83,7 @@ export interface RunEvent {
   seconds?: number; // started: how long they took to be ready; ended: to stop and clean up
   error?: HostFailure;
   result?: HostResult;
+  kept?: boolean; // it uses the services `axx up` keeps, and starts none: started is its turn with them
 }
 
 export interface ReportEvent {
@@ -143,6 +144,7 @@ export function parseHostEvent(line: string): HostEvent | undefined {
       const e: RunEvent = { event: 'run', run: id('run'), command: text('command'), state: state as RunState, services: texts('services') };
       if (text('ide')) e.ide = text('ide');
       if (text('dir')) e.dir = text('dir');
+      if (o.kept === true) e.kept = true;
       if (typeof o.seconds === 'number' && Number.isFinite(o.seconds)) e.seconds = o.seconds;
       const error = failureOf(o.error);
       if (error) e.error = error;
@@ -332,13 +334,13 @@ export function runStateText(e: RunEvent): string {
     case 'queued':
       return `${e.command}${e.dir ? ` (in ${e.dir})` : ''}`;
     case 'waiting':
-      return 'waits for the run before it to finish with the services';
+      return `waits for the run before it to finish with the services${e.kept ? ' `axx up` keeps' : ''}`;
     case 'approval':
       return "the services' definition changed: waits for the person running the host to approve it";
     case 'starting':
       return `starting ${e.services.join(', ') || 'the services'}`;
     case 'started':
-      return `ready in ${seconds(e.seconds)}`;
+      return e.kept ? 'uses the services `axx up` keeps' : `ready in ${seconds(e.seconds)}`;
     case 'stopping':
       return 'stopping the services';
     case 'ended': {
@@ -348,8 +350,9 @@ export function runStateText(e: RunEvent): string {
         const n = r.passed + r.failed + r.other;
         parts.push(`${n} ${n === 1 ? 'scenario' : 'scenarios'}: ${r.passed} passed, ${r.failed} failed`);
       }
-      parts.push(e.error ? failureText(e.error) : `stopped and cleaned up in ${seconds(e.seconds)}`);
-      return parts.join('; ');
+      if (e.error) parts.push(failureText(e.error));
+      else if (!e.kept) parts.push(`stopped and cleaned up in ${seconds(e.seconds)}`); // a kept run stops nothing
+      return parts.join('; ') || 'done';
     }
   }
 }

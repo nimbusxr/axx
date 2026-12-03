@@ -59,6 +59,11 @@ test('rejects incomplete announcements', () => {
   }
 });
 
+test('a fresh run starts the services axx up keeps again', () => {
+  assert.deepEqual(runArguments(['features/a.feature'], { fresh: true }), ['run', '--format', 'teamcity', '--fresh', 'features/a.feature']);
+  assert.deepEqual(runArguments(['features/a.feature'], { fresh: false }), runArguments(['features/a.feature']));
+});
+
 test('builds the run arguments', () => {
   assert.deepEqual(runArguments(['features/a.feature:3']), ['run', '--format', 'teamcity', 'features/a.feature:3']);
   assert.deepEqual(runArguments(['features'], { profiles: ['ios', 'watch'] }), [

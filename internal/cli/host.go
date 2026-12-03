@@ -249,7 +249,10 @@ func (a *App) hostRequest(cfg *config.Config, cf configFlags, services []string)
 
 // commandLine is how this axx was started, for the host's person to read.
 func (a *App) commandLine() string {
-	args := os.Args[1:]
+	args := a.args // what Run was given: the process's own, but for an embedding
+	if args == nil {
+		args = os.Args[1:]
+	}
 	if len(args) > 0 && args[0] == "__supervise" {
 		args = append([]string{"up"}, args[1:]...)
 	}

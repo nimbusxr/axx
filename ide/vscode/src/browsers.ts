@@ -12,10 +12,19 @@ import { featureSteps } from './pausedStep';
 // time: where a scenario fails (`packs.web-core.pauseOnFailure`, which shows its browser), and
 // before each step of pauseAt (see pauseSteps), which only debugging uses. With debugSteps, it also
 // adds `--debug-steps` to debug step code, for the Go debugger to attach to. Projects without the
-// web pack ignore these settings. Profiles apply in their order (`--profile`).
+// web pack ignore these settings. Profiles apply in their order (`--profile`). Fresh starts the
+// services `axx up` keeps again before the run (`--fresh`).
 export function runArguments(
   targets: string[],
-  options: { debug?: boolean; debugSteps?: boolean; watchSlowdownMs?: number; pauseAt?: string[]; profiles?: string[]; coverage?: boolean } = {},
+  options: {
+    debug?: boolean;
+    debugSteps?: boolean;
+    watchSlowdownMs?: number;
+    pauseAt?: string[];
+    profiles?: string[];
+    coverage?: boolean;
+    fresh?: boolean;
+  } = {},
 ): string[] {
   const slowdownMs = options.watchSlowdownMs;
   const debug = options.debug === true;
@@ -26,6 +35,7 @@ export function runArguments(
     'teamcity',
     ...(debug && options.debugSteps === true ? ['--debug-steps'] : []),
     ...(options.coverage === true ? ['--coverage'] : []),
+    ...(options.fresh === true ? ['--fresh'] : []),
     ...(slowdownMs !== undefined || debug ? ['--workers', '1'] : []),
     ...(slowdownMs !== undefined ? watchSettings(slowdownMs) : []),
     ...(debug ? ['--set', 'packs.web-core.pauseOnFailure=true', ...pauseAt] : []),

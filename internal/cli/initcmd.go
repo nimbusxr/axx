@@ -159,7 +159,9 @@ running services. It answers for itself, offline and for the version installed: 
    features as the project's are; validate (the features) and lint (the test-data rules) need no services; their errors stop it,
    their warnings do not. The run starts the services and stops them.
    With the MCP tools: ` + "`axx fmt`" + `, then in one turn ` + "`feature_validate`" + `, ` + "`lint_run`" + `, ` + "`scenarios_run`" + `; ` + "`failure_context`" + ` explains a failure.
-   An error's code: ` + "`axx explain AXX-E…`" + `. ` + "`axx up`" + ` and ` + "`axx down`" + ` only keep the services running to inspect them.
+   An error's code: ` + "`axx explain AXX-E…`" + `. Why a service fails: its log first, ` + "`.axx/logs/services.log`" + `.
+   ` + "`axx up`" + ` and ` + "`axx down`" + ` only keep the services running to inspect them; while they are up, run with
+   ` + "`axx run --fresh`" + `, which starts them again first.
 
 Rules axx checks, and agents get wrong:
 - A scenario is one behavior: Given the state it starts from (a request it needs done first is executed in a Given),

@@ -120,10 +120,13 @@ type Event struct {
 	// stopping, ended), with its error and result once it ended. report:
 	// a line of its TeamCity report. Dir is its project directory, which
 	// the report's locations are in.
-	Run     int      `json:"run,omitempty"`
-	Command string   `json:"command,omitempty"`
-	IDE     string   `json:"ide,omitempty"`
-	State   string   `json:"state,omitempty"`
+	Run     int    `json:"run,omitempty"`
+	Command string `json:"command,omitempty"`
+	IDE     string `json:"ide,omitempty"`
+	State   string `json:"state,omitempty"`
+	// Kept is a run that uses the services `axx up` keeps (Request.Kept):
+	// started is its turn with them, which it waits for in the project.
+	Kept    bool     `json:"kept,omitempty"`
 	Error   *Failure `json:"error,omitempty"`
 	Result  *Result  `json:"result,omitempty"`
 	Seconds float64  `json:"seconds,omitempty"`
@@ -191,6 +194,13 @@ type Server struct {
 	mu     sync.Mutex
 	runs   int
 	holder struct {
+		run     int
+		command string
+	}
+	// kept is the run that has its turn with the services `axx up` keeps,
+	// among the runs that use them (Request.Kept): they take that turn in
+	// the project, and say so.
+	kept struct {
 		run     int
 		command string
 	}
@@ -517,7 +527,7 @@ func (s *Server) handle(ctx context.Context, conn net.Conn) {
 	s.mu.Unlock()
 	began := time.Now()
 	ev := func(state string, e Event) {
-		e.Event, e.Run, e.Command, e.IDE, e.State = "run", run, req.Command, req.IDE, state
+		e.Event, e.Run, e.Command, e.IDE, e.State, e.Kept = "run", run, req.Command, req.IDE, state, req.Kept
 		s.event(e)
 	}
 	if err := l.write(Message{Type: MsgHello, Run: run, Report: s.opts.Report}); err != nil {
@@ -534,6 +544,7 @@ func (s *Server) handle(ctx context.Context, conn net.Conn) {
 		r *Result
 	}
 	done := make(chan struct{})
+	restart := make(chan struct{}, 1)
 	go func() {
 		defer close(done)
 		defer cancel()
@@ -551,6 +562,25 @@ func (s *Server) handle(ctx context.Context, conn net.Conn) {
 				result.Lock()
 				result.r = m.Result
 				result.Unlock()
+			case MsgRestart:
+				select {
+				case restart <- struct{}{}:
+				default: // one is asked for already
+				}
+			case MsgWait:
+				if req.Kept {
+					s.mu.Lock()
+					holder := s.kept
+					s.mu.Unlock()
+					ev(StateWaiting, Event{Holder: holder.run, HolderCommand: holder.command})
+				}
+			case MsgTurn:
+				if req.Kept {
+					s.mu.Lock()
+					s.kept.run, s.kept.command = run, req.Command
+					s.mu.Unlock()
+					ev(StateStarted, Event{})
+				}
 			case MsgStop:
 				return
 			}
@@ -567,6 +597,26 @@ func (s *Server) handle(ctx context.Context, conn net.Conn) {
 		e.Result = result.r
 		result.Unlock()
 		ev(StateEnded, e)
+	}
+
+	if req.Kept {
+		// It uses the services `axx up` keeps, which another run has, and
+		// takes its turn with them in the project: the host shows it wait
+		// for that turn (MsgWait), have it (MsgTurn), and end, with its
+		// report.
+		_ = l.write(Message{Type: MsgStarted})
+		<-runCtx.Done()
+		if ctx.Err() == nil {
+			<-done // its result, which it sends before it stops
+		}
+		s.mu.Lock()
+		if s.kept.run == run {
+			s.kept.run, s.kept.command = 0, ""
+		}
+		s.mu.Unlock()
+		_ = l.write(Message{Type: MsgStopped})
+		ended(nil, began)
+		return
 	}
 
 	waiting := func(holder int, command string) { ev(StateWaiting, Event{Holder: holder, HolderCommand: command}) }
@@ -632,7 +682,39 @@ func (s *Server) handle(ctx context.Context, conn net.Conn) {
 	ev(StateStarted, Event{Services: mgr.Started(), Seconds: time.Since(starting).Seconds()})
 	_ = l.write(Message{Type: MsgStarted, Services: mgr.Started(), Told: told})
 
-	<-runCtx.Done()
+	// Until the run is done with them, it may have them started again, in
+	// this run: how the earlier ones ended (past) is told with the last's.
+	var past []lifecycle.Exit
+	for running := true; running; {
+		select {
+		case <-runCtx.Done():
+			running = false
+		case <-restart:
+			ev(StateStopping, Event{})
+			err := mgr.Stop(context.WithoutCancel(ctx))
+			out.flush()
+			past = append(past, mgr.Exits()...)
+			if err == nil {
+				mgr, err = lifecycle.New(cfg.Services, lopts)
+			}
+			if err == nil {
+				ev(StateStarting, Event{Services: names})
+				starting = time.Now()
+				err = mgr.Start(runCtx, names)
+				out.flush()
+			}
+			var told []lifecycle.ToldValues
+			if err == nil {
+				told, err = mgr.Told()
+			}
+			if err != nil {
+				_ = l.write(Message{Type: MsgRestarted, Error: failure(err)})
+				continue
+			}
+			ev(StateStarted, Event{Services: mgr.Started(), Seconds: time.Since(starting).Seconds()})
+			_ = l.write(Message{Type: MsgRestarted, Services: mgr.Started(), Told: told})
+		}
+	}
 	if ctx.Err() == nil {
 		<-done // its result, which it sends before it stops
 	}
@@ -640,7 +722,7 @@ func (s *Server) handle(ctx context.Context, conn net.Conn) {
 	stopping := time.Now()
 	err = mgr.Stop(context.WithoutCancel(ctx))
 	out.flush()
-	m := Message{Type: MsgStopped, Exits: relativeExits(cfg.Dir, mgr.Exits())}
+	m := Message{Type: MsgStopped, Exits: relativeExits(cfg.Dir, append(past, mgr.Exits()...))}
 	if err != nil {
 		m.Error = failure(err)
 	}

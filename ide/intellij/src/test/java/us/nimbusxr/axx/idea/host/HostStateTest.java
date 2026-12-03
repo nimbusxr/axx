@@ -2,8 +2,10 @@
 package us.nimbusxr.axx.idea.host;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -217,6 +219,35 @@ class HostStateTest {
         assertEquals("axx host: stopped", failed.text());
         assertEquals(
                 List.of("services.api.command: `docker compose config` failed"), failed.tooltip());
+    }
+
+    @Test
+    @DisplayName("describes a run with the services axx up keeps by its turn with them")
+    void describesAKeptRun() {
+        HostEvent waiting =
+                HostEvent.parse(
+                        "{\"event\":\"run\",\"run\":5,\"command\":\"axx run --fresh\",\"state\":"
+                                + "\"waiting\",\"holder\":4,\"holderCommand\":\"axx run\",\"kept\":true}");
+        assertTrue(waiting.kept());
+        assertEquals(
+                "run 5: waits for run 4 (axx run), which has its turn with the services axx up keeps",
+                HostState.describe(waiting));
+        assertEquals(
+                "run 5: uses the services axx up keeps",
+                HostState.describe(
+                        HostEvent.parse(
+                                "{\"event\":\"run\",\"run\":5,\"state\":\"started\",\"kept\":true}")));
+        assertEquals(
+                "run 5: 1 scenario: 1 passed, 0 failed",
+                HostState.describe(
+                        HostEvent.parse(
+                                "{\"event\":\"run\",\"run\":5,\"state\":\"ended\",\"kept\":true,"
+                                        + "\"result\":{\"passed\":1,\"failed\":0,\"other\":0}}")));
+        assertEquals(
+                "run 5: done",
+                HostState.describe(
+                        HostEvent.parse("{\"event\":\"run\",\"run\":5,\"state\":\"ended\",\"kept\":true}")));
+        assertFalse(HostEvent.parse(run(4, "started")).kept());
     }
 
     @Test

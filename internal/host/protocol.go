@@ -15,11 +15,12 @@ import (
 )
 
 // Protocol is the version of what a run and the host send each other: one
-// JSON object per line, over one TCP connection per run. It is 4 since a
-// pack's request says which configuration the run loaded, and the mobile and
-// desktop packs have a side in the host: a host of an earlier axx would have
-// none for them, and says the two must be the same axx instead.
-const Protocol = 4
+// JSON object per line, over one TCP connection per run. It is 5 since a run
+// may use the services another run keeps (Kept, the services of `axx up`),
+// and the run that keeps them may have them started again (MsgRestart): a
+// host of an earlier axx would take such a run for one that asks for every
+// service, and says the two must be the same axx instead.
+const Protocol = 5
 
 // Announcement is what a host writes to .axx/host.json for the runs of its
 // project to find it.
@@ -120,6 +121,10 @@ type Request struct {
 	// CoverageKept is axx up's, whose services each run reads while they
 	// run (core.CoverageService.Kept).
 	CoverageKept bool `json:"coverageKept,omitempty"`
+	// Kept is a run that uses the services another run keeps (`axx up`'s):
+	// it asks for none, and waits for no turn. The host shows it, and its
+	// report, as it shows its other runs.
+	Kept bool `json:"kept,omitempty"`
 }
 
 // Message types the host sends a run.
@@ -137,6 +142,9 @@ const (
 	// MsgStopped says the services are stopped and cleaned up; Error is set
 	// when that failed.
 	MsgStopped = "stopped"
+	// MsgRestarted answers MsgRestart: the services are ready again
+	// (Services, Told), or Error says why not.
+	MsgRestarted = "restarted"
 )
 
 // Message types a run sends the host after its request.
@@ -147,6 +155,14 @@ const (
 	MsgResult = "result"
 	// MsgStop asks the host to stop the services.
 	MsgStop = "stop"
+	// MsgWait says a Kept run waits for its turn with the services `axx up`
+	// keeps; MsgTurn, that it has it.
+	MsgWait = "wait"
+	MsgTurn = "turn"
+	// MsgRestart asks the host to stop the services and clean up after them,
+	// then start them again as the run's request said, for the same run:
+	// `axx run --fresh`, through the `axx up` that keeps them.
+	MsgRestart = "restart"
 )
 
 // Message is one line either way after the request.

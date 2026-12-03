@@ -342,6 +342,104 @@ func TestRunsTakeTurns(t *testing.T) {
 	}
 }
 
+// A run that uses the services another run keeps (axx up's) gets none
+// started and takes no turn of the host's: it takes its turn with them in
+// the project, which the host shows it wait for and have, with its report and
+// its result. Another waits for it, and the host says so.
+func TestAKeptRunTakesItsTurnInTheProject(t *testing.T) {
+	f := newFixture(t, "")
+	up, err := f.open(t, Request{Command: "axx up"}, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	kept, err := f.open(t, Request{Command: "axx run --fresh", Kept: true, Dir: "/sandbox/shop"}, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if kept.Run() != 2 || len(kept.Started()) != 0 || !kept.Reports() {
+		t.Errorf("kept run: %d, started %q, reports %v", kept.Run(), kept.Started(), kept.Reports())
+	}
+	kept.Turn()
+	waitFor(t, "the kept run's turn", func() bool { s := f.events.states(2); return len(s) > 0 && s[len(s)-1] == StateStarted })
+
+	second, err := f.open(t, Request{Command: "axx run features", Kept: true}, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second.Wait()
+	waitFor(t, "the second to wait", func() bool { s := f.events.states(3); return len(s) > 0 && s[len(s)-1] == StateWaiting })
+	if e, _ := f.events.find(func(e Event) bool { return e.Run == 3 && e.State == StateWaiting }); e.Holder != 2 || e.HolderCommand != "axx run --fresh" || !e.Kept {
+		t.Errorf("the waiting event: %+v", e)
+	}
+
+	kept.Report("##teamcity[testingStarted]")
+	kept.Result(Result{Passed: 2})
+	if err := kept.Stop(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	second.Turn()
+	if err := second.Stop(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the kept runs' end", func() bool {
+		s2, s3 := f.events.states(2), f.events.states(3)
+		return len(s2) > 0 && s2[len(s2)-1] == StateEnded && len(s3) > 0 && s3[len(s3)-1] == StateEnded
+	})
+	if got := f.events.states(2); !slices.Equal(got, []string{StateQueued, StateStarted, StateEnded}) {
+		t.Errorf("the first kept run's states: %q", got)
+	}
+	if got := f.events.states(3); !slices.Equal(got, []string{StateQueued, StateWaiting, StateStarted, StateEnded}) {
+		t.Errorf("the second kept run's states: %q", got)
+	}
+	if ev, _ := f.events.find(func(e Event) bool { return e.Run == 2 && e.State == StateEnded }); ev.Result == nil || ev.Result.Passed != 2 || ev.Error != nil || !ev.Kept {
+		t.Errorf("ended: %+v", ev)
+	}
+	if _, ok := f.events.find(func(e Event) bool { return e.Event == "report" && e.Run == 2 }); !ok {
+		t.Error("the kept run's report is not shown")
+	}
+	if _, ok := f.events.find(func(e Event) bool { return e.Run == 1 && e.Kept }); ok {
+		t.Error("axx up's run is marked kept")
+	}
+	if got := f.events.states(1); !slices.Equal(got, []string{StateQueued, StateStarting, StateStarted}) || len(f.cleanedUp()) != 0 {
+		t.Errorf("axx up's run: %q, cleanups %q", got, f.cleanedUp())
+	}
+	if err := up.Stop(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A run that keeps the services may have them started again, in the same
+// run: they stop and are cleaned up, start again and tell again, and the run
+// goes on with them.
+func TestARunHasItsServicesStartedAgain(t *testing.T) {
+	f := newFixture(t, "")
+	var out syncBuffer
+	ls, err := f.open(t, Request{Command: "axx up"}, &out, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ls.Restart(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.cleanedUp(); !slices.Equal(got, []string{"api"}) {
+		t.Errorf("cleanups after the restart: %q", got)
+	}
+	if !slices.Equal(ls.Started(), []string{"api"}) || strings.Count(out.String(), "[api] api ready") != 2 {
+		t.Errorf("after the restart: started %q, output %q", ls.Started(), out.String())
+	}
+	if err := ls.Stop(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.cleanedUp(); !slices.Equal(got, []string{"api", "api"}) {
+		t.Errorf("cleanups after the stop: %q", got)
+	}
+	waitFor(t, "the run's end", func() bool { s := f.events.states(1); return len(s) > 0 && s[len(s)-1] == StateEnded })
+	want := []string{StateQueued, StateStarting, StateStarted, StateStopping, StateStarting, StateStarted, StateStopping, StateEnded}
+	if got := f.events.states(1); !slices.Equal(got, want) {
+		t.Errorf("states: %q", got)
+	}
+}
+
 func TestLostRunIsCleanedUp(t *testing.T) {
 	f := newFixture(t, "")
 	ls, err := f.open(t, Request{Command: "axx run"}, nil, nil)
