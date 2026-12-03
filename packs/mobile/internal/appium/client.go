@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"slices"
@@ -205,9 +206,15 @@ func IsDown(err error) bool {
 		return true
 	}
 	// A connection that was taken and closed at once (adb's forward, for a device whose server is
-	// gone) is one of the above when Go's client had sent its request by then. When it saw the
-	// connection closed first, it says so with an error net/http keeps to itself, and sends the
-	// request again only on a connection it had used before: so it is known here by its text.
+	// gone) is one of the above when Go's client had sent its request by then. When its reading
+	// side saw the close while the request was being written, it closed the connection under the
+	// writing, which then fails as a closed network connection.
+	if errors.Is(err, net.ErrClosed) {
+		return true
+	}
+	// When it saw the connection closed before it wrote, it says so with an error net/http keeps
+	// to itself, and sends the request again only on a connection it had used before: so it is
+	// known here by its text.
 	var sent *url.Error
 	return errors.As(err, &sent) && sent.Err != nil && sent.Err.Error() == serverClosedIdle
 }
