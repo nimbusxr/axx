@@ -118,10 +118,7 @@ packs:
   controls-core:
     require: [security/controls.yaml]
     evidence: [security/pen-test-2026-09.yaml]
-    exceptions:
-      - control: asvs:6.2.1
-        kind: not-applicable
-        reason: Nobody signs in with a password. A shop's system signs in with its client credentials, and the portal with the shop's token.
+    exceptions: [security/exceptions.yaml]
   web-screenshots:
     platforms: [linux, darwin]
   # The labels the service draws (manifest-documents.feature), compared where CI and its

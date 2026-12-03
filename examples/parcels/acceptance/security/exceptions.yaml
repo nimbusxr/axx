@@ -1,0 +1,6 @@
+# The required controls the service does not cover, and why: `axx controls report` shows each
+# with this file's name.
+exceptions:
+  - control: asvs:6.2.1
+    kind: not-applicable
+    reason: Nobody signs in with a password. A shop's system signs in with its client credentials, and the portal with the shop's token.

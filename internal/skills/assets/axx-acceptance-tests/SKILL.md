@@ -60,7 +60,7 @@ Each feature gets a folder named after it, holding every file only it uses (seed
 
 ## Controls
 
-Only in a project with a `controls-` pack (`axx controls list` works there). A scenario that proves a control the project is required to cover carries the control's tag, `@asvs:6.2.1`: `axx controls report` lists what is not covered yet, and `axx controls show <control>` what one requires. Tag a scenario only with a control it proves. An exception (`packs.controls-core.exceptions`) is a person's to record, never yours.
+Only in a project with a `controls-` pack (`axx controls list` works there). A scenario that proves a control the project is required to cover carries the control's tag, `@asvs:6.2.1`: `axx controls report` lists what is not covered yet, and `axx controls show <control>` what one requires. Tag a scenario only with a control it proves. An exception (`packs.controls-core.exceptions`, or a file it names) is a person's to record, never yours.
 
 ## More
 

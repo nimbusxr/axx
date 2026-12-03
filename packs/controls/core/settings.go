@@ -44,20 +44,56 @@ const configSchema = `{
       "description": "The lists of controls the project is to cover: a list a pack carries, by its name (asvs-5.0-level-1), or a file of the project's own that lists controls (security/pci.yaml). 'axx controls list' shows the lists the project's packs carry."
     },
     "evidence": {
-      "type": "array", "items": {"type": "string"},
-      "description": "Files of what covers controls besides the scenarios (a pen test, a scanner, a review), which every report then shows: each names its source and the controls it covers or fails."
+      "type": "array",
+      "description": "What covers controls besides the scenarios (a pen test, a scanner, a review), which every report then shows: each names its source and the controls it covers or fails. An item is a file of it, by its path in the project (security/pen-test-2027-03.yaml), or what such a file holds, written out.",
+      "items": {
+        "oneOf": [
+          {"type": "string", "description": "A file of evidence, by its path in the project: security/pen-test-2027-03.yaml."},
+          {
+            "type": "object", "additionalProperties": false, "required": ["source", "controls"],
+            "description": "Evidence written out, as a file of it holds it.",
+            "properties": {
+              "source": {"type": "string", "description": "What found it: Code review, April 2027."},
+              "link": {"type": "string", "description": "Where its report is."},
+              "date": {"type": "string", "description": "Its day: 2027-04-02."},
+              "controls": {
+                "type": "object",
+                "description": "Each control it covers or fails, as a tag names it without its @: asvs:7.1.1: covered.",
+                "additionalProperties": {
+                  "oneOf": [
+                    {"type": "string", "enum": ["covered", "failing"]},
+                    {
+                      "type": "object", "additionalProperties": false, "required": ["state"],
+                      "properties": {
+                        "state": {"type": "string", "enum": ["covered", "failing"]},
+                        "note": {"type": "string", "description": "What more it says: the finding's number, what was looked at."}
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      }
     },
     "exceptions": {
       "type": "array",
-      "description": "The required controls the project does not cover, each with its reason: one that does not apply, or a risk accepted until a date. Every report shows them.",
+      "description": "The required controls the project does not cover, each with its reason: one that does not apply, or a risk accepted until a date. Every report shows them, with where each is recorded. An item is a file that lists them under exceptions:, by its path in the project (security/exceptions.yaml), or one exception, written out. A control has one exception: two are an error.",
       "items": {
-        "type": "object", "additionalProperties": false, "required": ["control", "kind", "reason"],
-        "properties": {
-          "control": {"type": "string", "description": "The control, as a tag names it without its @: asvs:6.2.1."},
-          "kind": {"type": "string", "enum": ["not-applicable", "accepted"], "description": "not-applicable: the control does not apply to this system. accepted: it is not covered, and that is accepted until a date."},
-          "reason": {"type": "string", "description": "Why, for whoever reads the report."},
-          "until": {"type": "string", "description": "The day an accepted exception ends (2027-06-30): from the day after, it no longer counts. An accepted exception needs one."}
-        }
+        "oneOf": [
+          {"type": "string", "description": "A file that lists exceptions under exceptions:, by its path in the project: security/exceptions.yaml."},
+          {
+            "type": "object", "additionalProperties": false, "required": ["control", "kind", "reason"],
+            "description": "One exception, written out.",
+            "properties": {
+              "control": {"type": "string", "description": "The control, as a tag names it without its @: asvs:6.2.1."},
+              "kind": {"type": "string", "enum": ["not-applicable", "accepted"], "description": "not-applicable: the control does not apply to this system. accepted: it is not covered, and that is accepted until a date."},
+              "reason": {"type": "string", "description": "Why, for whoever reads the report."},
+              "until": {"type": "string", "description": "The day an accepted exception ends (2027-06-30): from the day after, it no longer counts. An accepted exception needs one."}
+            }
+          }
+        ]
       }
     },
     "folder": {"type": "string", "description": "The folder a run's evidence goes to, in the project: run.json (default .axx/controls)."}
@@ -66,10 +102,85 @@ const configSchema = `{
 
 // config is the pack's settings.
 type config struct {
-	Require    []string    `json:"require"`
-	Evidence   []string    `json:"evidence"`
-	Exceptions []Exception `json:"exceptions"`
-	Folder     string      `json:"folder"`
+	Require    []string         `json:"require"`
+	Evidence   []evidenceEntry  `json:"evidence"`
+	Exceptions []exceptionEntry `json:"exceptions"`
+	Folder     string           `json:"folder"`
+}
+
+// evidenceEntry is an item of `evidence`: a file of evidence, by its name in
+// the project, or what such a file holds, written out.
+type evidenceEntry struct {
+	File   string
+	Inline json.RawMessage
+}
+
+func (e *evidenceEntry) UnmarshalJSON(b []byte) error {
+	if json.Unmarshal(b, &e.File) == nil {
+		return nil
+	}
+	if trimmed := strings.TrimSpace(string(b)); strings.HasPrefix(trimmed, "{") {
+		e.Inline = append(json.RawMessage(nil), b...)
+		return nil
+	}
+	return fmt.Errorf("an item of evidence is a file's name, or what such a file holds: its source and its controls")
+}
+
+func (e evidenceEntry) MarshalJSON() ([]byte, error) {
+	if e.Inline != nil {
+		return e.Inline, nil
+	}
+	return json.Marshal(e.File)
+}
+
+// exceptionEntry is an item of `exceptions`: a file that lists exceptions
+// under `exceptions:`, by its name in the project, or one exception, written
+// out.
+type exceptionEntry struct {
+	File      string
+	Exception *Exception
+}
+
+func (e *exceptionEntry) UnmarshalJSON(b []byte) error {
+	if json.Unmarshal(b, &e.File) == nil {
+		return nil
+	}
+	if !strings.HasPrefix(strings.TrimSpace(string(b)), "{") {
+		return fmt.Errorf("an exception is a file's name, or the exception itself: its control, kind, reason and until")
+	}
+	var x writtenException
+	if err := strictly(b, &x); err != nil {
+		return fmt.Errorf("an exception has its control, kind, reason and until: %s", strings.TrimPrefix(err.Error(), "json: "))
+	}
+	e.Exception = x.exception()
+	return nil
+}
+
+// writtenException is an exception as a person writes it, in axx.yaml or a
+// file: these keys and no other.
+type writtenException struct {
+	Control string `json:"control"`
+	Kind    string `json:"kind"`
+	Reason  string `json:"reason"`
+	Until   string `json:"until"`
+}
+
+func (w writtenException) exception() *Exception {
+	return &Exception{Control: w.Control, Kind: w.Kind, Reason: w.Reason, Until: w.Until}
+}
+
+// strictly decodes JSON that has only the keys v has.
+func strictly(b []byte, v any) error {
+	dec := json.NewDecoder(strings.NewReader(string(b)))
+	dec.DisallowUnknownFields()
+	return dec.Decode(v)
+}
+
+func (e exceptionEntry) MarshalJSON() ([]byte, error) {
+	if e.Exception != nil {
+		return json.Marshal(e.Exception)
+	}
+	return json.Marshal(e.File)
 }
 
 // Exception is a required control a project does not cover, and why.
@@ -143,7 +254,10 @@ func loadProject(dir string, settings func(v any) error, o overrides) (*project,
 	p := &project{dir: dir, frameworks: registered()}
 	if settings != nil {
 		if err := settings(&p.cfg); err != nil {
-			return nil, axxerr.Wrap(err, CodeSettings, exitcode.Usage, "cannot read packs.%s", Name)
+			// The settings' decoder may name the section already.
+			why := strings.TrimPrefix(err.Error(), "packs."+Name+": ")
+			return nil, settingsError("cannot read packs.%s: %s", Name, why).
+				WithHint("`axx pack show %s` lists its settings and what each takes", Name)
 		}
 	}
 	if p.cfg.Folder == "" {
@@ -160,21 +274,42 @@ func loadProject(dir string, settings func(v any) error, o overrides) (*project,
 		}
 		p.lists = append(p.lists, *l)
 	}
-	for i, e := range p.cfg.Exceptions {
-		if err := p.checkException(&p.cfg.Exceptions[i], fmt.Sprintf("packs.%s.exceptions[%d]", Name, i)); err != nil {
+	// The project's exceptions: written out, or in the files it names.
+	var own []Exception
+	files := map[string]bool{}
+	for i, entry := range p.cfg.Exceptions {
+		if entry.Exception == nil {
+			if err := namedOnce(files, "exceptions", entry.File); err != nil {
+				return nil, err
+			}
+			listed, err := p.exceptionsFile(entry.File)
+			if err != nil {
+				return nil, err
+			}
+			own = append(own, listed...)
+			continue
+		}
+		e := *entry.Exception
+		if err := p.checkException(&e, fmt.Sprintf("packs.%s.exceptions[%d]", Name, i)); err != nil {
 			return nil, err
 		}
-		_ = e
+		own = append(own, e)
 	}
-	p.exceptions = p.cfg.Exceptions
+	if err := once(own); err != nil {
+		return nil, err
+	}
+	p.exceptions = own
 	if o.exceptions != "" {
 		given, err := p.exceptionsFile(o.exceptions)
 		if err != nil {
 			return nil, err
 		}
+		if err := once(given); err != nil {
+			return nil, err
+		}
 		// What the project asks for and the others do not have: one they have
 		// counts, as theirs.
-		for _, e := range p.cfg.Exceptions {
+		for _, e := range own {
 			if !slices.ContainsFunc(given, func(g Exception) bool { return g.Control == e.Control }) {
 				p.requested = append(p.requested, e)
 			}
@@ -182,6 +317,39 @@ func loadProject(dir string, settings func(v any) error, o overrides) (*project,
 		p.exceptions = given
 	}
 	return p, nil
+}
+
+// namedOnce refuses a file a setting names twice.
+func namedOnce(named map[string]bool, setting, file string) error {
+	key := filepath.Clean(filepath.FromSlash(file))
+	if named[key] {
+		return settingsError("packs.%s.%s names %s twice", Name, setting, file).
+			WithHint("name each file once")
+	}
+	named[key] = true
+	return nil
+}
+
+// once refuses exceptions that record one control twice: which of the two
+// counts would be a guess.
+func once(exceptions []Exception) error {
+	seen := map[string]Exception{}
+	for _, e := range exceptions {
+		if first, ok := seen[e.Control]; ok {
+			return settingsError("%s has two exceptions: in %s and in %s", e.Control, first.where(), e.where()).
+				WithHint("keep the one that counts, and remove the other")
+		}
+		seen[e.Control] = e
+	}
+	return nil
+}
+
+// where says where the exception was recorded: a file, or axx.yaml.
+func (e Exception) where() string {
+	if e.From == "" {
+		return "axx.yaml (packs." + Name + ".exceptions)"
+	}
+	return e.From
 }
 
 // path is a file the settings name, in the project.
@@ -413,25 +581,28 @@ func (p *project) exceptionsFile(name string) ([]Exception, error) {
 		return nil, axxerr.Wrap(err, CodeSettings, exitcode.Usage, "cannot read the exceptions %s", name)
 	}
 	var doc struct {
-		Exceptions []Exception `json:"exceptions" yaml:"exceptions"`
+		Exceptions []writtenException `json:"exceptions"`
 	}
 	raw, err := yaml.YAMLToJSON(b)
 	if err != nil {
 		return nil, axxerr.Wrap(err, CodeSettings, exitcode.Usage, "cannot read the exceptions %s", name)
 	}
 	if len(strings.TrimSpace(string(raw))) > 0 && strings.TrimSpace(string(raw)) != "null" {
-		if err := json.Unmarshal(raw, &doc); err != nil {
+		if err := strictly(raw, &doc); err != nil {
 			return nil, axxerr.Wrap(err, CodeSettings, exitcode.Usage, "cannot read the exceptions %s", name).
-				WithHint("it lists them under `exceptions:`, as packs.%s.exceptions does", Name)
+				WithHint("it lists them under `exceptions:`, each with its control, kind, reason and, for an accepted one, until, as packs.%s.exceptions does", Name)
 		}
 	}
-	for i := range doc.Exceptions {
-		if err := p.checkException(&doc.Exceptions[i], fmt.Sprintf("%s: exception %d", name, i+1)); err != nil {
+	out := make([]Exception, 0, len(doc.Exceptions))
+	for i, w := range doc.Exceptions {
+		e := w.exception()
+		if err := p.checkException(e, fmt.Sprintf("%s: exception %d", name, i+1)); err != nil {
 			return nil, err
 		}
-		doc.Exceptions[i].From = name
+		e.From = name
+		out = append(out, *e)
 	}
-	return doc.Exceptions, nil
+	return out, nil
 }
 
 // splitRef splits a control as a tag names it (with or without its @) into its

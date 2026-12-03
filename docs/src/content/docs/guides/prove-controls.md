@@ -102,24 +102,45 @@ controls:
     note: Finding 12, open
 ```
 
-**Exceptions.** A control that does not apply, or a risk that is accepted for a time:
+**Exceptions.** A control that does not apply, or a risk that is accepted for a time. Keep them in a file of their own, so `axx.yaml` stays short:
+
+```yaml
+# security/exceptions.yaml
+exceptions:
+  - control: asvs:5.2.1
+    kind: not-applicable
+    reason: The service takes no files.
+  - control: asvs:6.3.3
+    kind: accepted
+    reason: Multi-factor sign-in ships in the June release.
+    until: 2027-06-30
+```
+
+An accepted exception ends with its day. From the day after, the control counts as not covered again.
+
+**Name the files in `axx.yaml`.** Both settings take a list. Each item is a file, by its path in the project, or what such a file holds, written out. Use as many files as suit you, one per team or per area:
 
 ```yaml
 packs:
   controls-core:
     require: [asvs-5.0-level-1]
-    evidence: [security/pen-test-2027-03.yaml]
+    evidence:
+      - security/pen-test-2027-03.yaml
+      - source: Code review, April 2027
+        date: 2027-04-02
+        controls:
+          asvs:2.1.1: covered
     exceptions:
-      - control: asvs:5.2.1
+      - security/exceptions.yaml
+      - security/exceptions-payments.yaml
+      - control: asvs:5.3.1
         kind: not-applicable
-        reason: The service takes no files.
-      - control: asvs:6.3.3
-        kind: accepted
-        reason: Multi-factor sign-in ships in the June release.
-        until: 2027-06-30
+        reason: The service stores no uploaded files.
 ```
 
-An accepted exception ends with its day. From the day after, the control counts as not covered again. Every exception shows in every report, with its reason.
+A control has one exception. If two of them name the same control, axx stops and says where each one is, because it cannot tell which one should count.
+
+Every report shows every exception with its reason and where it is recorded: the file, or `axx.yaml`.
 
 ## The report
 
@@ -297,7 +318,9 @@ A project's settings are files a developer, or a coding agent, can change. Three
    /.github/workflows/ci.yml   @your-org/security
    ```
 
-A team can still write an exception into its own `axx.yaml`. With `--exceptions`, that is a request: the report lists it under "Exceptions the project asks for, which are not counted", and the control stays not covered until the approver adds it to the approved file.
+Name the approved file in `axx.yaml` too (`exceptions: [security/exceptions.yaml]`), so that every run and report goes by it, not only the check.
+
+A team can still write an exception into its own `axx.yaml`, or into a file of its own that it names there. With `--exceptions`, that is a request: the report lists it under "Exceptions the project asks for, which are not counted", and the control stays not covered until the approver adds it to the approved file.
 
 **The stronger way: nothing in the project.**
 

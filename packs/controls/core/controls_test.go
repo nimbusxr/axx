@@ -425,6 +425,143 @@ func TestACommandCanGoByOtherListsAndExceptions(t *testing.T) {
 	}
 }
 
+// The exceptions and the other evidence are files of the project or written
+// out in axx.yaml, in one list; every report says where each was recorded.
+func TestExceptionsAndEvidenceAreFilesOrWrittenOut(t *testing.T) {
+	dir, decode := newProject(t, `{"require": ["security/house.yaml"],
+		"evidence": [
+			"security/pen-test.yaml",
+			{"source": "Code review, April 2027", "date": "2027-04-02", "controls": {"house:session-end": "covered", "house:lockout": {"state": "failing", "note": "Finding 3"}}}
+		],
+		"exceptions": [
+			"security/exceptions.yaml",
+			{"control": "house:audit", "kind": "not-applicable", "reason": "Admins act through the depot's own tools."}
+		]}`, map[string]string{
+		"security/house.yaml":      houseRules,
+		"security/pen-test.yaml":   "source: Pen test, March 2027\ncontrols:\n  house:password-length: covered\n",
+		"security/exceptions.yaml": "exceptions:\n  - control: house:uploads\n    kind: not-applicable\n    reason: The service takes no files.\n",
+	})
+	p, err := loadProject(dir, decode, overrides{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	others, err := p.otherEvidence(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := p.report(run(), others, time.Now())
+	want := map[string]State{"house:password-length": Covered, "house:session-end": Covered, "house:lockout": Failing, "house:uploads": Excepted, "house:audit": Excepted}
+	for control, state := range want {
+		if got := states(r)[control]; got != state {
+			t.Errorf("%s is %s, want %s", control, got, state)
+		}
+	}
+	if len(r.Sources) != 2 || r.Sources[0].From != "security/pen-test.yaml" || r.Sources[1].From != "" || r.Sources[1].Date != "2027-04-02" {
+		t.Errorf("the other evidence: %+v", r.Sources)
+	}
+	for _, cr := range r.Controls {
+		if cr.Control == "house:uploads" && cr.Exception.From != "security/exceptions.yaml" || cr.Control == "house:audit" && cr.Exception.From != "" {
+			t.Errorf("%s's exception is from %q", cr.Control, cr.Exception.From)
+		}
+	}
+
+	md, _, err := call(t, dir, decode, []string{"report"}, map[string]string{"format": "md"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"Exception, not-applicable: The service takes no files. (`security/exceptions.yaml`)",
+		"Exception, not-applicable: Admins act through the depot's own tools. |",
+		"- Pen test, March 2027: 1 control (`security/pen-test.yaml`)\n",
+		"- Code review, April 2027, 2027-04-02: 2 controls\n",
+	} {
+		if !strings.Contains(md, want) {
+			t.Errorf("missing %q in the Markdown report:\n%s", want, md)
+		}
+	}
+	text, _, err := call(t, dir, decode, []string{"report"}, nil, nil)
+	if err != nil || !strings.Contains(text, "does not apply: The service takes no files.  [Uploaded files are scanned]  (security/exceptions.yaml)") {
+		t.Errorf("the text report: %v\n%s", err, text)
+	}
+	for control, want := range map[string]string{
+		"house:uploads": "recorded in security/exceptions.yaml",
+		"house:audit":   "recorded in axx.yaml (packs.controls-core.exceptions)",
+	} {
+		out, _, err := call(t, dir, decode, []string{"show", control}, nil, nil)
+		if err != nil || !strings.Contains(out, want) {
+			t.Errorf("show %s: %v\n%s", control, err, out)
+		}
+	}
+}
+
+// A control has one exception: two, wherever they are recorded, are refused
+// with where each is, as which of them counts would be a guess.
+func TestAControlExceptedTwiceIsRefused(t *testing.T) {
+	uploads := "exceptions:\n  - control: house:uploads\n    kind: not-applicable\n    reason: The service takes no files.\n"
+	for name, c := range map[string]struct {
+		settings string
+		want     []string
+	}{
+		"in axx.yaml and in a file": {
+			`{"require": ["security/house.yaml"], "exceptions": [{"control": "house:uploads", "kind": "accepted", "reason": "Later.", "until": "2027-06-30"}, "security/a.yaml"]}`,
+			[]string{"house:uploads has two exceptions", "axx.yaml (packs.controls-core.exceptions)", "security/a.yaml"},
+		},
+		"in two files":       {`{"require": ["security/house.yaml"], "exceptions": ["security/a.yaml", "security/b.yaml"]}`, []string{"in security/a.yaml and in security/b.yaml"}},
+		"twice in axx.yaml":  {`{"require": ["security/house.yaml"], "exceptions": [{"control": "house:uploads", "kind": "not-applicable", "reason": "A."}, {"control": "HOUSE:Uploads", "kind": "not-applicable", "reason": "B."}]}`, []string{"house:uploads has two exceptions"}},
+		"a file named twice": {`{"require": ["security/house.yaml"], "exceptions": ["security/a.yaml", "./security/a.yaml"]}`, []string{"packs.controls-core.exceptions names ./security/a.yaml twice"}},
+	} {
+		dir, decode := newProject(t, c.settings, map[string]string{"security/house.yaml": houseRules, "security/a.yaml": uploads, "security/b.yaml": uploads})
+		_, err := loadProject(dir, decode, overrides{})
+		var ae *axxerr.Error
+		if !errors.As(err, &ae) || ae.Code != CodeSettings {
+			t.Errorf("%s: %v", name, err)
+			continue
+		}
+		for _, want := range c.want {
+			if !strings.Contains(ae.Message, want) {
+				t.Errorf("%s: %q does not say %q", name, ae.Message, want)
+			}
+		}
+	}
+	// The exceptions a command is told to go by are held to it too.
+	dir, decode := newProject(t, `{"require": ["security/house.yaml"]}`, map[string]string{"security/house.yaml": houseRules, "security/approved.yaml": uploads + "  - control: house:uploads\n    kind: not-applicable\n    reason: Again.\n"})
+	if _, err := loadProject(dir, decode, overrides{exceptions: "security/approved.yaml"}); err == nil || !strings.Contains(err.Error(), "in security/approved.yaml and in security/approved.yaml") {
+		t.Errorf("an approver's file with a control twice: %v", err)
+	}
+}
+
+// What is written out is held to what a file of it may say.
+func TestWrittenOutEvidenceAndExceptionsThatDoNotHold(t *testing.T) {
+	for name, c := range map[string]struct {
+		settings string
+		code     string
+		want     string
+	}{
+		"evidence of no source":         {`{"evidence": [{"controls": {"house:audit": "covered"}}]}`, CodeEvidence, "packs.controls-core.evidence[0] is no evidence"},
+		"a run's evidence written out":  {`{"evidence": [{"kind": "run", "scenarios": [{"uri": "a.feature", "line": 1, "name": "A", "status": "passed"}]}]}`, CodeEvidence, "packs.controls-core.evidence[0] is a run's evidence"},
+		"evidence a control can't be":   {`{"evidence": [{"source": "Scanner", "controls": {"house:audit": "fine"}}]}`, CodeEvidence, "is no evidence"},
+		"evidence that is a number":     {`{"evidence": [42]}`, CodeSettings, "a file's name, or what such a file holds"},
+		"evidence named twice":          {`{"evidence": ["security/pen-test.yaml", "security/pen-test.yaml"]}`, CodeSettings, "packs.controls-core.evidence names security/pen-test.yaml twice"},
+		"an exception with another key": {`{"exceptions": [{"control": "house:uploads", "kind": "not-applicable", "reason": "None.", "approver": "Security"}]}`, CodeSettings, `unknown field "approver"`},
+		"an exceptions file not there":  {`{"exceptions": ["security/missing.yaml"]}`, CodeSettings, "cannot read the exceptions security/missing.yaml"},
+		"an exceptions file mistyped":   {`{"exceptions": ["security/typo.yaml"]}`, CodeSettings, "cannot read the exceptions security/typo.yaml"},
+	} {
+		dir, decode := newProject(t, c.settings, map[string]string{
+			"security/house.yaml":    houseRules,
+			"security/pen-test.yaml": "source: Pen test\ncontrols:\n  house:audit: covered\n",
+			"security/typo.yaml":     "exceptions:\n  - control: house:uploads\n    kind: not-applicable\n    reason: None.\n    ends: 2027-06-30\n",
+		})
+		p, err := loadProject(dir, decode, overrides{})
+		if err == nil {
+			_, err = p.otherEvidence(nil)
+		}
+		var ae *axxerr.Error
+		if !errors.As(err, &ae) || ae.Code != c.code || !strings.Contains(err.Error()+" "+ae.Hint, c.want) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
 // What a pack registers is used as what the pack itself has: a framework with
 // its own way of writing an ID, a format of the report, and a source that
 // reads another tool's file as evidence.

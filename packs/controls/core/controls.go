@@ -21,6 +21,8 @@ import (
 	"time"
 
 	"github.com/nimbusxr/axx/core"
+	"github.com/nimbusxr/axx/internal/axxerr"
+	"github.com/nimbusxr/axx/internal/exitcode"
 	"github.com/nimbusxr/axx/internal/version"
 )
 
@@ -44,7 +46,7 @@ func (pack) Manifest() core.Manifest {
 
 const packDoc = `Show which of the controls a project is required to cover its scenarios prove. A scenario claims a control with a tag, ` + "`@asvs:6.2.1`" + `; a tag on a Feature or a Rule covers every scenario under it. ` + "`require`" + ` names the lists of controls the project is to cover: a list a pack carries (` + "`controls-asvs`" + ` has OWASP ASVS's levels), or a file of the project's own, for any other framework. Each run writes what it proved to ` + "`.axx/controls/run.json`" + ` and ends with a summary. A run never fails because of a control.
 
-- **The report.** ` + "`axx controls report`" + ` lists every required control with what covers it: the scenarios that claim it, what other sources say (` + "`evidence`" + `: a pen test, a scanner, a review) and the exceptions the project recorded (` + "`exceptions`" + `). It writes text, Markdown, CSV and JSON, and the formats other packs add (` + "`controls-oscal`" + `).
+- **The report.** ` + "`axx controls report`" + ` lists every required control with what covers it: the scenarios that claim it, what other sources say (` + "`evidence`" + `: a pen test, a scanner, a review) and the exceptions the project recorded (` + "`exceptions`" + `). Each item of ` + "`evidence`" + ` and ` + "`exceptions`" + ` is a file of the project or written out in axx.yaml, and a report says where each is. It writes text, Markdown, CSV and JSON, and the formats other packs add (` + "`controls-oscal`" + `).
 - **The gate.** ` + "`axx controls check`" + ` fails when a required control is not covered. It judges the evidence of one run or of several together, as the jobs of a CI run each write their own.
 - **Finding a control.** ` + "`axx controls list <words>`" + ` finds the controls that mention them, and ` + "`axx controls show <control>`" + ` shows one with its text and what covers it.
 
@@ -54,6 +56,7 @@ packs:
     require: [asvs-5.0-level-1, security/pci.yaml]
     evidence: [security/pen-test-2027-03.yaml]
     exceptions:
+      - security/exceptions.yaml
       - control: asvs:5.2.1
         kind: not-applicable
         reason: The service takes no files.
@@ -122,18 +125,38 @@ func (p *project) versions(scenarios []Scenario) map[string]string {
 	return out
 }
 
-// otherEvidence reads what covers controls besides the scenarios: the files
-// the settings name, and the ones a command was given.
+// otherEvidence reads what covers controls besides the scenarios: what the
+// settings name or write out, and the files a command was given.
 func (p *project) otherEvidence(given []*Evidence) ([]*Evidence, error) {
 	var out []*Evidence
-	for _, name := range p.cfg.Evidence {
-		e, err := readEvidence(p.path(name))
-		if err != nil {
-			return nil, err
-		}
-		if e.Kind != KindOther {
-			return nil, evidenceError("packs.%s.evidence names %s, which is a run's evidence", Name, name).
-				WithHint("`evidence` is for what covers controls besides the scenarios: a file that names its `source` and the controls it covers or fails")
+	files := map[string]bool{}
+	for i, entry := range p.cfg.Evidence {
+		var e *Evidence
+		if entry.Inline == nil {
+			if err := namedOnce(files, "evidence", entry.File); err != nil {
+				return nil, err
+			}
+			read, err := readEvidence(p.path(entry.File))
+			if err != nil {
+				return nil, err
+			}
+			if read.Kind != KindOther {
+				return nil, evidenceError("packs.%s.evidence names %s, which is a run's evidence", Name, entry.File).
+					WithHint("`evidence` is for what covers controls besides the scenarios: a file that names its `source` and the controls it covers or fails")
+			}
+			e, read.from = read, entry.File
+		} else {
+			where := fmt.Sprintf("packs.%s.evidence[%d]", Name, i)
+			parsed, err := parseEvidence(entry.Inline)
+			if err != nil {
+				return nil, axxerr.Wrap(err, CodeEvidence, exitcode.Usage, "%s is no evidence", where).
+					WithHint("written out, evidence names its `source` and, under `controls`, each control it covers or fails (`asvs:7.1.1: covered`), as a file of it does")
+			}
+			if parsed.Kind != KindOther {
+				return nil, evidenceError("%s is a run's evidence", where).
+					WithHint("`evidence` is for what covers controls besides the scenarios: its `source` and the controls it covers or fails")
+			}
+			e, parsed.file = parsed, where
 		}
 		out = append(out, e)
 	}
