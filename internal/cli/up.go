@@ -141,7 +141,7 @@ Stop them with ` + "`axx down`" + `. Service output goes to .axx/logs/services.l
 			}
 			if st, ok := liveUp(cfg); ok {
 				return app.Emit(st, func(w io.Writer) error {
-					_, err := fmt.Fprintf(w, "already up (pid %d): %s\nrun `axx down` first to restart\n", st.PID, strings.Join(st.Services, ", "))
+					_, err := fmt.Fprintf(w, "already up (pid %d): %s\n`axx run --fresh` starts them again before it runs; `axx down` stops them\n", st.PID, strings.Join(st.Services, ", "))
 					return err
 				})
 			}
