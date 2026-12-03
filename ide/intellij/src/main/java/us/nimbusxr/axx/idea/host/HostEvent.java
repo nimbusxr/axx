@@ -25,7 +25,8 @@ import java.util.List;
  *       queued}: the run's project directory as the run sees it), {@code state} (see {@link
  *       #QUEUED} and the other states), {@code services} and {@code seconds}, on {@code waiting}
  *       the run that has the services ({@code holder}, {@code holderCommand}), and on {@code
- *       ended} its {@code error} and {@code result};
+ *       ended} its {@code error} and {@code result}; {@code kept}, a run that uses the services
+ *       {@code axx up} keeps, which starts none: its {@code started} is its turn with them;
  *   <li>{@code report}: {@code run} and {@code line}, a line of the run's TeamCity report;
  *   <li>{@code approval}: {@code id}, {@code run} and {@code command} (of the run that asked; none
  *       when the host asked as it started), {@code approved} (the definition the person last
@@ -63,6 +64,7 @@ public record HostEvent(
         @NotNull String answer,
         int holder,
         @NotNull String holderCommand,
+        boolean kept,
         @NotNull String text) {
 
     // The kinds of events.

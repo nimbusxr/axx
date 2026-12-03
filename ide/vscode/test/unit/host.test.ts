@@ -255,6 +255,14 @@ test("a followed run's output says what the host does for it", () => {
   ]);
   const run = (fields: string): RunEvent => parseHostEvent(`{"event":"run","run":3,"command":"axx run",${fields}}`) as RunEvent;
   assert.equal(runStateText(run('"state":"waiting"')), 'waits for the run before it to finish with the services');
+  // A run with the services `axx up` keeps: started is its turn with them, and it stops nothing.
+  const kept = (fields: string): RunEvent => run(`"kept":true,${fields}`);
+  assert.equal(kept('"state":"started"').kept, true);
+  assert.equal(run('"state":"started"').kept, undefined);
+  assert.equal(runStateText(kept('"state":"waiting"')), 'waits for the run before it to finish with the services `axx up` keeps');
+  assert.equal(runStateText(kept('"state":"started"')), 'uses the services `axx up` keeps');
+  assert.equal(runStateText(kept('"state":"ended","result":{"passed":1,"failed":0,"other":0}')), '1 scenario: 1 passed, 0 failed');
+  assert.equal(runStateText(kept('"state":"ended"')), 'done');
   assert.match(runStateText(run('"state":"approval"')), /waits for the person running the host to approve it/);
   const refused = run('"state":"ended","error":{"code":"AXX-E0501","message":"the person running the axx host did not approve it","hint":"ask them"}');
   assert.equal(runStateText(refused), 'the person running the axx host did not approve it [AXX-E0501] (ask them)');

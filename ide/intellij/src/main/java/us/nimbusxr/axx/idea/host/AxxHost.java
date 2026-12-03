@@ -619,7 +619,9 @@ public final class AxxHost implements Disposable {
          */
         private void waiting(HostEvent event) {
             int run = event.run();
-            if (!HostEvent.WAITING.equals(event.state()) || event.holder() == 0) {
+            // A run that waits for its turn with the services axx up keeps waits for another run of
+            // the agent's, not for the host: restarting it would not help.
+            if (!HostEvent.WAITING.equals(event.state()) || event.holder() == 0 || event.kept()) {
                 onUiThread(() -> unwait(run));
                 return;
             }
