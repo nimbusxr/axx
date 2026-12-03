@@ -13,7 +13,6 @@ import (
 // an app-owned file context without requiring the native control interface.
 // A name still identifies one app in a scenario.
 func RegisterFiles(sc *core.Scenario, name string, files func(string) (core.Files, error)) error {
-	name = Named(sc, name)
 	r := apps.Of(sc)
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -30,7 +29,6 @@ func RegisterFiles(sc *core.Scenario, name string, files func(string) (core.File
 // Files gives the registered app's file context, whether its platform exposes
 // native controls or is managed by another pack.
 func Files(sc *core.Scenario, name, path string) (core.Files, error) {
-	name = Named(sc, name)
 	r := apps.Of(sc)
 	r.mu.Lock()
 	fn := r.files[name]

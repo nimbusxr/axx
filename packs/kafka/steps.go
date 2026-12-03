@@ -402,7 +402,7 @@ func steps() []core.StepDef {
 				}
 				tc.mu.Lock()
 				defer tc.mu.Unlock()
-				return setMetadata(ev, a.Table, sc.Suite().Interpolate)
+				return setMetadata(ev, a.Table)
 			},
 		},
 		{
@@ -589,7 +589,7 @@ func steps() []core.StepDef {
 				}
 				var ms []metadataMatcher
 				for _, p := range pairs {
-					m, err := newMetadataMatcher(p.Key, p.Value, p.Null, sc.Suite().Interpolate)
+					m, err := newMetadataMatcher(p.Key, p.Value, p.Null)
 					if err != nil {
 						return err
 					}
@@ -725,9 +725,9 @@ func addService(sc *core.Scenario, a core.Args) error {
 	for _, p := range pairs {
 		switch {
 		case p.Key == "brokers" && !p.Null:
-			brokers = sc.Suite().Interpolate(p.Value)
+			brokers = p.Value
 		case p.Key == contract.Row && !p.Null:
-			asyncapi = strings.TrimSpace(sc.Suite().Interpolate(p.Value))
+			asyncapi = strings.TrimSpace(p.Value)
 		case p.Key != "brokers" && p.Key != contract.Row:
 			sc.Log("warning: kafka service property %q is ignored: the service takes brokers and asyncapi, and a topic client's properties take serializers, the Schema Registry and the other Java client properties (a(n) {word} kafka topic client with the following properties:)", p.Key)
 		}

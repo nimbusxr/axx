@@ -8,6 +8,7 @@ import (
 	"go.mongodb.org/mongo-driver/v2/bson"
 
 	"github.com/nimbusxr/axx/core"
+	"github.com/nimbusxr/axx/internal/secrets"
 )
 
 // What the steps say they sent to a database and saw of it (core.Exchange),
@@ -54,7 +55,7 @@ func (svc *Service) seeded(sc *core.Scenario, wrote []written) {
 // of them as JSON.
 func (svc *Service) found(sc *core.Scenario, collection string, t *core.Table, docs []bson.D) {
 	sent := "find " + collection
-	if where := asked(t); where != "" {
+	if where := secrets.Mask(sc, asked(t)); where != "" {
 		sent += " where " + where
 	}
 	seen := &core.Message{Title: plural(len(docs), "document")}
@@ -64,9 +65,9 @@ func (svc *Service) found(sc *core.Scenario, collection string, t *core.Table, d
 	sc.Exchanged(core.Exchange{Peer: svc.Name, Kind: "database", Sent: &core.Message{Title: sent}, Seen: seen})
 }
 
-// asked is a step's table of conditions in a line, as the step wrote
-// them, before any ${env:..} in them is expanded: "parcelRef = PX-TRK-3001
-// and status = IN_TRANSIT".
+// asked is a step's table of conditions in a line, as the step got them,
+// its references expanded (found masks the secrets among them):
+// "parcelRef = PX-TRK-3001 and status = IN_TRANSIT".
 func asked(t *core.Table) string {
 	if t == nil {
 		return ""

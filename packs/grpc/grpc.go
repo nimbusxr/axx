@@ -20,7 +20,6 @@ import (
 
 	"github.com/nimbusxr/axx/core"
 	"github.com/nimbusxr/axx/internal/protoload"
-	"github.com/nimbusxr/axx/internal/secrets"
 )
 
 // Name is the pack's name.
@@ -98,11 +97,7 @@ func register(sc *core.Scenario, a core.Args) error {
 	}
 	s := &service{name: name, headers: metadata.MD{}, timeout: defaultTimeout}
 	for _, p := range pairs {
-		v, err := secrets.Resolve(sc, p.Value)
-		if err != nil {
-			return err
-		}
-		v = strings.TrimSpace(v)
+		v := strings.TrimSpace(p.Value)
 		switch {
 		case p.Key == "address":
 			s.address = v

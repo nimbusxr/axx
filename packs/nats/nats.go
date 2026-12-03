@@ -100,7 +100,7 @@ func (pack) Manifest() core.Manifest {
 				"  | creds | nats/axx.creds                  |",
 		},
 		Run: func(sc *core.Scenario, a core.Args) error {
-			s, err := parse(sc.Suite(), a.String(0), a.Table, func(v string) string { return secrets.Expand(sc, v) })
+			s, err := parse(sc.Suite(), a.String(0), a.Table, nil)
 			if err != nil {
 				return err
 			}
@@ -130,6 +130,9 @@ type server struct {
 
 func (s *server) key() string { return s.url + "|" + s.username + "|" + s.creds }
 
+// parse reads a server's properties. A step's values arrive expanded, and
+// the step gives no expand; Prepare reads a planned step's own text, whose
+// references expand expands as the step will get them.
 func parse(suite *core.Suite, name string, t *core.Table, expand func(string) string) (*server, error) {
 	pairs, err := t.Pairs()
 	if err != nil {
@@ -137,7 +140,11 @@ func parse(suite *core.Suite, name string, t *core.Table, expand func(string) st
 	}
 	s := &server{name: name}
 	for _, p := range pairs {
-		v := strings.TrimSpace(expand(p.Value))
+		v := p.Value
+		if expand != nil {
+			v = expand(v)
+		}
+		v = strings.TrimSpace(v)
 		switch p.Key {
 		case "url":
 			s.url = v
@@ -358,7 +365,7 @@ func (pack) Prepare(_ context.Context, suite *core.Suite, plan *core.Plan) error
 			if kind == "" || s == nil || len(st.Args) < 2 {
 				continue
 			}
-			srv, target := s, st.Args[1].Raw
+			srv, target := s, suite.Interpolate(st.Args[1].Raw)
 			d.Add(srv.key()+"|"+kind+"|"+target, func(ctx context.Context) error {
 				_, err := listen(ctx, suite, srv, kind, target)
 				return err

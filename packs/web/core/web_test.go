@@ -2,7 +2,6 @@ package webcore
 
 import (
 	"errors"
-	"os"
 	"reflect"
 	"strings"
 	"testing"
@@ -13,22 +12,11 @@ import (
 	"github.com/nimbusxr/axx/internal/cloudstep/cloudtest"
 )
 
-func suite() *core.Suite {
-	return core.NewSuite(core.SuiteOptions{Interpolate: func(s string) string {
-		return os.Expand(s, func(k string) string {
-			if k == "sys:portal.url" {
-				return "http://parcels:8400"
-			}
-			return "${" + k + "}"
-		})
-	}})
-}
-
 func table(rows ...[]string) *core.Table { return &core.Table{Rows: rows} }
 
 func TestRegisteringAWebApp(t *testing.T) {
-	a, err := parseApp(suite().Interpolate, "portal", table(
-		[]string{"url", "${sys:portal.url}/portal/"},
+	a, err := parseApp("portal", table(
+		[]string{"url", "http://parcels:8400/portal/"},
 	))
 	if err != nil {
 		t.Fatal(err)
@@ -37,7 +25,7 @@ func TestRegisteringAWebApp(t *testing.T) {
 	if !reflect.DeepEqual(*a, want) {
 		t.Errorf("got %+v, want %+v", *a, want)
 	}
-	a, err = parseApp(suite().Interpolate, "portal", table([]string{"url", "https://portal.example"}, []string{"engine", "webkit"}))
+	a, err = parseApp("portal", table([]string{"url", "https://portal.example"}, []string{"engine", "webkit"}))
 	if err != nil || a.Engine != "webkit" {
 		t.Fatalf("%+v %v", a, err)
 	}
@@ -51,9 +39,31 @@ func TestRegisteringAWebApp(t *testing.T) {
 		{[][]string{{"url", "http://parcels:8400"}, {"engine", "safari"}}, "is not one of chromium, firefox, webkit, chrome, msedge"},
 		{[][]string{{"url", "http://parcels:8400"}, {"browser", "ws://localhost:3000/"}}, `unknown web app property "browser"`},
 	} {
-		if _, err := parseApp(suite().Interpolate, "portal", table(tc.rows...)); err == nil || !strings.Contains(err.Error(), tc.want) {
+		if _, err := parseApp("portal", table(tc.rows...)); err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%v: want %q, got %v", tc.rows, tc.want, err)
 		}
+	}
+}
+
+// A registration's values arrive expanded, as axx expands every value a
+// feature writes before the step runs, and the step takes them as they
+// come: a reference names the app's address, and an escaped one stays text.
+func TestARegistrationsReferencesAreExpandedOnce(t *testing.T) {
+	t.Setenv("AXX_TEST_PORTAL_URL", "http://parcels:8400")
+	h := cloudtest.New(t, Pack())
+	h.OK("the portal web app with the following properties:", [][]string{
+		{"url", "${env:AXX_TEST_PORTAL_URL}/portal/"},
+		{"header.X-Template", "$${env:AXX_TEST_PORTAL_URL}"},
+	})
+	a, err := apps.Of(h.SC).Get("portal")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.URL != "http://parcels:8400/portal" {
+		t.Errorf("the app's url is %q", a.URL)
+	}
+	if want := []Setting{{"X-Template", "${env:AXX_TEST_PORTAL_URL}"}}; !reflect.DeepEqual(a.Headers, want) {
+		t.Errorf("the app's headers are %+v, want %+v", a.Headers, want)
 	}
 }
 

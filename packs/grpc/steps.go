@@ -184,7 +184,7 @@ func checkStatus(sc *core.Scenario, a core.Args) error {
 	}
 	text := ""
 	if a.Present(3) {
-		text = secrets.Expand(sc, a.String(3))
+		text = a.String(3)
 	}
 	d := cloudstep.Wait(a, 0)
 	return secrets.Hide(sc, cloudstep.Poll(sc, d, func() (bool, string, error) {
@@ -249,9 +249,9 @@ func checkMetadata(sc *core.Scenario, a core.Args) error {
 			failed = append(failed, fmt.Sprintf("  %s: expected none, got %q", p.Key, got))
 		case none:
 		case len(vals) == 0:
-			failed = append(failed, fmt.Sprintf("  %s: expected %q, got none", p.Key, secrets.Expand(sc, want)))
-		case got != secrets.Expand(sc, want):
-			failed = append(failed, fmt.Sprintf("  %s: expected %q, got %q", p.Key, secrets.Expand(sc, want), got))
+			failed = append(failed, fmt.Sprintf("  %s: expected %q, got none", p.Key, want))
+		case got != want:
+			failed = append(failed, fmt.Sprintf("  %s: expected %q, got %q", p.Key, want, got))
 		}
 	}
 	if len(failed) == 0 {

@@ -123,8 +123,8 @@ func steps() []core.StepDef {
 			},
 			Examples: []string{"Then the \"/quote\" page scores at least:\n  | performance    | 90  |\n  | accessibility  | 100 |\n  | best practices | 100 |\n  | seo            | 100 |"},
 			Run: webcore.Check(func(sc *core.Scenario, c *webcore.Current, a core.Args) error {
-				page := webcore.Text(sc, a, 0)
-				mins, err := parseScores(func(v string) string { return webcore.Expand(sc, v) }, a.Table)
+				page := a.String(0)
+				mins, err := parseScores(a.Table)
 				if err != nil {
 					return err
 				}
@@ -161,8 +161,8 @@ func steps() []core.StepDef {
 			},
 			Examples: []string{"Then the \"/quote\" page loads within:\n  | largest contentful paint | 2.5s  |\n  | total blocking time      | 200ms |\n  | cumulative layout shift  | 0.1   |"},
 			Run: webcore.Check(func(sc *core.Scenario, c *webcore.Current, a core.Args) error {
-				page := webcore.Text(sc, a, 0)
-				limits, err := parseLimits(func(v string) string { return webcore.Expand(sc, v) }, a.Table)
+				page := a.String(0)
+				limits, err := parseLimits(a.Table)
 				if err != nil {
 					return err
 				}

@@ -195,7 +195,7 @@ func find(sc *core.Scenario, a core.Args, svcArg int, collection string, t *core
 	filter := bson.D{}
 	var conditions []condition
 	if t != nil {
-		if filter, conditions, err = filterOf(sc, t); err != nil {
+		if filter, conditions, err = filterOf(t); err != nil {
 			return err
 		}
 	}
@@ -242,7 +242,7 @@ func none(sc *core.Scenario, a core.Args, svcArg int, collection string, t *core
 	if err != nil {
 		return err
 	}
-	filter, conditions, err := filterOf(sc, t)
+	filter, conditions, err := filterOf(t)
 	if err != nil {
 		return err
 	}
@@ -296,7 +296,7 @@ func (svc *Service) addSelection(sel *Selection) {
 // filterOf builds an equality filter of the values as the table writes them
 // (core.ParseValue, ADR 0014), and the conditions keepStrict holds what it
 // selects to.
-func filterOf(sc *core.Scenario, t *core.Table) (bson.D, []condition, error) {
+func filterOf(t *core.Table) (bson.D, []condition, error) {
 	pairs, err := t.Pairs()
 	if err != nil {
 		return nil, nil, err
@@ -307,8 +307,7 @@ func filterOf(sc *core.Scenario, t *core.Table) (bson.D, []condition, error) {
 	filter := make(bson.D, 0, len(pairs))
 	conditions := make([]condition, 0, len(pairs))
 	for _, p := range pairs {
-		text := sc.Suite().Interpolate(p.Value)
-		v, err := core.ParseValue(text, p.Null, true)
+		v, err := core.ParseValue(p.Value, p.Null, true)
 		if err != nil {
 			return nil, nil, fmt.Errorf("%s: %w", p.Key, err)
 		}
@@ -316,7 +315,7 @@ func filterOf(sc *core.Scenario, t *core.Table) (bson.D, []condition, error) {
 			filter = append(filter, bson.E{Key: p.Key, Value: bson.D{{Key: "$exists", Value: false}}})
 			continue
 		}
-		typed, err := typedValue(text, p.Null)
+		typed, err := typedValue(p.Value, p.Null)
 		if err != nil {
 			return nil, nil, fmt.Errorf("%s: %w", p.Key, err)
 		}

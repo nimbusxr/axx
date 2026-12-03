@@ -46,7 +46,7 @@ func addClient(sc *core.Scenario, svc *Service, topic string, t *core.Table) err
 			if p.Null {
 				return fmt.Errorf("property %s has no value", p.Key)
 			}
-			pr := prop{Key: key, Value: sc.Suite().Interpolate(p.Value)}
+			pr := prop{Key: key, Value: p.Value}
 			if isProducer {
 				producerProps = append(producerProps, pr)
 			} else {

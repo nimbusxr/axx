@@ -224,10 +224,7 @@ func register(sc *core.Scenario, a core.Args) error {
 	s := &server{name: name, headers: http.Header{}, timeout: defaultTimeout}
 	env := map[string]string{}
 	for _, p := range pairs {
-		v, err := secrets.Resolve(sc, p.Value)
-		if err != nil {
-			return err
-		}
+		v := p.Value
 		switch {
 		case p.Key == "command":
 			s.argv = shellwords.Split(v)

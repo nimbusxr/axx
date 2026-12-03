@@ -148,11 +148,7 @@ func register(sc *core.Scenario, a core.Args) error {
 	}
 	s := &service{name: name, headers: http.Header{}, timeout: defaultTimeout, subProtocol: graphqlWS}
 	for _, p := range pairs {
-		v, err := secrets.Resolve(sc, p.Value)
-		if err != nil {
-			return err
-		}
-		v = strings.TrimSpace(v)
+		v := strings.TrimSpace(p.Value)
 		switch {
 		case p.Key == "url":
 			s.url = v

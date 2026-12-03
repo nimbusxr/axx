@@ -46,8 +46,7 @@ func steps() []core.StepDef {
 			},
 			Examples: []string{"Given the parcels web app with the following properties:\n  | url    | http://localhost:8400/portal |\n  | engine | webkit                       |"},
 			Run: func(sc *core.Scenario, a core.Args) error {
-				// Values from ${env:..}, such as a session's token, are secrets.
-				app, err := parseApp(func(v string) string { return expand(sc, v) }, a.String(0), a.Table)
+				app, err := parseApp(a.String(0), a.Table)
 				if err != nil {
 					return err
 				}
@@ -71,7 +70,7 @@ func steps() []core.StepDef {
 				"- A value from `${env:…}`, such as a password, is a secret: failures and traces show it as `********`.",
 			Examples: []string{`When the "Weight (grams)" field is filled with '"1200"'`, `When the "Password" field is filled with "${env:SHOP_PASSWORD}"`},
 			Run: action(func(sc *core.Scenario, s *session, a core.Args) error {
-				name, value := text(sc, a, 0), text(sc, a, 1)
+				name, value := a.String(0), a.String(1)
 				return act(sc, s, field, name, "fill in", func(l playwright.Locator) error { return l.Fill(value) })
 			}),
 		},
@@ -82,7 +81,7 @@ func steps() []core.StepDef {
 			Doc:      "Choose the option with that text in a drop-down field.",
 			Examples: []string{`When "Germany" is chosen in the "Destination country" field`},
 			Run: action(func(sc *core.Scenario, s *session, a core.Args) error {
-				choice, name := text(sc, a, 0), text(sc, a, 1)
+				choice, name := a.String(0), a.String(1)
 				loc, err := s.find(sc, field, name, actionTimeout)
 				if err != nil {
 					return err
@@ -113,7 +112,7 @@ func steps() []core.StepDef {
 				if err != nil {
 					return err
 				}
-				return s.upload(sc, text(sc, a, 1), path)
+				return s.upload(sc, a.String(1), path)
 			}),
 		},
 		clickStep("web-core.button", button, "the {string} button is clicked", "click",
@@ -142,9 +141,9 @@ func steps() []core.StepDef {
 				"to the field with that label, or to whatever has the focus.",
 			Examples: []string{`When the Enter key is pressed in the "Find a parcel" field`, "When the Escape key is pressed"},
 			Run: action(func(sc *core.Scenario, s *session, a core.Args) error {
-				key := text(sc, a, 0)
+				key := a.String(0)
 				if a.Present(1) {
-					return act(sc, s, field, text(sc, a, 1), "press "+key+" in", func(l playwright.Locator) error { return l.Press(key) })
+					return act(sc, s, field, a.String(1), "press "+key+" in", func(l playwright.Locator) error { return l.Press(key) })
 				}
 				pg, err := s.page()
 				if err != nil {
@@ -163,7 +162,7 @@ func steps() []core.StepDef {
 				"opens on hover opens: a menu, a tip.",
 			Examples: []string{`When the pointer is moved over "About Express"`},
 			Run: action(func(sc *core.Scenario, s *session, a core.Args) error {
-				return act(sc, s, pointable, text(sc, a, 0), "move the pointer over", func(l playwright.Locator) error { return l.Hover() })
+				return act(sc, s, pointable, a.String(0), "move the pointer over", func(l playwright.Locator) error { return l.Hover() })
 			}),
 		},
 		{
@@ -243,7 +242,7 @@ func steps() []core.StepDef {
 			Doc:      "Type an answer to the question the dialog asks, and accept it. The step waits for the dialog: 10 seconds.",
 			Examples: []string{`When the dialog is answered with "The parcel arrived damaged"`},
 			Run: onDialog(func(sc *core.Scenario, s *session, a core.Args) error {
-				answer := text(sc, a, 0)
+				answer := a.String(0)
 				d, err := s.waitDialog(sc, actionTimeout)
 				if err != nil {
 					return err
@@ -262,7 +261,7 @@ func steps() []core.StepDef {
 				"dialog: 10 seconds, or `within {duration}`.",
 			Examples: []string{`Then the dialog shows "Cancel parcel PX-4101?"`},
 			Run: onDialog(func(sc *core.Scenario, s *session, a core.Args) error {
-				want := text(sc, a, 1)
+				want := a.String(1)
 				d, err := s.waitDialog(sc, cloudstep.Wait(a, 0))
 				if err != nil {
 					return err
@@ -281,7 +280,7 @@ func steps() []core.StepDef {
 				"10 seconds, or `within {duration}`.",
 			Examples: []string{`Then the page shows "6.90 EUR"`, `Then within 30s the page shows "Parcel PX-4101 registered"`},
 			Run: check(func(sc *core.Scenario, s *session, a core.Args) error {
-				want := text(sc, a, 1)
+				want := a.String(1)
 				var pg playwright.Page
 				ok, err := waitUntil(sc, cloudstep.Wait(a, 0), func() (bool, error) {
 					var err error
@@ -304,7 +303,7 @@ func steps() []core.StepDef {
 				"10 seconds, or `within {duration}`.",
 			Examples: []string{`Then the page does not show "Delivery not possible"`},
 			Run: check(func(sc *core.Scenario, s *session, a core.Args) error {
-				want := text(sc, a, 1)
+				want := a.String(1)
 				var pg playwright.Page
 				ok, err := waitUntil(sc, cloudstep.Wait(a, 0), func() (bool, error) {
 					var err error
@@ -326,7 +325,7 @@ func steps() []core.StepDef {
 				"or its whole URL. The check waits for the browser to get there: 10 seconds, or `within {duration}`.",
 			Examples: []string{`Then the "/quotes/Q-3317" page is shown`},
 			Run: check(func(sc *core.Scenario, s *session, a core.Args) error {
-				want := text(sc, a, 1)
+				want := a.String(1)
 				absolute := strings.HasPrefix(want, "http://") || strings.HasPrefix(want, "https://")
 				if !absolute && !strings.HasPrefix(want, "/") {
 					want = "/" + want
@@ -359,7 +358,7 @@ func steps() []core.StepDef {
 				"The check waits for it: 10 seconds, or `within {duration}`.",
 			Examples: []string{`Then the "Weight (grams)" field has the value '"1200"'`},
 			Run: check(func(sc *core.Scenario, s *session, a core.Args) error {
-				name, want := text(sc, a, 1), text(sc, a, 2)
+				name, want := a.String(1), a.String(2)
 				d := cloudstep.Wait(a, 0)
 				loc, err := s.find(sc, field, name, d)
 				if err != nil {
@@ -397,9 +396,6 @@ func steps() []core.StepDef {
 				if err != nil {
 					return err
 				}
-				for i := range want {
-					want[i].Value = expand(sc, want[i].Value)
-				}
 				var why string
 				ok, err := waitUntil(sc, cloudstep.Wait(a, 0), func() (bool, error) {
 					pg, err := s.page()
@@ -427,7 +423,7 @@ func steps() []core.StepDef {
 				"10 seconds, or `within {duration}`. A failed scenario keeps the downloads its steps checked in `.axx/web/downloads`.",
 			Examples: []string{`Then the "PX-4101-label.zpl" file is downloaded`},
 			Run: check(func(sc *core.Scenario, s *session, a core.Args) error {
-				_, err := s.downloaded(sc, text(sc, a, 1), cloudstep.Wait(a, 0))
+				_, err := s.downloaded(sc, a.String(1), cloudstep.Wait(a, 0))
 				return err
 			}),
 		},
@@ -441,7 +437,7 @@ func steps() []core.StepDef {
 				"(.docx), the cells of an Excel workbook (.xlsx), or the text itself.",
 			Examples: []string{`Then the downloaded "parcels.csv" file contains "PX-4101,Anna Weber,IN_TRANSIT"`},
 			Run: check(func(sc *core.Scenario, s *session, a core.Args) error {
-				name, want := text(sc, a, 0), text(sc, a, 1)
+				name, want := a.String(0), a.String(1)
 				f, err := s.downloadedFile(sc, name)
 				if err != nil {
 					return err
@@ -471,13 +467,10 @@ func steps() []core.StepDef {
 			},
 			Examples: []string{"Then the downloaded \"parcels-birch-and-bloom.csv\" file has a row where:\n  | Parcel | PX-WEB-5401 |\n  | Status | REGISTERED  |"},
 			Run: check(func(sc *core.Scenario, s *session, a core.Args) error {
-				name := text(sc, a, 0)
+				name := a.String(0)
 				want, err := cloudstep.TextPairs(a.Table)
 				if err != nil {
 					return err
-				}
-				for i := range want {
-					want[i].Value = expand(sc, want[i].Value)
 				}
 				f, err := s.downloadedFile(sc, name)
 				if err != nil {
@@ -502,7 +495,7 @@ func steps() []core.StepDef {
 			Doc:      "Check that a file the browser downloaded has exactly the content of a file of the project.",
 			Examples: []string{`Then the downloaded "PX-4101-label.zpl" file is identical to the labels/PX-4101.zpl file`},
 			Run: check(func(sc *core.Scenario, s *session, a core.Args) error {
-				return s.identical(sc, text(sc, a, 0), a.String(1))
+				return s.identical(sc, a.String(0), a.String(1))
 			}),
 		},
 	}
@@ -550,7 +543,7 @@ func clickStep(id string, k kind, expr, verb, doc, example string, do func(playw
 	return core.StepDef{
 		ID: id, Keyword: "When", Since: since, Expr: expr, Doc: doc, Examples: []string{example},
 		Run: action(func(sc *core.Scenario, s *session, a core.Args) error {
-			return act(sc, s, k, text(sc, a, 0), verb, func(l playwright.Locator) error { return s.click(l, do) })
+			return act(sc, s, k, a.String(0), verb, func(l playwright.Locator) error { return s.click(l, do) })
 		}),
 	}
 }
@@ -596,7 +589,7 @@ func enabledStep(id string, k kind, state string, enabled bool, example string) 
 			k.noun, state),
 		Examples: []string{example},
 		Run: check(func(sc *core.Scenario, s *session, a core.Args) error {
-			name := text(sc, a, 1)
+			name := a.String(1)
 			d := cloudstep.Wait(a, 0)
 			loc, err := s.find(sc, k, name, d)
 			if err != nil {
@@ -629,7 +622,7 @@ func openPage(sc *core.Scenario, a core.Args) error {
 		return err
 	}
 	return action(func(sc *core.Scenario, s *session, a core.Args) error {
-		page := text(sc, a, 0)
+		page := a.String(0)
 		address := app.pageURL(page)
 		pg, err := s.page()
 		if err != nil {
@@ -710,10 +703,6 @@ func act(sc *core.Scenario, s *session, k kind, name, verb string, do func(playw
 	}
 	return nil
 }
-
-// text is string argument i, with ${env:..} and ${sys:..} expanded; the
-// values of its ${env:..} references are secrets.
-func text(sc *core.Scenario, a core.Args, i int) string { return expand(sc, a.String(i)) }
 
 // waitUntil calls check until it reports true or d has passed.
 func waitUntil(sc *core.Scenario, d time.Duration, check func() (bool, error)) (bool, error) {

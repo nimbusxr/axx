@@ -273,3 +273,20 @@ func TestReceivedTableMarksTheRowsTheChecksReadAsText(t *testing.T) {
 		}
 	}
 }
+
+// A value sent with a message has its references expanded once, before the
+// step runs: one written escaped is sent as it is written, without its
+// escape, and never expanded again.
+func TestASentValueExpandsOnce(t *testing.T) {
+	t.Setenv("AXX_TEST_SCANNER", "LEJ-HANDHELD-7")
+	var sent map[string]string
+	h := cloudtest.New(t, brokerPack{broker(&cloudstep.Inbox{}, &sent)})
+	h.File("messages/refund.json", `{"claim": "CLM-4106"}`)
+	h.OK("the messages/refund.json message is sent to the refunds test queue with the following attributes:", [][]string{
+		{"attribute scanner", "${env:AXX_TEST_SCANNER}"},
+		{"content type", "$${env:AXX_TEST_SCANNER}"},
+	})
+	if sent["attribute scanner"] != "LEJ-HANDHELD-7" || sent["content type"] != "${env:AXX_TEST_SCANNER}" {
+		t.Errorf("sent %q", sent)
+	}
+}

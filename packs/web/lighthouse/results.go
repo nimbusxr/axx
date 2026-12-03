@@ -56,9 +56,8 @@ type limit struct {
 	text string // as the table has it
 }
 
-// parseScores reads the table of "the {string} page scores at least:";
-// expand expands a value's ${env:..} and ${sys:..} references.
-func parseScores(expand func(string) string, t *core.Table) ([]minimum, error) {
+// parseScores reads the table of "the {string} page scores at least:".
+func parseScores(t *core.Table) ([]minimum, error) {
 	pairs, err := t.Pairs()
 	if err != nil {
 		return nil, err
@@ -73,7 +72,7 @@ func parseScores(expand func(string) string, t *core.Table) ([]minimum, error) {
 			return nil, fmt.Errorf("unknown category %q; the categories are %s", p.Key, names(categories, func(c category) string { return c.name }))
 		}
 		c := categories[i]
-		v := strings.TrimSpace(expand(p.Value))
+		v := strings.TrimSpace(p.Value)
 		n, err := strconv.Atoi(v)
 		if err != nil || n < 0 || n > 100 {
 			return nil, fmt.Errorf("the lowest %s score %q is not a whole number from 0 to 100", c.name, v)
@@ -87,7 +86,7 @@ func parseScores(expand func(string) string, t *core.Table) ([]minimum, error) {
 }
 
 // parseLimits reads the table of "the {string} page loads within:".
-func parseLimits(expand func(string) string, t *core.Table) ([]limit, error) {
+func parseLimits(t *core.Table) ([]limit, error) {
 	pairs, err := t.Pairs()
 	if err != nil {
 		return nil, err
@@ -102,7 +101,7 @@ func parseLimits(expand func(string) string, t *core.Table) ([]limit, error) {
 			return nil, fmt.Errorf("unknown metric %q; the metrics are %s", p.Key, names(metrics, func(m metric) string { return m.name }))
 		}
 		m := metrics[i]
-		v := strings.TrimSpace(expand(p.Value))
+		v := strings.TrimSpace(p.Value)
 		l := limit{metric: m, text: v}
 		if m.shift {
 			f, err := strconv.ParseFloat(v, 64)

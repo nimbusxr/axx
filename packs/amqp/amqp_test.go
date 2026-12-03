@@ -1,10 +1,14 @@
 package amqp
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/nimbusxr/axx/core"
+	"github.com/nimbusxr/axx/internal/cloudstep"
 	"github.com/nimbusxr/axx/internal/cloudstep/cloudtest"
+	"github.com/nimbusxr/axx/internal/match"
 )
 
 func TestBrokerProperties(t *testing.T) {
@@ -56,6 +60,63 @@ func TestOutgoingProperties(t *testing.T) {
 	if _, err := outgoingFrom("exchange", nil, map[string]string{"priority": "9"}); err == nil ||
 		!strings.Contains(err.Error(), `unknown amqp message property "priority" (supported: routing key, header <name>`) {
 		t.Errorf("err: %v", err)
+	}
+}
+
+// An exchange's queue is bound with the routing keys its checks want, as
+// the checks read them: a quoted key without its quotes, a reference
+// expanded, and `undefined` no key. Each check takes a message of the key
+// bound for it.
+func TestARoutingKeyBindsAsItsCheckReadsIt(t *testing.T) {
+	t.Setenv("AXX_TEST_NIGHT_ROUTE", "print.night")
+	h := cloudtest.New(t, Pack())
+	check := "the label-routes amqp exchange has a message where:"
+	cases := []struct{ cell, key string }{
+		{`"print.express"`, "print.express"},
+		{"${env:AXX_TEST_NIGHT_ROUTE}", "print.night"},
+		{`"${env:AXX_TEST_NIGHT_ROUTE}"`, "print.night"},
+		{"print.standard", "print.standard"},
+		{"undefined", ""},
+	}
+	steps := []cloudtest.PlannedStep{{Text: "the depot amqp broker with the following properties:", Table: [][]string{{"url", "amqp://localhost:5672/"}}}}
+	for _, c := range cases {
+		steps = append(steps, cloudtest.PlannedStep{Text: check, Table: [][]string{{"routing key", c.cell}}})
+	}
+	planned := plannedListening(h.Suite, h.Plan(steps...))
+	if len(planned) != 1 || planned[0].kind != "exchange" || planned[0].target != "label-routes" {
+		t.Fatalf("planned %+v", planned)
+	}
+	if got, want := planned[0].keys, []string{"print.express", "print.night", "print.standard"}; !slices.Equal(got, want) {
+		t.Errorf("bound with %q, want %q", got, want)
+	}
+
+	reg := match.NewRegistry()
+	for _, p := range []core.Pack{core.ParamsPack(), Pack()} {
+		if err := reg.AddPack(p.Manifest().Name, p.Manifest()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ms := reg.Match(check)
+	if len(ms) != 1 {
+		t.Fatalf("%q matched %d steps", check, len(ms))
+	}
+	for _, c := range cases {
+		// The cell as the step gets it.
+		a, err := reg.Resolve(h.SC, ms[0], check, &core.Table{Rows: [][]string{{"routing key", c.cell}}}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rs, err := cloudstep.MessageConditions(a.Table, "header", meta)
+		if err != nil {
+			t.Fatal(err)
+		}
+		msg := cloudstep.Message{Meta: map[string]string{}}
+		if c.key != "" {
+			msg.Meta["routing key"] = c.key
+		}
+		if ok, err := rs.MatchMessageIn(msg, "header", meta); err != nil || !ok {
+			t.Errorf("%s: the check refuses a message of the routing key %q bound for it (%v)", c.cell, c.key, err)
+		}
 	}
 }
 

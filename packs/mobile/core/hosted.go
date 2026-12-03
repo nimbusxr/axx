@@ -778,7 +778,9 @@ func Table(rows []Property) *core.Table {
 }
 
 // Properties are a registration's rows, each value as expand fills it in:
-// what the host registers the app from.
+// what the host registers the app from. A step's table arrives expanded, as
+// axx expands every value a feature writes before the step runs: a step
+// gives its rows' values as they are, and the host's side the run's.
 func Properties(t *core.Table, expand func(string) string) ([]Property, error) {
 	pairs, err := t.Pairs()
 	if err != nil {

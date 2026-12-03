@@ -177,11 +177,7 @@ func register(sc *core.Scenario, a core.Args) error {
 	}
 	s := &service{name: name, headers: http.Header{}, timeout: defaultTimeout}
 	for _, p := range pairs {
-		v, err := secrets.Resolve(sc, p.Value)
-		if err != nil {
-			return err
-		}
-		v = strings.TrimSpace(v)
+		v := strings.TrimSpace(p.Value)
 		switch {
 		case p.Key == "url":
 			s.url = v
@@ -269,7 +265,7 @@ func get(sc *core.Scenario, name string) (*service, error) {
 // says (ADR 0014), or a doc string. Nothing takes the type of the param's
 // schema: a value of another type is sent as written, for the OpenRPC
 // check to find, or the service to refuse.
-func params(sc *core.Scenario, t *core.Table, doc *core.DocString) (json.RawMessage, error) {
+func params(t *core.Table, doc *core.DocString) (json.RawMessage, error) {
 	switch {
 	case t != nil:
 		pairs, err := t.Pairs()
@@ -280,17 +276,14 @@ func params(sc *core.Scenario, t *core.Table, doc *core.DocString) (json.RawMess
 		for i, p := range pairs {
 			rows[i] = tablevalue.Row{Path: p.Key, Value: p.Value, Null: p.Null}
 		}
-		obj, err := tablevalue.Build(rows, func(v string) (string, error) { return secrets.Resolve(sc, v) })
+		obj, err := tablevalue.Build(rows, nil)
 		if err != nil {
 			return nil, err
 		}
 		b, err := json.Marshal(obj)
 		return json.RawMessage(b), err
 	case doc != nil:
-		text, err := secrets.Resolve(sc, doc.Content)
-		if err != nil {
-			return nil, err
-		}
+		text := doc.Content
 		var v any
 		if err := json.Unmarshal([]byte(text), &v); err != nil {
 			return nil, fmt.Errorf("the params are not JSON: %w", err)

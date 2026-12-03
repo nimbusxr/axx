@@ -2,7 +2,12 @@ package mail
 
 import (
 	"encoding/base64"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -102,4 +107,59 @@ func TestMailboxProperties(t *testing.T) {
 		[][]string{{"header X-Priority", ""}})
 	_ = h.Fails("the shops mailbox has an email where:", "No mailbox is registered in this scenario",
 		[][]string{{"subject", `"2026"`}, {"header X-Priority", `"1"`}})
+}
+
+// mailpitServing is a Mailpit API with the emails given, each created when
+// it is listed; asked counts the lists asked of it.
+func mailpitServing(t *testing.T, emails ...string) (url string, asked *atomic.Int32) {
+	t.Helper()
+	asked = &atomic.Int32{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/v1/messages" {
+			asked.Add(1)
+			type summary struct {
+				ID      string
+				Created time.Time
+			}
+			var page struct{ Messages []summary }
+			for i := len(emails) - 1; i >= 0; i-- { // newest first
+				page.Messages = append(page.Messages, summary{ID: strconv.Itoa(i), Created: time.Now()})
+			}
+			_ = json.NewEncoder(w).Encode(page)
+			return
+		}
+		if id, ok := strings.CutPrefix(r.URL.Path, "/api/v1/message/"); ok {
+			if i, err := strconv.Atoi(strings.TrimSuffix(id, "/raw")); err == nil && i < len(emails) {
+				_, _ = w.Write([]byte(emails[i]))
+				return
+			}
+		}
+		http.NotFound(w, r)
+	}))
+	t.Cleanup(srv.Close)
+	return srv.URL, asked
+}
+
+// A check reads the mailbox it names, not the first one registered, and a
+// run plans reading the mailbox each check names.
+func TestTheMailboxACheckNames(t *testing.T) {
+	h := cloudtest.New(t, Pack())
+	shops, shopsAsked := mailpitServing(t)
+	depot, depotAsked := mailpitServing(t, registered)
+	shopsRows, depotRows := [][]string{{"url", shops}}, [][]string{{"url", depot}}
+	conditions := [][]string{{"to", "orders@hawthorn-home.example"}, {"attachment", "PX-9701-label.zpl"}}
+	h.Start(h.Plan(
+		cloudtest.PlannedStep{Text: "the shops mailbox with the following properties:", Table: shopsRows},
+		cloudtest.PlannedStep{Text: "the depot mailbox with the following properties:", Table: depotRows},
+		cloudtest.PlannedStep{Text: "the depot mailbox has an email where:", Table: conditions},
+	))
+	if shopsAsked.Load() != 0 || depotAsked.Load() == 0 {
+		t.Errorf("the run read the shops mailbox %d times and the depot mailbox %d times; want only the depot mailbox, which the check names",
+			shopsAsked.Load(), depotAsked.Load())
+	}
+	h.OK("the shops mailbox with the following properties:", shopsRows)
+	h.OK("the depot mailbox with the following properties:", depotRows)
+	h.OK("the depot mailbox has an email where:", conditions)
+	_ = h.Fails("within 1s the shops mailbox has an email where:", "No email in the shops mailbox met the conditions within 1s", conditions)
+	_ = h.Fails("the parcels mailbox has an email where:", `Mailbox "parcels" not set`, conditions)
 }

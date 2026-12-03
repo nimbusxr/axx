@@ -187,7 +187,7 @@ func register(sc *core.Scenario, a core.Args) error {
 	}
 	s := &server{name: a.String(0), database: -1}
 	for _, p := range pairs {
-		v := strings.TrimSpace(secrets.Expand(sc, p.Value))
+		v := strings.TrimSpace(p.Value)
 		switch p.Key {
 		case "url":
 			s.url = v

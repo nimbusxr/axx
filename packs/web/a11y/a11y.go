@@ -133,7 +133,7 @@ func steps() []core.StepDef {
 				`Then the "css=form" element has no accessibility violations`,
 			},
 			Run: webcore.Check(func(sc *core.Scenario, c *webcore.Current, a core.Args) error {
-				name := webcore.Text(sc, a, 0)
+				name := a.String(0)
 				k := a.Value(1).(webcore.Kind)
 				loc, err := c.Find(sc, k, name, cloudstep.DefaultWait)
 				if err != nil {
@@ -157,7 +157,7 @@ func steps() []core.StepDef {
 				if err != nil {
 					return err
 				}
-				return structure(sc, a, "The page", pg.Locator("body"))
+				return structure(a, "The page", pg.Locator("body"))
 			}),
 		},
 		{
@@ -168,13 +168,13 @@ func steps() []core.StepDef {
 				`Then the "css=form" element's accessible structure is:`,
 			},
 			Run: webcore.Check(func(sc *core.Scenario, c *webcore.Current, a core.Args) error {
-				name := webcore.Text(sc, a, 1)
+				name := a.String(1)
 				k := a.Value(2).(webcore.Kind)
 				loc, err := c.Find(sc, k, name, cloudstep.Wait(a, 0))
 				if err != nil {
 					return err
 				}
-				return structure(sc, a, fmt.Sprintf("The %q %s", name, k.Noun()), loc)
+				return structure(a, fmt.Sprintf("The %q %s", name, k.Noun()), loc)
 			}),
 		},
 	}
@@ -299,8 +299,8 @@ func target(t []any) string {
 
 // structure checks a part of the page's accessible structure against the
 // step's doc string.
-func structure(sc *core.Scenario, a core.Args, what string, loc playwright.Locator) error {
-	want := strings.TrimSpace(webcore.Expand(sc, a.DocString.Content))
+func structure(a core.Args, what string, loc playwright.Locator) error {
+	want := strings.TrimSpace(a.DocString.Content)
 	var parsed any
 	if err := yaml.Unmarshal([]byte(want), &parsed); err != nil {
 		return fmt.Errorf("the accessible structure is no ARIA snapshot: %s\n  a name or a text with \": \" in it needs quotes, like \"/Price: \\\\d+ EUR/\"",

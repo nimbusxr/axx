@@ -103,7 +103,7 @@ func (m Messages) Steps() []core.StepDef {
 		send.Run = func(sc *core.Scenario, a core.Args) error {
 			var fields map[string]string
 			if a.Present(1) {
-				fields = map[string]string{m.Key: sc.Suite().Interpolate(a.String(1))}
+				fields = map[string]string{m.Key: a.String(1)}
 			}
 			return m.send(sc, a.String(0), []byte(a.DocString.Content), fields)
 		}
@@ -161,7 +161,7 @@ func (m Messages) Steps() []core.StepDef {
 						if err != nil {
 							return fmt.Errorf("%s: %w", pr.Key, err)
 						}
-						fields[pr.Key] = sc.Suite().Interpolate(v)
+						fields[pr.Key] = v
 					}
 				}
 				return m.send(sc, a.String(1), body, fields)

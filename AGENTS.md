@@ -518,6 +518,10 @@ the skills instead: `axx skills install`.
   still decide to remove something outright.
 - A step's `{string}` that it sets something to or checks something against is a value: declare it
   (`StepDef.TextArgs`, `TypedArgs`; ADR 0014). A name or a pattern is not: list it in `packs/all/values_test.go`.
+- A step never expands a value of its own: the engine expands every argument, table cell and doc
+  string (`${sys:..}`, `${env:..}` as a secret, `${token:..}`) once, before Run (`internal/match/expand.go`,
+  ADR 0023), and a reference is text. Expand only what a feature did not write: a file's contents, a
+  setting, a step's raw text at plan time.
 - Exit codes (`internal/exitcode`), error codes (`internal/axxerr`) and the `--json` envelope are
   frozen contracts (ADR 0003): a test holds the codes to `testdata/cli-contract.json`.
 - Every user-facing error is an `*axxerr.Error` with a stable `AXX-Exxxx` code and a hint.

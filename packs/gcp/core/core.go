@@ -71,7 +71,7 @@ func (pack) Manifest() core.Manifest {
 			},
 			TableTypes: map[string]string{"credentials": "filepath"},
 			Run: func(sc *core.Scenario, a core.Args) error {
-				p, err := Parse(sc.Suite(), a.String(0), a.Table)
+				p, err := parse(sc.Suite(), a.String(0), a.Table, nil)
 				if err != nil {
 					return err
 				}
@@ -139,15 +139,27 @@ func (p *Project) auth() []option.ClientOption {
 var properties = []string{"project", "endpoint", "credentials", contract.Row}
 
 // Parse reads a project's properties (expanding ${env:..} and ${sys:..}).
-// The gcp-* packs also use it to read the projects of a planned run.
+// The gcp-* packs also use it to read the projects of a planned run, whose
+// steps' text it expands as the steps will get it. A step's values arrive
+// expanded, and the project step reads them as they are.
 func Parse(s *core.Suite, name string, t *core.Table) (*Project, error) {
+	return parse(s, name, t, s.Interpolate)
+}
+
+// parse reads a project's properties, each expanded by expand, or as it is
+// when expand is nil.
+func parse(s *core.Suite, name string, t *core.Table, expand func(string) string) (*Project, error) {
 	pairs, err := t.Pairs()
 	if err != nil {
 		return nil, err
 	}
 	p := &Project{Name: name}
 	for _, pr := range pairs {
-		v := strings.TrimSpace(s.Interpolate(pr.Value))
+		v := pr.Value
+		if expand != nil {
+			v = expand(v)
+		}
+		v = strings.TrimSpace(v)
 		switch pr.Key {
 		case "project":
 			p.ID = v

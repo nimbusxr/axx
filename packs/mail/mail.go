@@ -56,7 +56,7 @@ func (pack) Manifest() core.Manifest {
 			ID: Name + ".mailbox", Keyword: "Given", Arg: core.ArgTable, Since: since,
 			Expr: "the {word} mailbox with the following properties:",
 			Doc: "Register the mailbox the steps read.\n\n" +
-				"- The first mailbox registered is the one the scenario's mail steps use.\n" +
+				"- A check reads the mailbox it names.\n" +
 				"- Values expand `${env:..}` and `${sys:..}`; the password is masked.",
 			Table: &core.TableDoc{
 				Columns: []string{"property", "value"},
@@ -76,7 +76,7 @@ func (pack) Manifest() core.Manifest {
 					"  | password | ${env:MAILBOX_PASSWORD}        |",
 			},
 			Run: func(sc *core.Scenario, a core.Args) error {
-				m, err := parse0(a.String(0), a.Table, func(v string) string { return secrets.Expand(sc, v) })
+				m, err := parse0(a.String(0), a.Table, nil)
 				if err != nil {
 					return err
 				}
@@ -123,6 +123,9 @@ type mailbox struct {
 
 func (m *mailbox) key() string { return m.url + "|" + m.username + "|" + m.folder }
 
+// parse0 reads a mailbox's properties: a step's, whose values arrive
+// expanded (expand nil), or the step's table as written, at plan time,
+// expanded as the engine expands it when the step runs.
 func parse0(name string, t *core.Table, expand func(string) string) (*mailbox, error) {
 	pairs, err := t.Pairs()
 	if err != nil {
@@ -130,7 +133,11 @@ func parse0(name string, t *core.Table, expand func(string) string) (*mailbox, e
 	}
 	m := &mailbox{name: name, folder: "INBOX"}
 	for _, p := range pairs {
-		v := strings.TrimSpace(expand(p.Value))
+		v := p.Value
+		if expand != nil {
+			v = expand(v)
+		}
+		v = strings.TrimSpace(v)
 		switch p.Key {
 		case "url":
 			m.url = v
@@ -170,6 +177,16 @@ var userinfo = regexp.MustCompile(`//([^/@:]*):[^/@]*@`)
 
 // redact leaves a URL's password out.
 func redact(raw string) string { return userinfo.ReplaceAllString(raw, "//$1:xxxxx@") }
+
+// named is the mailbox a step names: with none registered, the error says
+// how to register one.
+func named(sc *core.Scenario, name string) (*mailbox, error) {
+	all := mailboxes.Of(sc)
+	if all.Len() == 0 {
+		return all.Default()
+	}
+	return all.Get(name)
+}
 
 var mailboxes = core.NewStateKey(Name, func(*core.Scenario) *core.Services[*mailbox] {
 	return core.NewServices[*mailbox]("Mailbox",
@@ -243,23 +260,33 @@ func (r *reader) since(t time.Time) ([]*email, error) {
 	return out, r.err
 }
 
-// Prepare plans reading the mailboxes the run's checks name.
+// Prepare plans reading the mailboxes the run's checks name. It reads the
+// steps as written, their names and values expanded as the engine expands
+// them when the steps run.
 func (pack) Prepare(_ context.Context, s *core.Suite, plan *core.Plan) error {
 	d := cloudstep.DeferredFor(s, Name)
 	for _, sc := range plan.Scenarios {
-		var m *mailbox
+		registered := map[string]*mailbox{}
 		for _, st := range sc.Steps {
-			if st.Definition == Name+".mailbox" && m == nil {
-				m, _ = parse0(st.Args[0].Raw, st.Table, s.Interpolate)
+			switch {
+			case st.Definition == Name+".mailbox" && len(st.Args) > 0:
+				name := s.Interpolate(st.Args[0].Raw)
+				if _, ok := registered[name]; ok {
+					continue // the step fails when it runs
+				}
+				if m, err := parse0(name, st.Table, s.Interpolate); err == nil {
+					registered[name] = m
+				}
+			case st.Definition == Name+".received" && len(st.Args) > 1:
+				mb := registered[s.Interpolate(st.Args[1].Raw)]
+				if mb == nil {
+					continue
+				}
+				d.Add(mb.key(), func(context.Context) error {
+					_, err := listen(s, mb)
+					return err
+				})
 			}
-			if st.Definition != Name+".received" || m == nil {
-				continue
-			}
-			mb := m
-			d.Add(mb.key(), func(context.Context) error {
-				_, err := listen(s, mb)
-				return err
-			})
 		}
 	}
 	return nil
@@ -279,12 +306,12 @@ func expect(sc *core.Scenario, a core.Args) error {
 	}
 	rows := make([][2]string, len(pairs))
 	for i, p := range pairs {
-		rows[i] = [2]string{p.Key, secrets.Expand(sc, p.Value)}
+		rows[i] = [2]string{p.Key, p.Value}
 	}
 	if _, err := (&email{}).matches(rows); err != nil && strings.HasPrefix(err.Error(), "unknown email row") {
 		return err
 	}
-	m, err := mailboxes.Of(sc).Default()
+	m, err := named(sc, a.String(1))
 	if err != nil {
 		return err
 	}

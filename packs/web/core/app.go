@@ -75,9 +75,8 @@ var (
 	medias       = []string{"screen", "print"}
 )
 
-// parseApp reads a web app's properties; expand expands a value's
-// ${env:..} and ${sys:..} references.
-func parseApp(expand func(string) string, name string, t *core.Table) (*App, error) {
+// parseApp reads a web app's properties.
+func parseApp(name string, t *core.Table) (*App, error) {
 	pairs, err := t.Pairs()
 	if err != nil {
 		return nil, err
@@ -90,7 +89,7 @@ func parseApp(expand func(string) string, name string, t *core.Table) (*App, err
 		return v, nil
 	}
 	for _, p := range pairs {
-		v := strings.TrimSpace(expand(p.Value))
+		v := strings.TrimSpace(p.Value)
 		key := p.Key
 		if prefix, rest, ok := strings.Cut(key, "."); ok && rest != "" {
 			item := Setting{Name: rest, Value: v}

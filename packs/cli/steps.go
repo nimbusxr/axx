@@ -63,10 +63,6 @@ func steps() []core.StepDef {
 				if a.DocString != nil {
 					in = a.DocString.Content + "\n"
 				}
-				in, err := secrets.Resolve(sc, in)
-				if err != nil {
-					return err
-				}
 				return runCommand(sc, a.String(0), a, []byte(in))
 			},
 		},
@@ -92,7 +88,7 @@ func steps() []core.StepDef {
 			Examples: []string{"Then the admin command's error output contains 'PX-ADM-6102 is DISPATCHED'"},
 			Run: check(func(sc *core.Scenario, name string, r *run, a core.Args) error {
 				which, out := stream(a, r)
-				want := secrets.Expand(sc, a.String(1))
+				want := a.String(1)
 				if !strings.Contains(filecontent.Collapse(string(out)), filecontent.Collapse(want)) {
 					return core.Fail(fmt.Sprintf("The %s command's %s does not contain %q. %s", name, which, want, filecontent.Nearest(string(out), want)),
 						want, nil)
@@ -133,7 +129,7 @@ func steps() []core.StepDef {
 				which, out := stream(a, r)
 				want := ""
 				if a.DocString != nil {
-					want = secrets.Expand(sc, a.DocString.Content)
+					want = a.DocString.Content
 				}
 				got := strings.TrimSuffix(strings.ReplaceAll(string(out), "\r\n", "\n"), "\n")
 				want = strings.TrimSuffix(strings.ReplaceAll(want, "\r\n", "\n"), "\n")
@@ -206,11 +202,7 @@ func runCommand(sc *core.Scenario, name string, a core.Args, stdin []byte) error
 	}
 	argv := append([]string(nil), c.Argv...)
 	if a.Present(1) {
-		args, err := secrets.Resolve(sc, a.String(1))
-		if err != nil {
-			return err
-		}
-		argv = append(argv, shellwords.Split(args)...)
+		argv = append(argv, shellwords.Split(a.String(1))...)
 	}
 	dir := c.Dir
 	if dir == "" {

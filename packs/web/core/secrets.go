@@ -14,10 +14,11 @@ import (
 	"github.com/nimbusxr/axx/internal/secrets"
 )
 
-// A value a step expands from an ${env:..} reference counts as a secret, such
-// as a password: failure messages and the failure report show it masked, and
-// so does a saved trace, in the actions, the page snapshots and the network.
-// The scenario's secrets are kept by internal/secrets, shared by every pack.
+// A value a feature takes from an ${env:..} reference counts as a secret,
+// such as a password: failure messages and the failure report show it
+// masked, and so does a saved trace, in the actions, the page snapshots and
+// the network. axx expands the reference before the step runs, and the
+// scenario's secrets are kept by internal/secrets, shared by every pack.
 
 const masked = secrets.Masked
 

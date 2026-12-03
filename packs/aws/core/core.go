@@ -73,7 +73,7 @@ func (pack) Manifest() core.Manifest {
 					"  | profile | parcels-tests |",
 			},
 			Run: func(sc *core.Scenario, a core.Args) error {
-				acct, err := Parse(sc.Suite(), a.String(0), a.Table)
+				acct, err := parse(a.String(0), a.Table, nil)
 				if err != nil {
 					return err
 				}
@@ -133,15 +133,27 @@ func (a *Account) Config(ctx context.Context, s *core.Suite) (aws.Config, error)
 var properties = []string{"region", "endpoint", "profile", "access key id", "secret access key", "session token", contract.Row}
 
 // Parse reads an account's properties (expanding ${env:..} and ${sys:..}).
-// The aws-* packs also use it to read the accounts of a planned run.
+// The aws-* packs also use it to read the accounts of a planned run, whose
+// steps' text it expands as the steps will get it. A step's values arrive
+// expanded, and the account step reads them as they are.
 func Parse(s *core.Suite, name string, t *core.Table) (*Account, error) {
+	return parse(name, t, s.Interpolate)
+}
+
+// parse reads an account's properties, each expanded by expand, or as it is
+// when expand is nil.
+func parse(name string, t *core.Table, expand func(string) string) (*Account, error) {
 	pairs, err := t.Pairs()
 	if err != nil {
 		return nil, err
 	}
 	a := &Account{Name: name}
 	for _, p := range pairs {
-		v := strings.TrimSpace(s.Interpolate(p.Value))
+		v := p.Value
+		if expand != nil {
+			v = expand(v)
+		}
+		v = strings.TrimSpace(v)
 		switch p.Key {
 		case "region":
 			a.Region = v

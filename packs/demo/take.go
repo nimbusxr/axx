@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/nimbusxr/axx/core"
+	"github.com/nimbusxr/axx/internal/secrets"
 )
 
 // A take is the record of one run of a demo's scenario: every step with
@@ -141,10 +142,23 @@ func takeOf(sc *core.Scenario) *Take {
 			t.Peers = append(t.Peers, Peer{Name: x.Peer, Kind: x.Kind})
 		}
 		if i, ok := byLine[x.Line]; ok {
-			t.Steps[i].Exchanges = append(t.Steps[i].Exchanges, x)
+			t.Steps[i].Exchanges = append(t.Steps[i].Exchanges, masked(sc, x))
 		}
 	}
 	return t
+}
+
+// masked is an exchange with what ${env:..} gave the step's values masked:
+// a take is what a video shows people (ADR 0023).
+func masked(sc *core.Scenario, x core.Exchange) core.Exchange {
+	for _, m := range []**core.Message{&x.Sent, &x.Seen} {
+		if *m != nil {
+			c := **m
+			c.Title, c.Body = secrets.Mask(sc, c.Title), secrets.Mask(sc, c.Body)
+			*m = &c
+		}
+	}
+	return x
 }
 
 // sysRef is a reference to a property in a step's text, which the take

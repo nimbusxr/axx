@@ -213,7 +213,7 @@ func sendOn(sc *core.Scenario, name, text, file string, doc *core.DocString, t *
 		}
 		return fmt.Errorf("the operation is a %s, not a %s", op.kind(), want)
 	}
-	if err := op.setVariables(sc, t); err != nil {
+	if err := op.setVariables(t); err != nil {
 		return err
 	}
 	st, err := settingsFor(sc.Suite())
@@ -262,7 +262,7 @@ func subscribeOn(sc *core.Scenario, name, file string, t *core.Table) error {
 	if op.kind() != "subscription" {
 		return fmt.Errorf("the operation is a %s, not a subscription", op.kind())
 	}
-	if err := op.setVariables(sc, t); err != nil {
+	if err := op.setVariables(t); err != nil {
 		return err
 	}
 	if s.schema != nil {

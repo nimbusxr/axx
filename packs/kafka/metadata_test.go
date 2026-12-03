@@ -102,21 +102,18 @@ func TestADraftedEventsMetadataAndTombstones(t *testing.T) {
 // A metadata value may be a property, read as text: a time a hook before
 // the run told, say. One no one set says so.
 func TestMetadataValuesNameProperties(t *testing.T) {
-	expand := func(s string) string {
-		return strings.ReplaceAll(s, "${sys:scale.weighed.at}", "2026-03-14T09:30:00.000Z")
+	h := newHarness(t, "")
+	h.offline("events")
+	h.must("the parcel-state kafka topic client")
+	h.must("a parcel-state kafka event")
+	h.must("the parcel-state kafka event metadata is:", []string{"timestamp", "${sys:scale.weighed.at}"})
+	if ev := h.client("events", "parcel-state").events[0]; ev.Timestamp == nil || ev.Timestamp.UnixMilli() != 1773480600000 {
+		t.Fatalf("a drafted event's timestamp from a property: %v", ev.Timestamp)
 	}
-	table := func(rows ...[]string) *core.Table { return &core.Table{Rows: rows} }
-	ev := &Event{}
-	if err := setMetadata(ev, table([]string{"timestamp", "${sys:scale.weighed.at}"}), expand); err != nil || ev.Timestamp.UnixMilli() != 1773480600000 {
-		t.Fatalf("a drafted event's timestamp from a property: %v %v", ev.Timestamp, err)
-	}
-	m, err := newMetadataMatcher("timestamp", "${sys:scale.weighed.at}", false, expand)
+	h.fails("the parcel-state kafka event metadata is:", "names a property that is not set", []string{"timestamp", "${sys:scale.not.told}"})
+	// An expected timestamp, as the engine gives a reference's value: text.
+	m, err := newMetadataMatcher("timestamp", `"2026-03-14T09:30:00.000Z"`, false)
 	if err != nil || m.at == nil || m.at.UnixMilli() != 1773480600000 {
 		t.Fatalf("an expected timestamp from a property: %+v %v", m, err)
-	}
-	unset := func(s string) string { return s }
-	if err := setMetadata(&Event{}, table([]string{"timestamp", "${sys:scale.weighed.at}"}), unset); err == nil ||
-		!strings.Contains(err.Error(), "names a property that is not set") {
-		t.Errorf("a property no one set: %v", err)
 	}
 }

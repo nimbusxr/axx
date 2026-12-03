@@ -264,7 +264,7 @@ func steps() []core.StepDef {
 // first argument, in every web app of the scenario, with handle.
 func route(handle func(playwright.Route, core.Args) error) core.StepFunc {
 	return func(sc *core.Scenario, a core.Args) error {
-		pattern := webcore.Text(sc, a, 0)
+		pattern := a.String(0)
 		return webcore.OnContext(sc, func(c webcore.Context) error {
 			matches, err := matcher(c.URL(), pattern)
 			if err != nil {
@@ -333,7 +333,7 @@ func matcher(appURL, pattern string) (func(string) bool, error) {
 
 // checkMessages checks that a page sent or received a message with a text.
 func checkMessages(sc *core.Scenario, a core.Args, what string, of func(*messages) []string) error {
-	want := webcore.Text(sc, a, 1)
+	want := a.String(1)
 	ms := scenarioMessages.Of(sc)
 	var seen []string
 	ok, err := webcore.WaitUntil(sc, cloudstep.Wait(a, 0), func() (bool, error) {

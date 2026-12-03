@@ -141,7 +141,7 @@ func steps() []core.StepDef {
 			Doc:      "Check that the page looks like its screenshot, pixel by pixel (anti-aliasing aside)." + stepDoc,
 			Examples: []string{`Then the page looks like the "quote" screenshot`},
 			Run: webcore.Check(func(sc *core.Scenario, c *webcore.Current, a core.Args) error {
-				return looksLike(sc, c, webcore.Text(sc, a, 1), cloudstep.Wait(a, 0), false, func(pg playwright.Page) ([]byte, error) {
+				return looksLike(sc, c, a.String(1), cloudstep.Wait(a, 0), false, func(pg playwright.Page) ([]byte, error) {
 					return pg.Screenshot(pageShot(nil))
 				})
 			}),
@@ -157,12 +157,12 @@ func steps() []core.StepDef {
 				var masks []string
 				for _, row := range a.Table.Rows {
 					for _, cell := range row {
-						if cell = strings.TrimSpace(webcore.Expand(sc, cell)); cell != "" {
+						if cell = strings.TrimSpace(cell); cell != "" {
 							masks = append(masks, cell)
 						}
 					}
 				}
-				return looksLike(sc, c, webcore.Text(sc, a, 1), cloudstep.Wait(a, 0), true, func(pg playwright.Page) ([]byte, error) {
+				return looksLike(sc, c, a.String(1), cloudstep.Wait(a, 0), true, func(pg playwright.Page) ([]byte, error) {
 					var locs []playwright.Locator
 					for _, m := range masks {
 						found, err := c.Anything(m)
@@ -181,11 +181,11 @@ func steps() []core.StepDef {
 			Doc:      "Check that one element, by its name or a selector, looks like its screenshot." + stepDoc,
 			Examples: []string{`Then the "css=.quote-card" element looks like the "quote card" screenshot`},
 			Run: webcore.Check(func(sc *core.Scenario, c *webcore.Current, a core.Args) error {
-				loc, err := c.Find(sc, a.Value(2).(webcore.Kind), webcore.Text(sc, a, 1), cloudstep.Wait(a, 0))
+				loc, err := c.Find(sc, a.Value(2).(webcore.Kind), a.String(1), cloudstep.Wait(a, 0))
 				if err != nil {
 					return err
 				}
-				return looksLike(sc, c, webcore.Text(sc, a, 3), cloudstep.Wait(a, 0), false, func(playwright.Page) ([]byte, error) {
+				return looksLike(sc, c, a.String(3), cloudstep.Wait(a, 0), false, func(playwright.Page) ([]byte, error) {
 					return loc.Screenshot(playwright.LocatorScreenshotOptions{
 						Animations: playwright.ScreenshotAnimationsDisabled,
 						Caret:      playwright.ScreenshotCaretHide,

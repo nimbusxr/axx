@@ -358,6 +358,8 @@ func (r *Registry) Match(text string) []Match {
 func (r *Registry) Resolve(sc *core.Scenario, m Match, text string, table *core.Table, doc *core.DocString) (core.Args, error) {
 	args := core.Args{Text: text, List: make([]core.Arg, len(m.Args)), Table: table, DocString: doc}
 	copy(args.List, m.Args)
+	step := m.Def().Step
+	ex := expander{sc: sc}
 	for i := range args.List {
 		a := &args.List[i]
 		if !a.Present {
@@ -367,20 +369,63 @@ func (r *Registry) Resolve(sc *core.Scenario, m Match, text string, table *core.
 		if !ok {
 			return args, fmt.Errorf("undefined parameter type {%s}", a.Param)
 		}
+		// A pack's parameter type (a service, an element) finds what its
+		// text names: the text expands first. axx's own give their text as it
+		// is written, which is read, then expanded.
+		custom := p.Type.Transform != nil && !builtinParam(a.Param)
+		if custom {
+			raw, err := ex.text(a.Raw)
+			if err != nil {
+				return args, err
+			}
+			a.Raw = raw
+		}
 		v, err := transform(sc, p, a)
 		if err != nil {
 			return args, err
 		}
-		// A value is read by the rule here, before Run expands any reference
-		// in it: a reference is a string, whatever it expands to.
+		// A value is read by the rule here, before any reference in it
+		// expands: a reference is a string, whatever it expands to.
 		if text, ok := v.(string); ok {
-			if v, err = m.Def().Step.ReadArg(i, a.Param, text); err != nil {
+			if text, err = step.ReadArg(i, a.Param, text); err != nil {
 				return args, err
 			}
+			if !custom {
+				if slices.Contains(step.TypedArgs, i) {
+					text, err = ex.value(text, core.JSONValues, step.TypedArgsUndefined)
+				} else {
+					text, err = ex.text(text)
+				}
+				if err != nil {
+					return args, err
+				}
+			}
+			v = text
 		}
 		a.Value = v
 	}
+	var err error
+	if args.Table, err = ex.table(table, step.Table); err != nil {
+		return args, err
+	}
+	if doc != nil && strings.Contains(doc.Content, "${") {
+		d := *doc
+		if d.Content, err = ex.text(doc.Content); err != nil {
+			return args, err
+		}
+		args.DocString = &d
+	}
 	return args, nil
+}
+
+// builtinParam says a parameter type is one of Cucumber's, axx's own.
+func builtinParam(name string) bool {
+	for _, p := range builtinParams {
+		if p.Name == name {
+			return true
+		}
+	}
+	return false
 }
 
 // ValueErrors are the errors Resolve gives for the arguments that hold values

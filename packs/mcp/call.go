@@ -182,7 +182,7 @@ func arguments(sc *core.Scenario, t *core.Table, file string) (any, error) {
 	for i, p := range pairs {
 		rows[i] = tablevalue.Row{Path: p.Key, Value: p.Value, Null: p.Null}
 	}
-	return tablevalue.Build(rows, func(v string) (string, error) { return secrets.Resolve(sc, v) })
+	return tablevalue.Build(rows, nil)
 }
 
 var compileMu sync.Mutex
@@ -451,9 +451,7 @@ func requestPrompt(sc *core.Scenario, name, serverName string, t *core.Table) er
 			if err != nil {
 				return fmt.Errorf("%s: %w", p.Key, err)
 			}
-			if args[p.Key], err = secrets.Resolve(sc, text); err != nil {
-				return err
-			}
+			args[p.Key] = text
 		}
 	}
 	ctx, cancel := context.WithTimeout(sc.Context(), s.timeout)

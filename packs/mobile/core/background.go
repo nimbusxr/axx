@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/nimbusxr/axx/core"
-	"github.com/nimbusxr/axx/internal/secrets"
 )
 
 // BackgroundTasks is a device whose system can run one of an app's background tasks now.
@@ -49,7 +48,7 @@ func backgroundSteps() []core.StepDef {
 			`When the "example.parcels.courier.round-reminder" background task is run in the courier app`,
 		},
 		Run: func(sc *core.Scenario, a core.Args) error {
-			name, app := secrets.Expand(sc, a.String(0)), a.String(1)
+			name, app := a.String(0), a.String(1)
 			return onDevice(sc, app, false, func(ctx context.Context, d Device) error {
 				b, ok := d.(BackgroundTasks)
 				if !ok {

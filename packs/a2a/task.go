@@ -69,13 +69,10 @@ func settled(s a2a.TaskState) bool {
 	return false
 }
 
-// message is a message of the user: a text, or a file's message.
+// message is a message of the user: a text, whose references arrive
+// expanded, or a file's message, whose references it expands.
 func message(sc *core.Scenario, text, file string) (*a2a.Message, error) {
 	if file == "" {
-		text, err := secrets.Resolve(sc, text)
-		if err != nil {
-			return nil, err
-		}
 		return a2a.NewMessage(a2a.MessageRoleUser, a2a.NewTextPart(text)), nil
 	}
 	p, err := sc.ResolvePath(file)

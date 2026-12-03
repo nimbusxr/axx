@@ -126,30 +126,22 @@ type metadataMatcher struct {
 	at *time.Time
 }
 
-// expansion expands the references of a value read from a metadata table:
-// ${sys:name} and ${env:NAME}, after the value is read, so that a
-// reference is text whatever it expands to (ADR 0014).
-type expansion func(string) string
-
-func readMetadataValue(name, value string, empty bool, expand expansion) (core.Value, error) {
+// readMetadataValue reads a metadata table's value, whose references the
+// engine expanded, a reference staying text (ADR 0014, 0023).
+func readMetadataValue(name, value string, empty bool) (core.Value, error) {
 	v, err := core.ParseValue(value, empty, false)
 	if err != nil {
 		return v, fmt.Errorf("%s: %w", name, err)
 	}
-	if expand != nil {
-		if v, err = v.Expand(func(s string) (string, error) { return expand(s), nil }); err != nil {
-			return v, fmt.Errorf("%s: %w", name, err)
-		}
-	}
 	return v, nil
 }
 
-func newMetadataMatcher(name, value string, empty bool, expand expansion) (metadataMatcher, error) {
+func newMetadataMatcher(name, value string, empty bool) (metadataMatcher, error) {
 	f, err := metadataFieldNamed(name)
 	if err != nil {
 		return metadataMatcher{}, err
 	}
-	v, err := readMetadataValue(name, value, empty, expand)
+	v, err := readMetadataValue(name, value, empty)
 	if err != nil {
 		return metadataMatcher{}, err
 	}
@@ -197,7 +189,7 @@ func parseTime(s string) (time.Time, error) {
 
 // setMetadata sets what a drafted event's metadata row names: its partition
 // or its timestamp. The other fields are the broker's to give.
-func setMetadata(ev *Event, t *core.Table, expand expansion) error {
+func setMetadata(ev *Event, t *core.Table) error {
 	pairs, err := t.Pairs()
 	if err != nil {
 		return err
@@ -210,7 +202,7 @@ func setMetadata(ev *Event, t *core.Table, expand expansion) error {
 		if f.Draft == "" {
 			return fmt.Errorf("an event's %s is the broker's to give when it is published: a drafted event's metadata sets its partition and its timestamp", f.Name)
 		}
-		v, err := readMetadataValue(p.Key, p.Value, p.Null, expand)
+		v, err := readMetadataValue(p.Key, p.Value, p.Null)
 		if err != nil {
 			return err
 		}

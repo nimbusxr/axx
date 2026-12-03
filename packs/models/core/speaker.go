@@ -39,7 +39,6 @@ func speakerSteps() []core.StepDef {
 }
 
 func speaker(sc *core.Scenario, wait time.Duration, app, file string) error {
-	app = sc.Suite().Interpolate(app)
 	owner, ok := sc.Suite().FileOwner("app")
 	if !ok {
 		return speakerError("no app file owner is installed")

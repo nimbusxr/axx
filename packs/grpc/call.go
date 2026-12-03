@@ -161,7 +161,7 @@ func request(sc *core.Scenario, md protoreflect.MessageDescriptor, set *protoloa
 		for i, p := range pairs {
 			rows[i] = tablevalue.Row{Path: p.Key, Value: p.Value, Null: p.Null}
 		}
-		if v, err = tablevalue.Apply(base, rows, func(v string) (string, error) { return secrets.Resolve(sc, v) }); err != nil {
+		if v, err = tablevalue.Apply(base, rows, nil); err != nil {
 			return nil, nil, err
 		}
 		if err := checkRows(md, rows); err != nil {

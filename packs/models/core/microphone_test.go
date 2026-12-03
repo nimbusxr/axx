@@ -110,9 +110,7 @@ func TestMicrophoneQueuesAudioAndSeparatesAppsAndScenarios(t *testing.T) {
 func TestMicrophoneInterpolatedAndLiteralNamesShareSequence(t *testing.T) {
 	f := newMicrophoneFixture(t)
 	t.Setenv("AXX_TEST_APP_NAME", "courier")
-	if err := microphone(f.h.SC, "${env:AXX_TEST_APP_NAME}", f.wav); err != nil {
-		t.Fatal(err)
-	}
+	f.h.OK(`the ${env:AXX_TEST_APP_NAME} app's microphone hears the "recording.wav" file`)
 	f.h.OK(`the courier app's microphone hears the "recording.wav" file`)
 	for i := 1; i <= 2; i++ {
 		if _, err := os.Stat(filepath.Join(f.root(f.h.SC), "courier", MicrophoneFolder, fmt.Sprintf("%08d.json", i))); err != nil {

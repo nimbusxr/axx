@@ -5,7 +5,6 @@ package mobileios
 
 import (
 	"github.com/nimbusxr/axx/core"
-	"github.com/nimbusxr/axx/internal/secrets"
 	mobilecore "github.com/nimbusxr/axx/packs/mobile/core"
 )
 
@@ -61,7 +60,7 @@ func steps() []core.StepDef {
 			},
 			Examples: []string{"Given the courier ios app with the following properties:\n  | app    | ../courier/ios/build/Build/Products/Debug-iphonesimulator/Courier.app |\n  | device | iPhone 16                                                             |"},
 			Run: func(sc *core.Scenario, a core.Args) error {
-				return registerApp(sc, a.String(0), a.Table, func(v string) string { return secrets.Expand(sc, v) })
+				return registerApp(sc, a.String(0), a.Table)
 			},
 		},
 	}
@@ -72,12 +71,12 @@ func steps() []core.StepDef {
 // the scenario it has for a run's (host.go), from the same rows. In a run
 // that an axx host serves, the app's simulator is the host's to run
 // (mobilecore.Hosted); a device of an Appium server's is that server's.
-func registerApp(sc *core.Scenario, name string, t *core.Table, expand func(string) string) error {
-	rows, err := mobilecore.Properties(t, expand)
+func registerApp(sc *core.Scenario, name string, t *core.Table) error {
+	rows, err := mobilecore.Properties(t, func(v string) string { return v })
 	if err != nil {
 		return err
 	}
-	app, err := parseApp(sc, func(v string) string { return v }, name, mobilecore.Table(rows))
+	app, err := parseApp(sc, name, mobilecore.Table(rows))
 	if err != nil {
 		return err
 	}

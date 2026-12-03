@@ -104,11 +104,7 @@ func register(sc *core.Scenario, args core.Args) error {
 	a := &agent{name: name, headers: http.Header{}, timeout: defaultTimeout}
 	var pushURL, pushToken string
 	for _, p := range pairs {
-		v, err := secrets.Resolve(sc, p.Value)
-		if err != nil {
-			return err
-		}
-		v = strings.TrimSpace(v)
+		v := strings.TrimSpace(p.Value)
 		switch {
 		case p.Key == "url":
 			a.url = v

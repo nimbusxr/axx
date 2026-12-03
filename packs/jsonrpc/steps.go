@@ -114,7 +114,7 @@ func steps() []core.StepDef {
 				if err != nil {
 					return err
 				}
-				return secrets.Hide(sc, resultIs(sc, s, c, a.String(1)))
+				return secrets.Hide(sc, resultIs(s, c, a.String(1)))
 			},
 		},
 		{
@@ -135,7 +135,7 @@ func steps() []core.StepDef {
 					return secrets.Hide(sc, core.Fail(fmt.Sprintf("The %s jsonrpc service answered the error %d (%q) to %s, not %d", s.name, c.code, c.text, c.method, want), want, c.code))
 				}
 				if a.Present(2) {
-					if want := secrets.Expand(sc, a.String(2)); !strings.Contains(c.text, want) {
+					if want := a.String(2); !strings.Contains(c.text, want) {
 						return secrets.Hide(sc, core.Fail(fmt.Sprintf("The %s jsonrpc service answered the error %d (%q) to %s, whose message does not contain %q", s.name, c.code, c.text, c.method, want), want, c.text))
 					}
 				}
@@ -202,8 +202,8 @@ func steps() []core.StepDef {
 
 // resultIs checks the call's whole result against a value, which means
 // what it says (ADR 0014), and is compared with its type, strictly: `42` is
-// not "42". A string's `${env:..}` references are expanded.
-func resultIs(sc *core.Scenario, s *service, c *call, want string) error {
+// not "42". Its references arrive expanded, a string's in its quoted form.
+func resultIs(s *service, c *call, want string) error {
 	v, err := core.ParseValue(want, want == "", false)
 	if err != nil {
 		return core.InStepText(err)
@@ -212,7 +212,7 @@ func resultIs(sc *core.Scenario, s *service, c *call, want string) error {
 	var ok bool
 	if str, isString := v.Str(); isString {
 		var text *string // nil for a null result
-		ok = json.Unmarshal(c.result, &text) == nil && text != nil && *text == secrets.Expand(sc, str)
+		ok = json.Unmarshal(c.result, &text) == nil && text != nil && *text == str
 	} else if ok, err = jvalue.ValueIs(got, "$", v); err != nil {
 		return err
 	}
@@ -233,7 +233,7 @@ func callOn(sc *core.Scenario, serviceName, method string, t *core.Table, doc *c
 	if err != nil {
 		return err
 	}
-	ps, err := params(sc, t, doc)
+	ps, err := params(t, doc)
 	if err != nil {
 		return err
 	}

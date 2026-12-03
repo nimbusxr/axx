@@ -478,11 +478,10 @@ func addService(sc *core.Scenario, a core.Args) error {
 		}
 		props[p.Key] = p.Value
 	}
-	raw, ok := props["url"]
+	u, ok := props["url"]
 	if !ok {
 		return fmt.Errorf(`Property "url" is required`) //nolint:staticcheck // user-facing message
 	}
-	u := sc.Suite().Interpolate(raw)
 	svc, err := NewService(a.String(0), u)
 	if err != nil {
 		return err

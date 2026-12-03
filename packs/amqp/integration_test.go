@@ -72,12 +72,15 @@ func TestRabbitMQ(t *testing.T) {
 	url := "amqp://parcels:parcels@" + addr + "/"
 	labelService(t, url)
 	broker := [][]string{{"url", url}}
+	t.Setenv("AXX_TEST_SAME_DAY_ROUTE", "print.same-day")
 	h := cloudtest.New(t, Pack())
 	h.File("amqp/label-printed.json", `{"reference": "PX-8103", "printer": "LEJ-3"}`)
 	h.Start(h.Plan(
 		cloudtest.PlannedStep{Text: "the depot amqp broker with the following properties:", Table: broker},
 		cloudtest.PlannedStep{Text: "within 10s the labels amqp exchange has a message where:", Table: [][]string{{"reference", "PX-8101"}}},
 		cloudtest.PlannedStep{Text: "within 10s the label-routes amqp exchange has a message where:", Table: [][]string{{"routing key", "print.express"}}},
+		cloudtest.PlannedStep{Text: "within 10s the label-routes amqp exchange has a message where:", Table: [][]string{{"routing key", `"print.night"`}}},
+		cloudtest.PlannedStep{Text: "within 10s the label-routes amqp exchange has a message where:", Table: [][]string{{"routing key", "${env:AXX_TEST_SAME_DAY_ROUTE}"}}},
 		cloudtest.PlannedStep{Text: "within 10s the parcels.label-printed.rejected amqp queue has a message where:", Table: [][]string{{"reference", "PX-8199"}}},
 	))
 	h.OK("the depot amqp broker with the following properties:", broker)
@@ -104,6 +107,11 @@ func TestRabbitMQ(t *testing.T) {
 	// A direct exchange delivers only the routing keys bound: the ones the checks name.
 	h.OK("a message is published to the label-routes amqp exchange with the routing key 'print.express':", `{"reference": "PX-8104"}`)
 	h.OK("within 10s the label-routes amqp exchange has a message where:", [][]string{{"routing key", "print.express"}, {"reference", "PX-8104"}})
+	// A quoted routing key, and a reference, bind as the check reads them.
+	h.OK("a message is published to the label-routes amqp exchange with the routing key 'print.night':", `{"reference": "PX-8105"}`)
+	h.OK("within 10s the label-routes amqp exchange has a message where:", [][]string{{"routing key", `"print.night"`}, {"reference", "PX-8105"}})
+	h.OK("a message is published to the label-routes amqp exchange with the routing key '${env:AXX_TEST_SAME_DAY_ROUTE}':", `{"reference": "PX-8107"}`)
+	h.OK("within 10s the label-routes amqp exchange has a message where:", [][]string{{"routing key", "${env:AXX_TEST_SAME_DAY_ROUTE}"}, {"reference", "PX-8107"}})
 
 	// What goes nowhere, or nowhere that exists, fails the step.
 	_ = h.Fails("a message is published to the printers amqp exchange with the routing key 'misprint.LEJ':",

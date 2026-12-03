@@ -42,7 +42,8 @@ func (o *operation) label() string {
 	return "the " + o.kind()
 }
 
-// readOperation reads an operation from a file of the project, or a doc string.
+// readOperation reads an operation from a file of the project, whose
+// references it expands, or a doc string, whose references arrive expanded.
 func readOperation(sc *core.Scenario, file string, doc *core.DocString) (*operation, error) {
 	var text string
 	switch {
@@ -55,13 +56,11 @@ func readOperation(sc *core.Scenario, file string, doc *core.DocString) (*operat
 		if err != nil {
 			return nil, err
 		}
-		text = string(raw)
+		if text, err = secrets.Resolve(sc, string(raw)); err != nil {
+			return nil, err
+		}
 	case doc != nil:
 		text = doc.Content
-	}
-	text, err := secrets.Resolve(sc, text)
-	if err != nil {
-		return nil, err
 	}
 	d, err := parser.ParseQuery(&ast.Source{Name: file, Input: text})
 	if err != nil {
@@ -78,7 +77,7 @@ func readOperation(sc *core.Scenario, file string, doc *core.DocString) (*operat
 // (ADR 0014). Nothing takes the type the operation declares: a value of
 // another type is sent as written, for the schema's check to find, or the
 // service to refuse.
-func (o *operation) setVariables(sc *core.Scenario, t *core.Table) error {
+func (o *operation) setVariables(t *core.Table) error {
 	if t == nil {
 		return nil
 	}
@@ -90,7 +89,7 @@ func (o *operation) setVariables(sc *core.Scenario, t *core.Table) error {
 	for i, p := range pairs {
 		rows[i] = tablevalue.Row{Path: p.Key, Value: p.Value, Null: p.Null}
 	}
-	vars, err := tablevalue.Build(rows, func(v string) (string, error) { return secrets.Resolve(sc, v) })
+	vars, err := tablevalue.Build(rows, nil)
 	if err != nil {
 		return err
 	}

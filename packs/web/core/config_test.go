@@ -49,7 +49,7 @@ func TestSettings(t *testing.T) {
 }
 
 func TestHowTheBrowserPresentsItself(t *testing.T) {
-	a, err := parseApp(suite().Interpolate, "portal", table(
+	a, err := parseApp("portal", table(
 		[]string{"url", "http://parcels:8400"},
 		[]string{"engine", "webkit"},
 		[]string{"device", "iPhone 15"},
@@ -63,7 +63,7 @@ func TestHowTheBrowserPresentsItself(t *testing.T) {
 	if a.Device != "iPhone 15" || *a.Viewport != (Size{390, 844}) || a.Locale != "de-DE" || a.Timezone != "Europe/Berlin" {
 		t.Errorf("%+v", a)
 	}
-	a, err = parseApp(suite().Interpolate, "portal", table(
+	a, err = parseApp("portal", table(
 		[]string{"url", "https://portal.example:8443/app"},
 		[]string{"engine", "chrome"},
 		[]string{"color scheme", "dark"},
@@ -104,13 +104,13 @@ func TestHowTheBrowserPresentsItself(t *testing.T) {
 		{"username", "portal", "needs both a username and a password"},
 		{"cookie", "x", "unknown web app property"},
 	} {
-		_, err := parseApp(suite().Interpolate, "portal", table([]string{"url", "http://parcels:8400"}, []string{c.key, c.value}))
+		_, err := parseApp("portal", table([]string{"url", "http://parcels:8400"}, []string{c.key, c.value}))
 		if err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s %q: %v", c.key, c.value, err)
 		}
 	}
 	for _, v := range []string{"wide", "0x720", "1280"} {
-		_, err := parseApp(suite().Interpolate, "portal", table([]string{"url", "http://parcels:8400"}, []string{"viewport", v}))
+		_, err := parseApp("portal", table([]string{"url", "http://parcels:8400"}, []string{"viewport", v}))
 		if err == nil || !strings.Contains(err.Error(), "viewport") {
 			t.Errorf("viewport %q: %v", v, err)
 		}

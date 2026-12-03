@@ -58,6 +58,8 @@ func (pack) Prepare(_ context.Context, s *core.Suite, plan *core.Plan) error {
 		if err != nil {
 			continue // the step reports it when it runs
 		}
+		// The step's table as written: its url expands as the engine
+		// expands it when the step runs.
 		src, err := parseSource(s.ProjectDir(), s.Interpolate(raw))
 		if err != nil || !src.network() {
 			continue
@@ -265,7 +267,7 @@ func addLog(sc *core.Scenario, a core.Args) error {
 		return err
 	}
 	s := sc.Suite()
-	src, err := parseSource(s.ProjectDir(), s.Interpolate(raw))
+	src, err := parseSource(s.ProjectDir(), raw)
 	if err != nil {
 		return err
 	}

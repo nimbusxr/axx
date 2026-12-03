@@ -52,9 +52,10 @@ const (
 
 // FeedsMicrophone says the app's platform pack plays the app's recordings
 // into its own audio capture (what it records itself), not only to its
-// platform speech stubs: the microphone step then needs no speech stub.
+// platform speech stubs: the microphone step then needs no speech stub. The
+// app is named as its steps name it, which axx expands before they run.
 func FeedsMicrophone(sc *core.Scenario, app string) {
-	sc.Note(fedNote+sc.Suite().Interpolate(app), "true")
+	sc.Note(fedNote+app, "true")
 }
 
 // microphoneScenarios are the run's scenarios whose steps include the
@@ -108,7 +109,6 @@ func microphoneSteps() []core.StepDef {
 }
 
 func microphone(sc *core.Scenario, app, file string) error {
-	app = sc.Suite().Interpolate(app)
 	owner, ok := sc.Suite().FileOwner("app")
 	if !ok {
 		return microphoneError("no app file owner is installed")
@@ -191,7 +191,6 @@ func microphoneError(f string, args ...any) error {
 // TakeRecording claims the next queued recording for browser adapters. Native
 // adapters use the same .taken acknowledgement in the app's own filesystem.
 func TakeRecording(sc *core.Scenario, app string) (*Recording, error) {
-	app = sc.Suite().Interpolate(app)
 	owner, ok := sc.Suite().FileOwner("app")
 	if !ok {
 		return nil, microphoneError("no app file owner is installed")

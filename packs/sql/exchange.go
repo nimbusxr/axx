@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/nimbusxr/axx/core"
+	"github.com/nimbusxr/axx/internal/secrets"
 )
 
 // What the steps say they sent to a database and saw of it (core.Exchange),
@@ -38,8 +39,8 @@ func (svc *Service) seeded(sc *core.Scenario, ds *Dataset) {
 }
 
 // selected says a selection: what the step asked of the table, as its own
-// table of conditions says it, and the rows that came back, the first of
-// them as JSON.
+// table of conditions says it (its references expanded, the secrets among
+// them masked), and the rows that came back, the first of them as JSON.
 func (svc *Service) selected(sc *core.Scenario, sel *Selection, where string) {
 	seen := &core.Message{Title: plural(len(sel.Rows), "row")}
 	if len(sel.Rows) > 0 {
@@ -47,7 +48,7 @@ func (svc *Service) selected(sc *core.Scenario, sel *Selection, where string) {
 	}
 	sc.Exchanged(core.Exchange{
 		Peer: svc.Name, Kind: "database",
-		Sent: &core.Message{Title: "select " + sel.Table + " where " + where},
+		Sent: &core.Message{Title: "select " + sel.Table + " where " + secrets.Mask(sc, where)},
 		Seen: seen,
 	})
 }
