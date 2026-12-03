@@ -33,10 +33,11 @@ jobs:
           # (packs/models/core/internal/piperrun/requirements.txt), in a container of their own.
           allow-dependencies-licenses: >-
             pkg:npm/unorm@1.6.0, pkg:pypi/piper-tts@1.2.0,
-            pkg:pub/code_assets, pkg:pub/hooks, pkg:pub/jni, pkg:pub/jni_flutter,
-            pkg:pub/material_color_utilities, pkg:pub/objective_c, pkg:pub/platform,
-            pkg:pub/pub_semver, pkg:pub/record_use, pkg:pub/shared_preferences_android,
-            pkg:pub/shared_preferences_foundation, pkg:pub/vector_math, pkg:pub/yaml
+            pkg:pub/code_assets, pkg:pub/crypto, pkg:pub/hooks, pkg:pub/jni, pkg:pub/jni_flutter,
+            pkg:pub/listen, pkg:pub/material_color_utilities, pkg:pub/objective_c, pkg:pub/platform,
+            pkg:pub/pub_semver, pkg:pub/record_use, pkg:pub/shared_preferences,
+            pkg:pub/shared_preferences_android, pkg:pub/shared_preferences_foundation,
+            pkg:pub/vector_math, pkg:pub/web, pkg:pub/yaml
           # diskcache (GHSA-w8v5-vhqr-4h9v: its cache unpickles what is in its folder; no release
           # fixes it) comes with llama-cpp-python, which needs it, in parcel-support's service
           # (examples/parcel-support/app/uv.lock), which runs its reranker with no cache of it:

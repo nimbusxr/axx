@@ -5,6 +5,6 @@
   "private": true,
   "main": "main.js",
   "devDependencies": {
-    "electron": "45.6.0"
+    "electron": "44.12.0"
   }
 }
