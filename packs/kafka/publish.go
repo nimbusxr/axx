@@ -107,7 +107,7 @@ func loadPayload(sc *core.Scenario, ev *Event, file string) error {
 	if err != nil {
 		return fmt.Errorf("Error reading file: %w", err) //nolint:staticcheck // user-facing message
 	}
-	ev.Payload = string(b)
+	ev.Payload, ev.Tombstone = string(b), false
 	return nil
 }
 
@@ -158,6 +158,9 @@ func setProperty(ev *Event, path string, v any) error {
 }
 
 func parsePayload(ev *Event) (any, error) {
+	if ev.Tombstone {
+		return nil, fmt.Errorf("the kafka event is a tombstone, with no payload: set its payload from a file first")
+	}
 	doc, err := jsonx.Parse(ev.Payload)
 	if err != nil {
 		return nil, fmt.Errorf("the kafka event payload is not JSON: %w", err)
@@ -313,6 +316,10 @@ func (tc *TopicClient) publishAvro(sc *core.Scenario, ev *Event, schemaPath stri
 	if err := needsAvro(tc.producer, tc.Topic); err != nil {
 		return err
 	}
+	if ev.Tombstone {
+		// A serializer writes no value for null, whatever its schema.
+		return tc.produce(sc, ev, nil, published{Schema: schemaPath})
+	}
 	path, err := sc.ResolvePath(schemaPath)
 	if err != nil {
 		return fmt.Errorf("Schema file not found: %s: %w", schemaPath, err) //nolint:staticcheck // user-facing message
@@ -342,6 +349,9 @@ func (tc *TopicClient) publishAvro(sc *core.Scenario, ev *Event, schemaPath stri
 }
 
 func (tc *TopicClient) publishPlain(sc *core.Scenario, ev *Event) error {
+	if ev.Tombstone {
+		return tc.produce(sc, ev, nil, published{})
+	}
 	if tc.producer.Value == serdeAvro {
 		return fmt.Errorf("the %s kafka topic client serializes values with KafkaAvroSerializer: publish with \"is published using schema <file>.avsc\"", tc.Topic)
 	}
@@ -355,10 +365,23 @@ func (tc *TopicClient) produce(sc *core.Scenario, ev *Event, value []byte, info 
 		return err
 	}
 	rec := &kgo.Record{Topic: tc.Topic, Key: key, Value: value, Headers: RecordHeaders(ev.Headers)}
-	if err := tc.check(sc, []byte(ev.Payload), ev.Headers, true); err != nil {
+	if err := tc.Service.CheckContract(sc, tc.sending(ev, key, value), true); err != nil {
 		return err
 	}
-	res, err := tc.prod.ProduceSync(sc.Context(), rec).First()
+	prod := tc.prod
+	if ev.Partition != nil {
+		// The partition the event names, in place of the partitioner's.
+		spec := *tc.producer
+		spec.Partitioner = "manual"
+		if prod, err = producerFor(sc.Suite(), &spec); err != nil {
+			return fmt.Errorf("creating the %s producer: %w", tc.Topic, err)
+		}
+		rec.Partition = *ev.Partition
+	}
+	if ev.Timestamp != nil {
+		rec.Timestamp = *ev.Timestamp
+	}
+	res, err := prod.ProduceSync(sc.Context(), rec).First()
 	if err != nil {
 		return fmt.Errorf("publishing the %s kafka event: %w", tc.Topic, err)
 	}
@@ -371,6 +394,9 @@ func (tc *TopicClient) produce(sc *core.Scenario, ev *Event, value []byte, info 
 	tc.mu.Unlock()
 	tc.published(sc, ev)
 	msg := fmt.Sprintf("published to %s partition %d offset %d", tc.Topic, res.Partition, res.Offset)
+	if ev.Tombstone {
+		msg = "published a tombstone (no value) " + strings.TrimPrefix(msg, "published ")
+	}
 	if info.SchemaID > 0 {
 		msg += fmt.Sprintf(" (schema %d, subject %s)", info.SchemaID, info.Subject)
 	}

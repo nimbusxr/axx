@@ -116,9 +116,17 @@ type TopicClient struct {
 
 // Event is a drafted Kafka event.
 type Event struct {
-	Key       *string
-	Headers   []Header // unique keys, in the order they were first set
-	Payload   string
+	Key     *string
+	Headers []Header // unique keys, in the order they were first set
+	Payload string
+	// Tombstone publishes the event without a value (null), as a compacted
+	// topic's producer deletes its key; Payload is then not sent.
+	Tombstone bool
+	// Partition and Timestamp are the ProducerRecord's, when the event's
+	// metadata sets them: the producer's partitioner and the time of
+	// publishing otherwise.
+	Partition *int32
+	Timestamp *time.Time
 	Published []published
 }
 

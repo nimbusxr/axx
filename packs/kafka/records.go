@@ -28,12 +28,13 @@ type deserializers struct {
 // value's toString() (for Avro, GenericData's rendering of the record) and
 // the header values as strings.
 type decoded struct {
-	Key      *string
-	KeyErr   string
-	Value    *string
-	ValueErr string
-	SchemaID int
-	Headers  []Header
+	Key         *string
+	KeyErr      string
+	KeySchemaID int
+	Value       *string
+	ValueErr    string
+	SchemaID    int
+	Headers     []Header
 
 	docOnce sync.Once
 	doc     any
@@ -74,7 +75,7 @@ func (d *deserializers) decode(ctx context.Context, r *kgo.Record) (_ *decoded, 
 	out := &decoded{}
 	var err error
 	var t1, t2 bool
-	out.Key, _, t1, err = d.one(ctx, d.key, r.Key)
+	out.Key, out.KeySchemaID, t1, err = d.one(ctx, d.key, r.Key)
 	if err != nil {
 		out.KeyErr = err.Error()
 	}
@@ -115,6 +116,15 @@ func (d *deserializers) one(ctx context.Context, kind serde, b []byte) (text *st
 	}
 	str := avrojson.ObjectString(s, v)
 	return &str, id, false, nil
+}
+
+// wireID is the schema ID bytes a (de)serializer of kind wrote name, in the
+// Confluent wire format: 0 for bytes in no schema.
+func wireID(kind serde, b []byte) int {
+	if !kind.registered() || len(b) < 5 || b[0] != 0 {
+		return 0
+	}
+	return int(binary.BigEndian.Uint32(b[1:5]))
 }
 
 // javaString is new String(bytes, UTF_8): malformed input becomes U+FFFD.
@@ -160,16 +170,17 @@ func containsValue(vs []*string, v *string) bool {
 
 // recordInfo is a record as world values and failure reports show it.
 type recordInfo struct {
-	Topic     string       `json:"topic"`
-	Partition int32        `json:"partition"`
-	Offset    int64        `json:"offset"`
-	Timestamp string       `json:"timestamp,omitempty"`
-	Key       *string      `json:"key"`
-	Headers   []headerInfo `json:"headers,omitempty"`
-	Value     any          `json:"value"`
-	SchemaID  int          `json:"schemaId,omitempty"`
-	Error     string       `json:"error,omitempty"`
-	Mismatch  string       `json:"mismatch,omitempty"`
+	Topic       string       `json:"topic"`
+	Partition   int32        `json:"partition"`
+	Offset      int64        `json:"offset"`
+	Timestamp   string       `json:"timestamp,omitempty"`
+	Key         *string      `json:"key"`
+	Headers     []headerInfo `json:"headers,omitempty"`
+	Value       any          `json:"value"`
+	KeySchemaID int          `json:"keySchemaId,omitempty"`
+	SchemaID    int          `json:"schemaId,omitempty"`
+	Error       string       `json:"error,omitempty"`
+	Mismatch    string       `json:"mismatch,omitempty"`
 }
 
 type headerInfo struct {
@@ -180,7 +191,7 @@ type headerInfo struct {
 // info describes a record; limit truncates long values (0: no limit).
 func info(r *record, d *decoded, limit int) recordInfo {
 	out := recordInfo{
-		Topic: r.Topic, Partition: r.Partition, Offset: r.Offset, Key: d.Key, SchemaID: d.SchemaID,
+		Topic: r.Topic, Partition: r.Partition, Offset: r.Offset, Key: d.Key, KeySchemaID: d.KeySchemaID, SchemaID: d.SchemaID,
 		Error: strings.TrimSpace(d.KeyErr + " " + d.ValueErr),
 	}
 	if !r.Timestamp.IsZero() {

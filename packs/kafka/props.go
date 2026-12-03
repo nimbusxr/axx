@@ -44,6 +44,10 @@ const (
 	serdeAvro
 )
 
+// registered says the (de)serializer writes the Confluent wire format,
+// naming a schema of the Schema Registry.
+func (s serde) registered() bool { return s == serdeAvro }
+
 func (s serde) String() string {
 	switch s {
 	case serdeBytes:
@@ -97,7 +101,7 @@ type clientSpec struct {
 	DeliveryTimeout time.Duration
 	Retries         *int
 	MaxInFlight     int
-	Partitioner     string // "", roundrobin, sticky
+	Partitioner     string // "", roundrobin, sticky, manual, or a class a pack registered
 	// Consumer.
 	OffsetReset    string // earliest, latest
 	ReadCommitted  bool
@@ -473,9 +477,9 @@ func buildProps() []propDef {
 		},
 		{
 			Key: "partitioner.class", Roles: roleProducer, Values: partitioners, Default: defaultPartitioner,
-			Takes: "how records are spread over the partitions: by the key's murmur2 hash (`DefaultPartitioner`), in turn (`RoundRobinPartitioner`) or a batch at a time (`UniformStickyPartitioner`); other classes fail the step",
+			Takes: "how records are spread over the partitions: by the key's murmur2 hash (`DefaultPartitioner`), in turn (`RoundRobinPartitioner`), a batch at a time (`UniformStickyPartitioner`), or by a class of the project's, which a pack of the project registers with its Go counterpart (`kafka.RegisterPartitioner`); any other class fails the step",
 			Set: func(c *clientSpec, v string) error {
-				switch strings.TrimSpace(v) {
+				switch class := strings.TrimSpace(v); class {
 				case "", defaultPartitioner:
 					c.Partitioner = ""
 				case roundRobinPartitoner:
@@ -483,7 +487,10 @@ func buildProps() []propDef {
 				case uniformStickyPart:
 					c.Partitioner = "sticky"
 				default:
-					return fmt.Errorf("partitioner class %s cannot run in axx (supported: DefaultPartitioner, RoundRobinPartitioner, UniformStickyPartitioner)", v)
+					if _, ok := registeredPartitioner(class); !ok {
+						return unknownPartitioner(class)
+					}
+					c.Partitioner = class
 				}
 				return nil
 			},

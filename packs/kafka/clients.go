@@ -133,10 +133,20 @@ func producerOpts(c *clientSpec, resolve func(string) (string, error)) ([]kgo.Op
 		opts = append(opts, kgo.RecordRetries(*c.Retries))
 	}
 	switch c.Partitioner {
+	case "":
 	case "roundrobin":
 		opts = append(opts, kgo.RecordPartitioner(kgo.RoundRobinPartitioner()))
 	case "sticky":
 		opts = append(opts, kgo.RecordPartitioner(kgo.StickyPartitioner()))
+	case "manual":
+		// The partition an event's metadata names.
+		opts = append(opts, kgo.RecordPartitioner(kgo.ManualPartitioner()))
+	default:
+		p, err := kgoPartitioner(c.Partitioner)
+		if err != nil {
+			return nil, err
+		}
+		opts = append(opts, kgo.RecordPartitioner(p))
 	}
 	return opts, nil
 }

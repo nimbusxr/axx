@@ -44,6 +44,25 @@ type Message struct {
 	Name string
 	// Sent tells a message the scenario sends from one a check found.
 	Sent bool
+	// NoPayload says the message has no body at all, which a Kafka
+	// tombstone is: its payload is not checked, its key and headers are.
+	NoPayload bool
+	// Key is a Kafka record's key as text (a key in a schema as its JSON),
+	// nil for a record without one.
+	Key *string
+	// Kafka is what a Kafka record says besides its key, which the
+	// contract's Kafka bindings check; nil for other protocols.
+	Kafka *KafkaRecord
+}
+
+// KafkaRecord is what the Kafka bindings of a contract check of a record.
+type KafkaRecord struct {
+	// Partition is the partition it is on, or -1 before it is published to
+	// one the producer picks.
+	Partition int32
+	// KeySchemaID and ValueSchemaID are the Schema Registry IDs its key and
+	// value name in the Confluent wire format, 0 for none.
+	KeySchemaID, ValueSchemaID int
 }
 
 // URLAddresses are the addresses of a WebSocket's or an event stream's

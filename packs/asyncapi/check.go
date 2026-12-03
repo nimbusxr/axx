@@ -196,7 +196,7 @@ func (msg *message) check(m contract.Message) []finding {
 		}}
 	}
 	var out []finding
-	if msg.payload != nil {
+	if msg.payload != nil && !m.NoPayload {
 		out = append(out, msg.payload.check("payload", m.Payload, firstOf(m.ContentType, msg.contentType))...)
 	}
 	if msg.headers != nil && msg.headers.json != nil {

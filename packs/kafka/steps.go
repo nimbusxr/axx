@@ -298,6 +298,54 @@ func steps() []core.StepDef {
 			},
 		},
 		{
+			ID: "kafka.event.payload.null", Keyword: "Given",
+			Expr: "the[[ {ordinal} ordered]] {word} kafka event payload is null" + serviceSuffix,
+			Doc: "Make a drafted event a tombstone: it is published without a value, as a compacted topic's producer deletes its key.\n\n" +
+				"- Its key and headers are sent as set; a publish step with a schema writes no value either, as Confluent's serializers write none for null.\n" +
+				"- A payload set from a file afterwards makes it an event with a payload again.\n" +
+				"- The contract checks a tombstone's key and headers, not a payload.\n" +
+				"- " + ordinalDoc,
+			Examples: []string{
+				"Given the parcel-state kafka event payload is null",
+				"Given the 2nd ordered parcel-state kafka event payload is null on the events kafka service",
+			},
+			Run: func(sc *core.Scenario, a core.Args) error {
+				tc, ev, err := eventAndClient(sc, a, 0, 1, 2)
+				if err != nil {
+					return err
+				}
+				tc.mu.Lock()
+				ev.Tombstone = true
+				tc.mu.Unlock()
+				return nil
+			},
+		},
+		{
+			ID: "kafka.event.metadata", Keyword: "Given", Arg: core.ArgTable,
+			Expr: "the[[ {ordinal} ordered]] {word} kafka event metadata" + serviceSuffix + " is:",
+			Doc: "Set the partition or the timestamp of a drafted event, as a ProducerRecord takes them.\n\n" +
+				"- Without a partition, the producer's partitioner picks one; without a timestamp, the event has the time it is published.\n" +
+				"- The broker gives the rest of a record's metadata, which `the {word} kafka event named {word} metadata is:` checks.\n" +
+				"- " + ordinalDoc,
+			Table: metadataTable(true),
+			Examples: []string{
+				"Given the depot-scans kafka event metadata is:\n" +
+					"  | partition | 2                      |\n" +
+					"  | timestamp | \"2027-03-14T09:30:00Z\" |",
+				"Given the 2nd ordered depot-scans kafka event metadata on the events kafka service is:\n" +
+					"  | timestamp | 1805016600000 |",
+			},
+			Run: func(sc *core.Scenario, a core.Args) error {
+				tc, ev, err := eventAndClient(sc, a, 0, 1, 2)
+				if err != nil {
+					return err
+				}
+				tc.mu.Lock()
+				defer tc.mu.Unlock()
+				return setMetadata(ev, a.Table)
+			},
+		},
+		{
 			ID: "kafka.event.publish.schema", Keyword: "When",
 			Expr: "the[[ {ordinal} ordered]] {word} kafka event is published using schema {filepath}" + serviceSuffix,
 			Doc: "Publish a drafted event as Confluent Avro, with an `.avsc` schema file.\n\n" +
@@ -415,6 +463,39 @@ func steps() []core.StepDef {
 				}
 				return consume(sc, a, 2, false, func(l *label) error {
 					l.Headers = append(l.Headers, hs...)
+					return nil
+				})
+			},
+		},
+		{
+			ID: "kafka.consumed.metadata", Keyword: "Then", Arg: core.ArgTable,
+			Expr: "the {word} kafka event named {word} metadata" + serviceSuffix + " is:",
+			Doc: "Expect the metadata of the label's record: its partition, offset, timestamp and the rest of what Java's ConsumerRecord says of it, " +
+				"and the schema IDs of the Confluent wire format.\n\n" +
+				"- `serializedValueSize` `-1` expects a tombstone.\n" + consumeDoc,
+			Table: metadataTable(false),
+			Examples: []string{
+				"Then the depot-scans kafka event named scanned metadata is:\n" +
+					"  | partition     | 2          |\n" +
+					"  | timestampType | CreateTime |",
+				"Then the parcel-state kafka event named deleted metadata on the events kafka service is:\n" +
+					"  | serializedValueSize | -1 |",
+			},
+			Run: func(sc *core.Scenario, a core.Args) error {
+				pairs, err := a.Table.Pairs()
+				if err != nil {
+					return err
+				}
+				var ms []metadataMatcher
+				for _, p := range pairs {
+					m, err := newMetadataMatcher(p.Key, p.Value, p.Null)
+					if err != nil {
+						return err
+					}
+					ms = append(ms, m)
+				}
+				return consume(sc, a, 2, false, func(l *label) error {
+					l.Metadata = append(l.Metadata, ms...)
 					return nil
 				})
 			},
