@@ -65,14 +65,17 @@
 			el.innerHTML = '<div class="ed pane"><div class="ed-bar pane-bar"><i></i><i></i><i></i><span class="ed-tab pane-tab"></span><span class="ed-path pane-path"></span></div><div class="ed-body"><div class="ed-lines"></div></div></div>';
 		},
 		render(el, state) {
-			// The last file a step the video has shown read, and how far that
-			// step has played.
-			let file = null, progress = 1;
+			// The last file a step the video has shown read, how far that
+			// step has played, and since when the file shows.
+			let file = null, progress = 1, since = 0;
+			const began = {};
 			for (const seg of state.timeline.segments) {
 				if (seg.kind !== 'step' || seg.start > state.t) continue;
+				if (!(seg.step in began)) began[seg.step] = seg.start + (seg.lead || 0);
 				for (const x of acts(state.take.steps[seg.step])) {
 					if (!holdsFiles(x.kind) || !x.seen || !x.seen.body) continue;
 					file = x;
+					since = began[seg.step];
 					const lead = seg.lead || 0, span = seg.end - seg.start - lead;
 					progress = span > 0 ? Math.max(0, Math.min(1, (state.t - seg.start - lead) / span)) : 1;
 				}
@@ -84,11 +87,20 @@
 			el.querySelector('.ed-tab').textContent = name.split('/').pop();
 			el.querySelector('.ed-path').textContent = name.includes('/') ? name.slice(0, name.lastIndexOf('/')) : '';
 			// Its letters are as large as lets the file show whole, down to a
-			// size that still reads; a longer file scrolls as its step plays.
+			// size that still reads; a longer file scrolls as its step plays,
+			// or shows a page at a time, each for the pace's page seconds (the
+			// cut holds the step for them).
 			const fits = 34, shown = Math.min(lines.length, fits);
 			ed.style.setProperty('--lines', String(Math.max(18, shown)));
 			const width = String(lines.length).length;
-			const first = lines.length > fits ? Math.round((lines.length - fits) * Math.min(1, Math.max(0, (progress - 0.15) / 0.7))) : 0;
+			const page = state.timeline.page || 0;
+			let first = lines.length > fits ? Math.round((lines.length - fits) * Math.min(1, Math.max(0, (progress - 0.15) / 0.7))) : 0;
+			if (page > 0 && lines.length > fits) {
+				// The last page is a whole one, the file's last lines, as a
+				// pager ends: never a few lines in an empty window.
+				const pages = Math.ceil(lines.length / fits);
+				first = Math.min(lines.length - fits, fits * Math.max(0, Math.min(pages - 1, Math.floor((state.t - since) / page))));
+			}
 			el.querySelector('.ed-lines').innerHTML = lines.slice(first, first + fits).map((html, i) =>
 				'<div class="ed-line"><span class="ed-no">' + String(first + i + 1).padStart(width, ' ') + '</span><span class="ed-code">' + (html || ' ') + '</span></div>').join('');
 		},

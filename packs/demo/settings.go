@@ -72,6 +72,7 @@ type Settings struct {
 		Screen   float64 `json:"screen,omitempty"`
 		Card     float64 `json:"card,omitempty"`
 		End      float64 `json:"end,omitempty"`
+		Page     float64 `json:"page,omitempty"`
 	} `json:"pace,omitzero"`
 
 	// footage is the folder a take's pictures are in: its own.
@@ -182,7 +183,7 @@ func (s Settings) pace() Pace {
 	for _, v := range []struct {
 		set float64
 		to  *float64
-	}{{s.Pace.Read, &p.Read}, {s.Pace.Word, &p.Word}, {s.Pace.Exchange, &p.Exchange}, {s.Pace.Check, &p.Check}, {s.Pace.Screen, &p.Screen}, {s.Pace.Card, &p.Card}, {s.Pace.End, &p.End}} {
+	}{{s.Pace.Read, &p.Read}, {s.Pace.Word, &p.Word}, {s.Pace.Exchange, &p.Exchange}, {s.Pace.Check, &p.Check}, {s.Pace.Screen, &p.Screen}, {s.Pace.Card, &p.Card}, {s.Pace.End, &p.End}, {s.Pace.Page, &p.Page}} {
 		if v.set > 0 {
 			*v.to = v.set
 		}
@@ -330,7 +331,8 @@ const configSchema = `{
         "check": {"type": "number", "exclusiveMinimum": 0, "description": "How long a step lasts that sent nothing: a check. Default: 1.8."},
         "screen": {"type": "number", "exclusiveMinimum": 0, "description": "The least a step on a screen lasts. Default: 1.8."},
         "card": {"type": "number", "exclusiveMinimum": 0, "description": "How long a card stays that says no time. Default: 3."},
-        "end": {"type": "number", "exclusiveMinimum": 0, "description": "How long the last picture stays. Default: 2.5."}
+        "end": {"type": "number", "exclusiveMinimum": 0, "description": "How long the last picture stays. Default: 2.5."},
+        "page": {"type": "number", "exclusiveMinimum": 0, "description": "How long each page of a long file (the editor) or a command's long output (the terminal) stays: with it, they show a page at a time, and a step is held long enough for each of its pages. Without it, a long file scrolls as its step plays, and a terminal shows a command's last lines."}
       }
     }
   }
