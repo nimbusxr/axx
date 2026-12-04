@@ -616,7 +616,16 @@ packs:
       word: 0.33  # what each of its words adds (default 0.42)
 ```
 
-`exchange`, `check`, `screen`, `card` and `end` set how long a step that sent something lasts, a step that only checked, the least a step on a screen lasts, a card that says no time, and the last picture. How long a move or an animation takes is its option `for`, which [your project's defaults](#your-projects-defaults) set. The pace is the video's: before an audience the presenter sets it.
+`exchange`, `check`, `screen`, `card` and `end` set how long a step that sent something lasts, a step that only checked, the least a step on a screen lasts, a card that says no time, and the last picture.
+
+A file too long for the editor scrolls as its step plays, and the terminal shows the last lines of a command's long output. To show them a page at a time instead, set `page`, the seconds each page stays. The video then holds a step long enough for each of its pages:
+
+```yaml
+packs:
+  demo:
+    pace:
+      page: 3   # each page of a long file or output stays 3 seconds
+``` How long a move or an animation takes is its option `for`, which [your project's defaults](#your-projects-defaults) set. The pace is the video's: before an audience the presenter sets it.
 
 ## Give it your own look
 

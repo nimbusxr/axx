@@ -1472,3 +1472,66 @@ Feature: f
 		t.Errorf("a card of a background there is not: %v", s.Problems)
 	}
 }
+
+// With a page time, a file or a command's output longer than a page shows for
+// that long a page: the picture holds past the step, as long as its pages need.
+func TestCutHoldsEachPage(t *testing.T) {
+	lines := func(n int) string {
+		var b strings.Builder
+		for i := range n {
+			fmt.Fprintf(&b, "line %d\n", i+1)
+		}
+		return b.String()
+	}
+	take := &Take{Steps: []TakeStep{
+		{
+			Keyword: "When", Text: "the axx command is run", Line: 3, Pack: "cli", Status: "passed", Start: 0, End: 1,
+			Exchanges: []core.Exchange{{
+				Peer: "axx", Kind: "command", Sent: &core.Message{Title: "axx vela generate"},
+				Seen: &core.Message{Title: "exit code 0", MediaType: "text/plain", Body: lines(60)},
+			}},
+		},
+		{
+			Keyword: "Then", Text: "the compose.yaml file contains \"db\"", Line: 4, Pack: "files", Status: "passed", Start: 1, End: 1.1,
+			Exchanges: []core.Exchange{{Peer: "example", Kind: "folder", Seen: &core.Message{Title: "compose.yaml", Body: lines(91)}}},
+		},
+		{Keyword: "And", Text: "the axx command's exit code is 0", Line: 5, Pack: "cli", Status: "passed", Start: 1.1, End: 1.2},
+	}}
+	pace := DefaultPace
+	pace.Page = 3
+	tl := Cut(take, nil, pace)
+	if tl.Page != 3 {
+		t.Errorf("the timeline's page: %v", tl.Page)
+	}
+	// From when each text shows to when the next step begins.
+	shown := func(step int, from float64) float64 {
+		end := 0.0
+		for _, seg := range tl.Segments {
+			if seg.Step == step || (seg.Kind == "hold" && end > 0 && seg.Start == end) {
+				end = seg.End
+			}
+		}
+		return end - from
+	}
+	var cmd, file Segment
+	for _, seg := range tl.Segments {
+		switch {
+		case seg.Kind == "step" && seg.Step == 0:
+			cmd = seg
+		case seg.Kind == "step" && seg.Step == 1:
+			file = seg
+		}
+	}
+	// 61 lines of a terminal are 2 pages, shown once the command answered;
+	// 91 of a file 3, from the step's start.
+	if got := shown(0, cmd.Start+0.62*(cmd.End-cmd.Start)); got < 2*3-0.001 {
+		t.Errorf("the command's output shows for %v, want 6 seconds: %+v", got, tl.Segments)
+	}
+	if got := shown(1, file.Start); got < 3*3-0.001 {
+		t.Errorf("the file shows for %v, want 9 seconds: %+v", got, tl.Segments)
+	}
+	// Without a page time, nothing is held for them.
+	if Cut(take, nil, DefaultPace).Duration >= tl.Duration {
+		t.Error("the pages held nothing")
+	}
+}

@@ -3,9 +3,12 @@ package demo
 import (
 	"cmp"
 	"math"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
+
+	"github.com/nimbusxr/axx/core"
 )
 
 // The cut is the video's timeline: what the picture shows at each moment, made
@@ -24,6 +27,10 @@ type Timeline struct {
 	// Beats are where a presenter stops: the start of each subtitle and
 	// each card.
 	Beats []float64 `json:"beats"`
+	// Page is how long each page of a long file or command output stays in
+	// the editor and the terminal, which then page instead of scrolling (the
+	// pace's page): 0 scrolls.
+	Page float64 `json:"page,omitempty"`
 	// Marks are what cues write in the diagram's boxes, each from its
 	// moment on.
 	Marks []Mark `json:"marks,omitempty"`
@@ -256,6 +263,11 @@ type Pace struct {
 	// Screen is the least a step on a screen lasts: what it did stays that
 	// long to be seen.
 	Screen float64
+	// Page is how long each page of a long file (the editor) or a command's
+	// long output (the terminal) stays, which then show a page at a time: a
+	// step whose text takes more than a page is held long enough for each.
+	// 0 scrolls a file as its step plays, and shows a command's last lines.
+	Page float64
 	// Live cuts a show before an audience, whose time is the presenter's:
 	// the directions that set a video's time do nothing, nothing is held to
 	// be read, and the timeline goes as far as the run has come. Entered is
@@ -284,6 +296,9 @@ func Cut(take *Take, script *Script, pace Pace) *Timeline {
 // style: its look, and how its camera moves where the cues say nothing.
 func CutWith(take *Take, script *Script, pace Pace, style Style) *Timeline {
 	tl := &Timeline{Segments: []Segment{}, Subtitles: []Subtitle{}, Beats: []float64{}}
+	if !pace.Live {
+		tl.Page = pace.Page
+	}
 	// [auto] in the file has the video add gentle animations of its own: a
 	// glide where the scene changes, and a blur as each card comes and goes.
 	switch {
@@ -808,6 +823,11 @@ func CutWith(take *Take, script *Script, pace Pace, style Style) *Timeline {
 			if lasts >= 0 {
 				dur = lasts
 			}
+			// A text of several pages stays for each: past the step, the
+			// picture holds as long as its last pages need.
+			if pace.Page > 0 && !pace.Live {
+				pause += pagesHeld(st, dur, pause, pace.Page)
+			}
 		}
 		if dur > 0 {
 			seg := Segment{Kind: "step", Start: t, End: t + dur, Step: i, From: from, To: to, Show: shows, Directions: own, Diagrams: slices.Clone(diagram), As: as, Flows: flows, HoldResponse: holdResponse, Camera: cam, Window: window}
@@ -1147,4 +1167,63 @@ func splitAt(tl *Timeline, at float64) {
 		tl.Segments = slices.Insert(slices.Delete(tl.Segments, i, i+1), i, first, second)
 		return
 	}
+}
+
+// pageLines is how many lines a page of the editor or of the terminal shows
+// (modules/editor, modules/terminal).
+const pageLines = 34
+
+// holdsFiles says an exchange is a file a step read, which the editor shows:
+// a folder's, a bucket's, a container's.
+var holdsFiles = regexp.MustCompile(`folder|bucket|container`)
+
+// pagedText is the longest text of a step that the editor or the terminal
+// shows, in lines, and how much of the step is left once it shows: a file
+// shows as the step begins, and a command's output once the command is typed
+// and has answered, as the stage plays it (stage.js, happening).
+func pagedText(st TakeStep) (lines int, left float64) {
+	var acts []core.Exchange
+	for _, x := range st.Exchanges {
+		if x.Sent != nil || x.Seen != nil {
+			acts = append(acts, x)
+		}
+	}
+	for k, x := range acts {
+		if x.Seen == nil || x.Seen.Body == "" {
+			continue
+		}
+		n, from := strings.Count(strings.TrimRight(x.Seen.Body, "\n"), "\n")+1, 0.0
+		switch {
+		case x.Kind == "command":
+			// The command's line over what it printed, and how it ended
+			// where that was not well.
+			n++
+			if x.Seen.Title != "exit code 0" {
+				n++
+			}
+			back := 0.36
+			if x.Sent != nil {
+				back = 0.62
+			}
+			from = (float64(k) + back) / float64(len(acts))
+		case holdsFiles.MatchString(x.Kind):
+		default:
+			continue
+		}
+		if n > lines {
+			lines, left = n, 1-from
+		}
+	}
+	return lines, left
+}
+
+// pagesHeld is how much longer than its pause the picture holds after a step
+// whose text takes pages, so that each page shows for page seconds.
+func pagesHeld(st TakeStep, dur, pause, page float64) float64 {
+	lines, left := pagedText(st)
+	pages := (lines + pageLines - 1) / pageLines
+	if pages < 2 {
+		return 0
+	}
+	return max(0, float64(pages)*page-(dur*left+pause))
 }

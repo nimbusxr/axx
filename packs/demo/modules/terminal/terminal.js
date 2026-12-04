@@ -55,6 +55,17 @@
 		return [line(first, failed ? 'failed' : 'status')].concat(body ? body.split('\n').map((l) => line(l, 'body', language)) : []);
 	}
 
+	// When what an exchange printed comes into the picture: its step's
+	// time, from its lead, as the stage plays its exchanges one after
+	// another, each answering once it is sent (stage.js, happening).
+	function printedAt(state, i, x) {
+		const segs = state.timeline.segments.filter((s) => s.kind === 'step' && s.step === i);
+		if (!segs.length) return state.t;
+		const start = segs[0].start + (segs[0].lead || 0), span = segs[segs.length - 1].end - start;
+		const list = acts(state.take.steps[i]), k = Math.max(0, list.indexOf(x));
+		return start + (span * (k + (x.sent ? 0.62 : 0.36))) / list.length;
+	}
+
 	axxStage.scene('terminal', {
 		mount(el, state) {
 			el.innerHTML = '<div class="term pane"><div class="term-bar pane-bar"><i></i><i></i><i></i><span class="pane-tab"></span></div><div class="term-body"><pre class="term-lines"></pre></div></div>';
@@ -64,6 +75,7 @@
 			const take = state.take, now = state.now;
 			const out = [];
 			let lastBlock = 0; // how many lines the last command and what it printed take
+			let blockFrom = 0, blockAt = null; // where it starts in the lines, and when what it printed shows
 			const prompt = '<span class="t-prompt">$</span> ';
 			// A line of a command, as far as it shows: a remark is one, and
 			// anything else has a shell's colors.
@@ -100,6 +112,8 @@
 						typed(lines, x.sent ? Math.ceil(length * Math.min(1, now.phase / 0.3)) : length, !!now.seen);
 						if (now.seen) printed(x, now.failed);
 						lastBlock = out.length - from;
+						blockFrom = from;
+						blockAt = now.seen ? printedAt(state, seg.step, x) : null;
 						break;
 					}
 					// One whose time has not come within the step that plays.
@@ -108,6 +122,8 @@
 					// What came back, unless it is still held for the step after.
 					if (x !== now.kept || now.answered) printed(x, step.status !== 'passed');
 					lastBlock = out.length - from;
+					blockFrom = from;
+					blockAt = printedAt(state, seg.step, x);
 					out.push('');
 				}
 			}
@@ -118,7 +134,19 @@
 			const small = lastBlock > 20;
 			el.querySelector('.term').classList.toggle('dense', small);
 			const rows = small ? 34 : 22;
-			el.querySelector('.term-lines').innerHTML = out.slice(-rows).join('\n');
+			let shown = out.slice(-rows);
+			// What a command printed past a screen shows a page at a time, each
+			// for the pace's page seconds (the cut holds the step for them),
+			// from its first: a terminal paged through, rather than its end.
+			const page = state.timeline.page || 0;
+			if (page > 0 && lastBlock > rows && blockAt !== null) {
+				// The last page is the terminal's last lines, as before: a whole
+				// screen, never a few lines at the bottom of an empty one.
+				const pages = Math.ceil(lastBlock / rows);
+				const k = Math.max(0, Math.min(pages - 1, Math.floor((state.t - blockAt) / page)));
+				if (k < pages - 1) shown = out.slice(blockFrom + k * rows, blockFrom + (k + 1) * rows);
+			}
+			el.querySelector('.term-lines').innerHTML = shown.join('\n');
 		},
 	});
 })();
