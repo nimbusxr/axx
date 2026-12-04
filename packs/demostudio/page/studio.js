@@ -15,7 +15,7 @@
 	const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
 	const stage = $('stage');
 	// sel is what is picked (see kinds below); at where the video is.
-	let state = null, sel = null, at = { t: 0, playing: false, duration: 0 }, typing = 0, zoom = 1, replaying = null, recording = null, writing = 0, clip = null;
+	let state = null, sel = null, at = { t: 0, playing: false, duration: 0 }, typing = 0, zoom = 1, replaying = null, recording = null, writing = 0, clip = null, taken = 0;
 	const stored = (key, otherwise) => { try { return { ...otherwise, ...JSON.parse(localStorage.getItem(key) || '{}') }; } catch (e) { return otherwise; } };
 	const store = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) { /* not kept */ } };
 	// What the person chose, kept in this browser: whether what changed plays
@@ -341,6 +341,7 @@
 
 	// take shows the demo as the studio has it now.
 	function take(next, quiet) {
+		taken++;
 		const changed = !state || next.version !== state.version;
 		state = next;
 		// A cue of words alone comes with no directions, and a motion with no
@@ -2269,8 +2270,11 @@
 	// the studio looks, and shows it.
 	setInterval(async () => {
 		if (typing || press || writing || recording || document.hidden) return;
+		// An answer that comes after the answer to a change is from before
+		// it: what the studio shows is newer.
+		const asked = taken;
 		const res = await ask('state').catch(() => null);
-		if (!res || !res.state || !state || writing) return;
+		if (!res || !res.state || !state || writing || taken !== asked) return;
 		if (res.state.version !== state.version) return take(res.state);
 		if (JSON.stringify(res.state.video) !== JSON.stringify(state.video)) { state.video = res.state.video; video(); }
 	}, 1200);

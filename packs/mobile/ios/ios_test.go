@@ -857,3 +857,49 @@ func TestAFieldThatDidNotTakeItsKeysIsTypedIntoAgain(t *testing.T) {
 		})
 	}
 }
+
+// Keys that went to the field typed into before, where the keyboard stayed because the tap on the
+// field meant was not taken, are taken out of it again: the field before gets its own text back,
+// and the field meant is typed into again. On CI's Mac the couriers' PIN went into the "Courier
+// ID" field ("CR-LEJ-124711"), and the sign-in was refused.
+func TestKeysThatWentToTheFieldBeforeAreTakenBack(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		first, second [2]string // a field and what is typed into it, in order
+	}{
+		{"a password's keys in the field before", [2]string{"Courier ID", "CR-LEJ-12"}, [2]string{"PIN", "4711"}},
+		{"keys in a password field before", [2]string{"PIN", "4711"}, [2]string{"Courier ID", "CR-LEJ-12"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app := courier(t)
+			h := cloudtest.New(t, appcore.Pack(), mobilecore.Pack(), Pack())
+			register(h, app.URL)
+			h.OK("the courier app is launched")
+			h.OK(fmt.Sprintf(`the %q field in the courier app is filled with '%q'`, tc.first[0], tc.first[1]))
+			app.MisdirectTyping(1)
+			h.OK(fmt.Sprintf(`the %q field in the courier app is filled with '%q'`, tc.second[0], tc.second[1]))
+			for _, f := range [][2]string{tc.first, tc.second} {
+				if got := app.Typed(at(t, screens(t), "sign-in", mobilecore.RoleField, f[0])); got != f[1] {
+					t.Errorf("the %q field holds %q, want %q: %v", f[0], got, f[1], app.Commands())
+				}
+			}
+		})
+	}
+	// The keyboard in the wrong field dropped some of the keys too: what it took is their end.
+	t.Run("only the end of the keys in the field before", func(t *testing.T) {
+		app := courier(t)
+		h := cloudtest.New(t, appcore.Pack(), mobilecore.Pack(), Pack())
+		register(h, app.URL)
+		h.OK("the courier app is launched")
+		h.OK(`the "Courier ID" field in the courier app is filled with "CR-LEJ-12"`)
+		app.MisdirectTyping(1)
+		app.DropTyping(1, 2) // what the keyboard took of the PIN, in the wrong field, is its end
+		h.OK(`the "PIN" field in the courier app is filled with '"4711"'`)
+		if got := app.Typed(at(t, screens(t), "sign-in", mobilecore.RoleField, "PIN")); got != "4711" {
+			t.Errorf("the PIN field holds %q: %v", got, app.Commands())
+		}
+		if got := app.Typed(at(t, screens(t), "sign-in", mobilecore.RoleField, "Courier ID")); got != "CR-LEJ-12" {
+			t.Errorf("the Courier ID field holds %q: %v", got, app.Commands())
+		}
+	})
+}

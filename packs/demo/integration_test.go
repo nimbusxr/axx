@@ -548,12 +548,16 @@ func TestAShowsPagesGetPastTheNetworkDroppingThem(t *testing.T) {
 		if _, err := page.Goto(srv.URL + at); err != nil {
 			t.Fatal(err)
 		}
-		ready := `() => window.axxReady === true && new URL(location.href).searchParams.get('again') === '1'`
+		// The page loaded itself again at least once, for the script dropped
+		// here: on CI's runner, where other tests' containers change the
+		// machine's networks, it can lose another on its way, and loads itself
+		// once more for it, as it should (again=2).
+		ready := `() => window.axxReady === true && Number(new URL(location.href).searchParams.get('again')) >= 1`
 		if at == "/presenter" {
 			ready = `() => document.getElementById('beats').children.length > 0`
 		}
 		if _, err := page.WaitForFunction(ready, nil, playwright.PageWaitForFunctionOptions{Timeout: playwright.Float(10000)}); err != nil {
-			got, _ := page.Evaluate(`() => ({ url: location.href, ready: window.axxReady, errors: window.__axxErrors })`)
+			got, _ := page.Evaluate(`() => ({ url: location.href, ready: window.axxReady, errors: window.__axxErrors, lost: window.__axxLost })`)
 			t.Fatalf("%s: the page did not get past a script the network dropped: %v", at, got)
 		}
 		// The connection that follows the show is dropped, and so is each
