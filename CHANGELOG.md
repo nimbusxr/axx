@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.8.5](https://github.com/nimbusxr/axx/compare/v0.8.4...v0.8.5) (2026-12-04)
+
+
+### Features
+
+* axx pack show and the MCP server's config_show list the commands packs add, a project's own packs' too ([#454](https://github.com/nimbusxr/axx/issues/454)) ([400a2ea](https://github.com/nimbusxr/axx/commit/400a2eab7ae31b8edc0b4e01010b5a5381f95e4f))
+* **demo:** pace.page shows a long file or command output a page at a time, and holds each page that long ([#453](https://github.com/nimbusxr/axx/issues/453)) ([5e6cfee](https://github.com/nimbusxr/axx/commit/5e6cfee9a149b00ca8ea8723e893d498f56b4bc0))
+
+
+### Bug Fixes
+
+* **demo-studio:** an answer to the studio's status poll asked before a change and received after it no longer shows the old state ([4250255](https://github.com/nimbusxr/axx/commit/425025548e6d56f06af0b55574c23a08088f0bdf))
+* **mobile-ios:** keys typed into the field before, after a tap on the next field the system cancelled, are taken back out of it ([4250255](https://github.com/nimbusxr/axx/commit/425025548e6d56f06af0b55574c23a08088f0bdf))
+
 ## [0.8.4](https://github.com/nimbusxr/axx/compare/v0.8.3...v0.8.4) (2026-12-03)
 
 
