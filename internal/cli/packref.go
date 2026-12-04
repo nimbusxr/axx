@@ -237,6 +237,8 @@ type PackDetail struct {
 	// StepCount is the pack's number of steps (Steps may leave them out).
 	StepCount int          `json:"stepCount"`
 	Related   []PackSketch `json:"related,omitempty"`
+	// Commands are what the pack adds to axx's command line.
+	Commands []packref.CommandLine `json:"commands,omitempty"`
 }
 
 // Setting is a key of a pack's section in axx.yaml (packs.<name>).
@@ -309,6 +311,12 @@ func renderPackDetail(w io.Writer, d PackDetail) error {
 		fmt.Fprintf(w, "\nSettings (packs.%s in axx.yaml):\n", d.Pack)
 		for _, s := range d.Settings {
 			fmt.Fprintf(w, "  %s  %s\n", s.Key, s.Doc)
+		}
+	}
+	if len(d.Commands) > 0 {
+		fmt.Fprintln(w, "\nCommands (`--help` on each says more):")
+		for _, c := range d.Commands {
+			fmt.Fprintf(w, "  %s  %s\n", strings.TrimSpace(c.Command+" "+c.Args), c.Short)
 		}
 	}
 	fmt.Fprintln(w)

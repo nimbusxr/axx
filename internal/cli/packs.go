@@ -60,6 +60,13 @@ func (a *App) ensurePacks(ctx context.Context, cmd *cobra.Command) error {
 		top = top.Parent()
 	}
 	strict := slices.Contains(commandsNeedingPacks, top.Name()) || cmd.CommandPath() == "axx pack list"
+	// `axx pack show` of a pack axx does not publish shows one of the
+	// project's own, which only an axx built with them has.
+	if args := cmd.Flags().Args(); cmd.CommandPath() == "axx pack show" && len(args) == 1 {
+		if _, published := packset.Lookup(args[0]); !published {
+			strict = true
+		}
+	}
 	needs := strict || (top != cmd.Root() && !slices.Contains(commandsWithoutPacks, top.Name()))
 	switch cmd.CommandPath() {
 	case "axx mcp install":

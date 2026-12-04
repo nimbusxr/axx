@@ -6297,7 +6297,27 @@
             }
           }
         }
-      }
+      },
+      "commands": [
+        {
+          "name": "coverage",
+          "short": "The coverage of the system under test, as runs with coverage measured it",
+          "commands": [
+            {
+              "name": "check",
+              "args": "[folder...]",
+              "short": "Merge the coverage of a run's shards and check it against the minimums",
+              "long": "Read the coverage that runs with coverage wrote (run.json, in the folder each\nwrote its reports to), merge it, write the merged reports, and check them against\nthe minimums axx.yaml sets (packs.coverage-core): exit 6 under one.\n\nThe runs are the shards of one run (axx run --coverage --shard i/n), each once, or\none whole run: every shard of the same scenarios, written by the same axx. A\nshard that ran part of its share (--tags, a path) is refused. Without folders, it\nreads the project's (packs.coverage-core.folder, default .axx/coverage).",
+              "flags": [
+                {
+                  "name": "out",
+                  "usage": "where the merged reports go (default: packs.coverage-core.folder)"
+                }
+              ]
+            }
+          ]
+        }
+      ]
     },
     {
       "name": "coverage-go",
@@ -6707,7 +6727,51 @@
             }
           }
         }
-      }
+      },
+      "commands": [
+        {
+          "name": "demo",
+          "args": "\u003cfile\u003e",
+          "short": "Make a demo of a scenario: a video of what it did, or a live presentation",
+          "long": "Make the demo of a feature file named *.demo.feature.\n\naxx runs the file's scenario as `axx run` does, against the project's\nservices, and keeps what the run did as a take. From the take and the file's\ncues (comments that start with \"demo:\") it makes a demo video: a step on a\nscreen shows the screen, and any other step a diagram of what it sent and what\ncame back. A scenario that does not pass makes no video.\n\n--recut makes the video again from the last take, without a run: after a\nchange to the subtitles, the directions or the look.\n\n--present presents the demo live, before an audience, instead. A page opens for the screen\nthe audience sees, and the scenario runs as you go on: forward (the right\narrow, a clicker) shows the next subtitle and runs its steps, back shows again\nwhat was shown and undoes nothing. The directions that set a video's time do\nnothing there. When a step fails, the audience sees nothing of it until you\nsay what to do, on the presenter's page or with a key: try the step once more\n(r), play on from the last take (t), with \"recorded\" in a corner, or start\nagain from the top (0). --recorded shows the last take and runs nothing.\n\nThe video and the take are in .axx/demo, in a folder named after the file.",
+          "flags": [
+            {
+              "name": "recut",
+              "usage": "make the video again from the last take, without running the scenario",
+              "bool": true
+            },
+            {
+              "name": "present",
+              "usage": "present the demo live instead of making its video: the scenario runs as you go on, a subtitle at a time",
+              "bool": true
+            },
+            {
+              "name": "recorded",
+              "usage": "with --present, show the last take and run nothing",
+              "bool": true
+            },
+            {
+              "name": "no-open",
+              "usage": "with --present, print the show's addresses and open no browser",
+              "bool": true
+            },
+            {
+              "name": "out",
+              "short": "o",
+              "usage": "where to write the video (default: .axx/demo/\u003cname\u003e/\u003cname\u003e.mp4)"
+            },
+            {
+              "name": "profile",
+              "usage": "the profile of axx.yaml to run with"
+            },
+            {
+              "name": "studio",
+              "usage": "open the demo in the studio: watch its last run, and change how it is told, each change written into the feature file",
+              "bool": true
+            }
+          ]
+        }
+      ]
     },
     {
       "name": "demo-studio",
@@ -6853,7 +6917,88 @@
             "description": "The folder a run's evidence goes to, in the project: run.json (default .axx/controls)."
           }
         }
-      }
+      },
+      "commands": [
+        {
+          "name": "controls",
+          "short": "The controls a project is required to cover, and what covers each",
+          "commands": [
+            {
+              "name": "list",
+              "args": "[word...]",
+              "short": "The frameworks and lists this project has, or the controls that mention some words",
+              "long": "Without words, list the frameworks whose controls the project's scenarios can\nclaim, with the word their tags start with, and the lists of controls it can\nrequire (packs.controls-core.require), those it requires marked.\n\nWith words, list the controls that mention every one of them, in their ID, their\ntitle or their text: axx controls list password length. Each is shown as a tag\nnames it, so the tag is that with an @ in front."
+            },
+            {
+              "name": "show",
+              "args": "\u003ccontrol\u003e",
+              "short": "One control: what it requires, which scenarios claim it, and how it stands",
+              "long": "Show a control, named as a tag names it (asvs:6.2.1, with or without the @): what\nit requires, in its framework's words; the list that requires it; and how it stood\nin the last run, with the scenarios that claim it, what other sources say of it\nand the exception recorded for it.",
+              "flags": [
+                {
+                  "name": "require",
+                  "usage": "a list of controls to go by, in place of the project's (packs.controls-core.require): a list a pack carries, or a file; repeat it for several",
+                  "repeated": true
+                },
+                {
+                  "name": "exceptions",
+                  "usage": "a file of the exceptions that count, in place of the project's: its own are then shown as asked for, and not counted"
+                }
+              ]
+            },
+            {
+              "name": "report",
+              "args": "[evidence...]",
+              "short": "Every control with what covers it, in a format of your choice",
+              "long": "Write the report of the controls: each required control with how it stands and\nwhat covers it, the scenarios that claim it, what other sources say of it and the\nexception recorded for it; then the controls that are covered and in no required\nlist.\n\nThe evidence is what runs wrote (run.json; name the files, or the folders they are\nin) and files of what covers controls elsewhere. Without any, it is the project's\nown last run (packs.controls-core.folder, default .axx/controls). Several runs are\ntaken together, as the shards of one are.\n\n--format is text (the default), markdown, csv or json, or a format one of the\nproject's packs adds, such as oscal (controls-oscal).",
+              "flags": [
+                {
+                  "name": "format",
+                  "short": "f",
+                  "usage": "the report's format: text, markdown, csv, json, or one a pack adds",
+                  "default": "text"
+                },
+                {
+                  "name": "out",
+                  "short": "o",
+                  "usage": "write the report to a file instead of standard output"
+                },
+                {
+                  "name": "require",
+                  "usage": "a list of controls to go by, in place of the project's (packs.controls-core.require): a list a pack carries, or a file; repeat it for several",
+                  "repeated": true
+                },
+                {
+                  "name": "exceptions",
+                  "usage": "a file of the exceptions that count, in place of the project's: its own are then shown as asked for, and not counted"
+                }
+              ]
+            },
+            {
+              "name": "check",
+              "args": "[evidence...]",
+              "short": "Fail when a required control is not covered",
+              "long": "Judge the evidence against the lists the project requires, and fail when a\nrequired control is not covered: one that is failing, not covered or partly\nproven, or a tag that names a control its framework has not.\n\nThe evidence is what runs wrote (run.json; name the files, or the folders they are\nin) and files of what covers controls elsewhere. Without any, it is the project's\nown last run. Several runs are taken together: the jobs of a CI run each write\ntheir own, of the scenarios they ran, and one job checks them all:\n\n  axx controls check shard-1/ shard-2/ shard-3/\n\nA control is proven when the runs' scenarios that claim it passed. Runs of\ndifferent commits, or by different versions of axx, are refused.\n\n--require and --exceptions say which lists and exceptions to go by, in place of\nthe project's own settings: a workflow that every repository must pass names the\nones their approver keeps, and then nothing in the project can lower the gate.\n\nIt writes what it judged to a file (--out, default checked.json in\npacks.controls-core.folder) and prints the file's SHA-256, for signing.",
+              "flags": [
+                {
+                  "name": "out",
+                  "short": "o",
+                  "usage": "where what was judged is written (default: checked.json in packs.controls-core.folder)"
+                },
+                {
+                  "name": "require",
+                  "usage": "a list of controls to go by, in place of the project's (packs.controls-core.require): a list a pack carries, or a file; repeat it for several",
+                  "repeated": true
+                },
+                {
+                  "name": "exceptions",
+                  "usage": "a file of the exceptions that count, in place of the project's: its own are then shown as asked for, and not counted"
+                }
+              ]
+            }
+          ]
+        }
+      ]
     },
     {
       "name": "controls-asvs",
@@ -9249,6 +9394,71 @@
           ],
           "arg": "none",
           "since": "0.2.0"
+        }
+      ],
+      "commands": [
+        {
+          "name": "models",
+          "short": "Stub embedded models: models whose answers are their mappings",
+          "long": "Stub the models apps and services run themselves. A stub's directory has its\nmodel's contract (contract.json, which `axx models contract` writes from the real\nmodel) and its mappings (mappings/*.json); `axx models build` writes the stub, a\nmodel the app's test build or test deployment puts where the app gets the real\none.",
+          "commands": [
+            {
+              "name": "contract",
+              "args": "\u003cmodel or API\u003e",
+              "short": "Write a model's contract, what a stub of it keeps to",
+              "long": "Read a model and write its contract: its inputs and outputs, its format's\nversion and its metadata, what an app relies on from the model. A stub keeps to\nit, so the app's runtime loads the stub as it loads the model. An input shaped\nlike an image gets an image layout: check it, and its channels' order (RGB or\nBGR) and resizing (center-crop or stretch). A classifier's contract gives its\ntask and its labels (--task classification --labels labels.txt).\n\nA model the platform gives the app (iOS's Vision, Android's ML Kit, a\nbrowser's Prompt API) has no file to read: name its API instead, and the\ncontract is the API's (axx models contract ios.vision.text). A labeler's\ncontract takes the labels its mappings answer (--labels labels.txt).\n\nThe project keeps the contract in the stub's directory (contract.json): the\nstub is built from it, and no test needs the real model. Models: coreml (.mlmodel, .mlpackage), ctranslate2 (.bin), executorch (.pte), foundation-models (.swift), gguf (.gguf), keras (.keras, .h5), litertlm (.litertlm), mlc (.json, a folder of mlc-chat-config.json), mnn (.mnn), mnn-llm (.json), ncnn (.param), onnx (.onnx), openai-whisper (.pt), openvino (.xml), parakeet (.gguf), piper (.onnx), platform (.axxmodel), pytorch-mobile (.ptl), safetensors (.safetensors, a folder of model.safetensors, a folder of model.safetensors.index.json), savedmodel (.pb, a folder of saved_model.pb), tesseract (.traineddata), tfjs (.json), tflite (.tflite, .lite), torchscript (.pt, .torchscript), whispercpp (.bin). APIs: android.gemini-nano, android.mlkit.image-labeling, android.mlkit.object-detection, android.mlkit.segmentation, android.mlkit.text-recognition, android.speech, ios.foundation-models, ios.private-cloud-compute, ios.speech, ios.vision.animals, ios.vision.classify, ios.vision.humans, ios.vision.person-segmentation, ios.vision.text, macos.foundation-models, macos.private-cloud-compute, macos.speech, macos.vision.animals, macos.vision.classify, macos.vision.humans, macos.vision.person-segmentation, macos.vision.text, web.language-detector, web.language-model, web.proofreader, web.rewriter, web.speech, web.summarizer, web.translator, web.writer, windows.ai.image-description, windows.ai.language-model, windows.ai.object-extractor, windows.ai.text-recognizer, windows.ai.text-rewriter, windows.ai.text-summarizer, windows.ai.text-to-table.",
+              "flags": [
+                {
+                  "name": "out",
+                  "short": "o",
+                  "usage": "the contract's file, like models/photo-check/contract.json (default: print it)"
+                },
+                {
+                  "name": "task",
+                  "usage": "what the model's outputs mean: classification, detection, embedding, segmentation, speech-to-text, text-generation, text-recognition, text-to-speech"
+                },
+                {
+                  "name": "labels",
+                  "usage": "a file of a classifier's labels, one a line, in the order of their scores (a text recognizer's: the characters it reads, its blank an empty line)"
+                },
+                {
+                  "name": "vocab",
+                  "usage": "a file of a text model's WordPiece vocabulary (BERT's vocab.txt), which the contract carries: its input of tokens' ids is matched by text"
+                },
+                {
+                  "name": "input",
+                  "usage": "an input's type and shape, which the model does not say (a TorchScript module's) or which the app gives otherwise: 'name=type[dims]', like 'images=float32[1,3,224,224]' (? for a dimension of any size; quoted, as shells read [ and ?)",
+                  "repeated": true
+                },
+                {
+                  "name": "output",
+                  "usage": "an output's type and shape, as --input gives an input's",
+                  "repeated": true
+                }
+              ]
+            },
+            {
+              "name": "build",
+              "args": "[stub]",
+              "short": "Build a stub, a model of its contract that answers its mappings",
+              "long": "Build the stub in the directory \u003cstub\u003e, from its contract (contract.json) and\nits mappings (mappings/*.json), as a model of the contract's format: the file the\napp's test build or test deployment puts where the app gets the real model. Keep\nit with the app's sources: it is built the same, bit for bit, on every machine.\nA mapping that cannot be used stops the build, named.",
+              "flags": [
+                {
+                  "name": "out",
+                  "short": "o",
+                  "usage": "the stub's file, like app/src/debug/assets/photo-check.tflite (required)"
+                },
+                {
+                  "name": "contract",
+                  "usage": "the contract file (with --mappings, instead of a stub directory)"
+                },
+                {
+                  "name": "mappings",
+                  "usage": "the mappings directory (with --contract)"
+                }
+              ]
+            }
+          ]
         }
       ]
     },

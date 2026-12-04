@@ -40,6 +40,33 @@ type Pack struct {
 	// Settings is the JSON Schema of the pack's section in axx.yaml
 	// (packs.<name>), when it has one.
 	Settings json.RawMessage `json:"settings,omitempty"`
+	// Commands are what the pack adds to axx's command line (axx demo, axx
+	// controls check).
+	Commands []core.Command `json:"commands,omitempty"`
+}
+
+// CommandLine is a command a pack adds, in a line: what is typed, its
+// arguments, and what it does.
+type CommandLine struct {
+	Command string `json:"command"`
+	Args    string `json:"args,omitempty"`
+	Short   string `json:"short"`
+}
+
+// CommandLines are a pack's commands, a line each, a group's own and its
+// subcommands', as they are typed: axx vela generate.
+func CommandLines(commands []core.Command) []CommandLine {
+	var out []CommandLine
+	var walk func(prefix string, cs []core.Command)
+	walk = func(prefix string, cs []core.Command) {
+		for _, c := range cs {
+			path := prefix + " " + c.Name
+			out = append(out, CommandLine{Command: path, Args: c.Args, Short: c.Short})
+			walk(path, c.Commands)
+		}
+	}
+	walk("axx", commands)
+	return out
 }
 
 // Reference is the file go generate writes.

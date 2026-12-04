@@ -358,6 +358,36 @@ Tools: []core.Tool{{
 
 Name a tool after its pack, and describe what it gives and when to use it: agents choose tools by their descriptions. The input is checked against its JSON Schema before `Run`.
 
+## Add a command
+
+A pack can add commands to axx's own: `Commands` in its manifest. An axx built with the pack has them beside its own, as the demo pack has `axx demo`. This one writes a depot's labels for the day:
+
+```go
+Commands: []core.Command{{
+	Name:  "labels",
+	Args:  "<depot>",
+	Short: "Write a depot's labels for the day",
+	Long:  "Writes the labels of every parcel the depot ships today, one ZPL file each, into the folder --out names.",
+	MinArgs: 1, MaxArgs: 1,
+	Flags: []core.Flag{{Name: "out", Short: "o", Usage: "the folder the labels go to", Default: "labels"}},
+	Run: func(call *core.CommandCall) error {
+		labels, err := writeLabels(call.Context, call.Args[0], filepath.Join(call.ProjectDir, call.Flags["out"]))
+		if err != nil {
+			return err
+		}
+		return call.Emit(map[string]any{"labels": labels}, func(w io.Writer) error {
+			_, err := fmt.Fprintf(w, "wrote %d labels\n", len(labels))
+			return err
+		})
+	},
+}},
+```
+
+- **`call.Emit`** gives the command's answer: as data with `--json`, as the text the function writes without.
+- **`call.Settings`** reads the pack's section of axx.yaml, and `call.ProjectDir` is where axx.yaml is.
+- **A command with `Commands` of its own** groups them, like `axx controls check`.
+- **People and agents find it.** `axx pack show <pack>` lists a pack's commands, for one of the project's own too, by its name or its entry in axx-packs.yaml. The MCP server's `config_show` lists every command the project's packs add. `axx <command> --help` says what `Long` says.
+
 ## Run something before or after a command
 
 A pack can run code before or after one of axx's commands, or a command a pack adds: `CommandHooks` in its manifest. This one writes the carriers' rate card the fixtures read, from the rates service's export, before `axx fixtures generate`:

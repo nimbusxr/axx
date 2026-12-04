@@ -271,3 +271,30 @@ func TestPackShowSaysAPackIsExperimental(t *testing.T) {
 		t.Errorf("pack show of a pack that is not: %v\n%s", err, b.String())
 	}
 }
+
+// `axx pack show` shows a pack of the project's own as it shows axx's: by the
+// name its manifest gives or its entry in axx-packs.yaml, with the commands
+// it adds. One of axx's shows its commands too.
+func TestPackShowShowsAProjectsOwnPackAndCommands(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	writeFiles(t, dir, map[string]string{
+		"axx.yaml":              "version: 1\n",
+		"axx-packs.yaml":        "packs: [./command-probe]\n",
+		"command-probe/pack.go": "package probe\n",
+	})
+	for _, name := range []string{"command-probe", "./command-probe"} {
+		out, errOut, code := run(t, "pack", "show", name)
+		if code != int(exitcode.OK) || !strings.Contains(out, "command-probe:") ||
+			!strings.Contains(out, "Commands (`--help` on each says more):\n  axx parcels") || !strings.Contains(out, "axx parcels label <reference>  Write a parcel's label") {
+			t.Errorf("pack show %s: exit %d\n%s\n%s", name, code, out, errOut)
+		}
+	}
+	if _, errOut, code := run(t, "pack", "show", "no-such-pack"); code == int(exitcode.OK) || !strings.Contains(errOut, "neither a pack axx publishes nor one of the project's own") {
+		t.Errorf("a pack that is not there: exit %d\n%s", code, errOut)
+	}
+	out, _, _ := run(t, "pack", "show", "controls-core")
+	if !strings.Contains(out, "  axx controls check [evidence...]  Fail when a required control is not covered") {
+		t.Errorf("pack show of one of axx's packs with commands:\n%s", out)
+	}
+}
