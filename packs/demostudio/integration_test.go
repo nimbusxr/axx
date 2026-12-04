@@ -45,7 +45,7 @@ func TestTheStudioInABrowser(t *testing.T) {
 		safe := `((f) => (a) => { try { return f(a); } catch (e) { return false; } })(` + js + `)`
 		if _, err := page.WaitForFunction(safe, arg); err != nil {
 			// What the page says then: what it saved, and whether it plays.
-			says, _ := page.Evaluate(`() => [document.getElementById('saved').textContent, document.getElementById('play').textContent, document.getElementById('clock').textContent, (document.getElementById('refused') || {}).textContent || '', 'marks: ' + [...document.querySelectorAll('#lanes .blk.mark')].map((b) => b.textContent).join(), 'side: ' + (document.querySelector('#inspector .what') || {}).textContent, (document.querySelector('#inspector .quiet') || {}).textContent, 'pointer in: ' + document.activeElement.tagName, 'box: ' + JSON.stringify((document.querySelector('#inspector textarea') || {}).value), 'errors: ' + window.__errors.join(' ; ')].join(' | ')`)
+			says, _ := page.Evaluate(`() => [document.getElementById('saved').textContent, document.getElementById('play').textContent, document.getElementById('clock').textContent, (document.getElementById('refused') || {}).textContent || '', 'marks: ' + [...document.querySelectorAll('#lanes .blk.mark')].map((b) => b.textContent).join(), 'side: ' + (document.querySelector('#inspector .what') || {}).textContent, (document.querySelector('#inspector .quiet') || {}).textContent, 'pointer in: ' + document.activeElement.tagName, 'box: ' + JSON.stringify((document.querySelector('#inspector textarea') || {}).value), 'cards: ' + [...document.querySelectorAll('#lanes .blk.card')].map((b) => JSON.stringify(b.title)).join(), 'errors: ' + window.__errors.join(' ; ')].join(' | ')`)
 			t.Fatalf("%s: %v\n  the page: %v", what, err, says)
 		}
 	}
@@ -442,6 +442,7 @@ func TestTheStudioInABrowser(t *testing.T) {
 	}
 	file("# demo: [card 3s] Later that day")
 	wait("the card, with no animation", `() => !document.querySelector('#lanes .row[data-row="card"] .blk.move')`, nil)
+	wait("the card's words on its block", `() => !!document.querySelector('#lanes .row[data-row="card"] .blk.card[title="Later that day"]')`, nil)
 	if err := page.Locator(`#lanes .row[data-row="card"] .blk.card[title="Later that day"]`).Click(playwright.LocatorClickOptions{Button: playwright.MouseButtonRight, Position: &playwright.Position{X: 3, Y: 6}}); err != nil {
 		t.Fatal(err)
 	}

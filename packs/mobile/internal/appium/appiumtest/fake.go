@@ -120,6 +120,11 @@ type Server struct {
 	// lighting is how many screenshots a tap the app takes no notice of lights its control up
 	// for (LightUp), and lit how many of them are still to come.
 	lighting, lit int
+
+	// misdirecting is how many more times the keys typed into a field go to the field typed into
+	// before it (MisdirectTyping), where the keyboard stayed; keyboard is that field's XPath.
+	misdirecting int
+	keyboard     string
 }
 
 // Start runs the fake for a test.
@@ -300,6 +305,15 @@ func (s *Server) DropTyping(times, keep int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.dropping, s.keeping = times, keep
+}
+
+// MisdirectTyping has the next times a field is typed into send its keys to the field typed into
+// before it, as a tap on the field that the system cancels leaves the keyboard where it was: the
+// driver has typed, the field holds nothing, and the other field holds its text and the keys.
+func (s *Server) MisdirectTyping(times int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.misdirecting = times
 }
 
 // Typed is what was typed into the element an XPath finds.
@@ -662,6 +676,13 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 				r := []rune(text)
 				text = string(r[max(0, len(r)-s.keeping):])
 			}
+			if s.misdirecting > 0 && s.keyboard != "" && s.keyboard != xpath {
+				s.misdirecting--
+				s.typed[s.keyboard] += text
+				reply(nil)
+				return
+			}
+			s.keyboard = xpath
 			s.typed[xpath] += text
 			reply(nil)
 		default:

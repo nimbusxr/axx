@@ -215,7 +215,7 @@ func (family) Fill(sc *core.Scenario, app *appcore.App, field, text string) erro
 			return fmt.Errorf("cannot type into the %s field: %w", quoted(field), err)
 		}
 		if text != "" && typesWithKeys(sc, app.Name) {
-			return typedAgain(ctx, sc, el, field, text)
+			return typedAgain(ctx, sc, app.Name, el, field, text)
 		}
 		return nil
 	})

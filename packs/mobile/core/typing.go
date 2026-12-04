@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -28,11 +29,43 @@ func typesWithKeys(sc *core.Scenario, app string) bool {
 	return err == nil && a.Platform.Kind() == "ios"
 }
 
+// Keys typed into the wrong field. The driver taps a field to bring the keyboard to it, and types
+// without looking whether the tap was taken: one the system cancelled (on CI's Mac, a tap on the
+// couriers' "PIN" field ended "cancelled" after 175 ms) leaves the keyboard in the field typed
+// into before, which takes the keys. The field meant took nothing and is typed into again, and the
+// one before holds its own text and the keys meant for the other ("CR-LEJ-124711"): a person sees
+// that, and puts it back.
+
+// typedLast is, for each app of a scenario, the field typed into last and what was typed into it:
+// where the keyboard still is when the tap on the next field is not taken.
+type typedLast struct {
+	mu sync.Mutex
+	by map[string]typedField
+}
+
+type typedField struct {
+	el          *appium.Element
+	field, text string
+}
+
+var scenarioTyped = core.NewStateKey(Name+"/typed", func(*core.Scenario) *typedLast {
+	return &typedLast{by: map[string]typedField{}}
+}, nil)
+
 // typedAgain types text into the field again where the field took none of it, or only its end,
 // four times at most. Keys that are on their way get a second to arrive first each time, so a
 // keyboard has some six seconds to come up. What the field holds after that is the app's doing
 // (a field that takes four digits of six, or shows a text its own way), and the step leaves it.
-func typedAgain(ctx context.Context, sc *core.Scenario, el *appium.Element, field, text string) error {
+// Where the field typed into before took the keys, it gets its own text back first.
+func typedAgain(ctx context.Context, sc *core.Scenario, app string, el *appium.Element, field, text string) error {
+	last := scenarioTyped.Of(sc)
+	last.mu.Lock()
+	before, had := last.by[app]
+	last.by[app] = typedField{el: el, field: field, text: text}
+	last.mu.Unlock()
+	if had && before.el.ID == el.ID {
+		had = false
+	}
 	for range 4 {
 		none, lost := false, true
 		for arrived := time.Now().Add(time.Second); lost; {
@@ -48,6 +81,15 @@ func typedAgain(ctx context.Context, sc *core.Scenario, el *appium.Element, fiel
 		if !lost {
 			return nil
 		}
+		if had && tookKeys(ctx, before, text) {
+			sc.Log("what was typed for the %s field went to the %s field, where the keyboard still was: the %s field gets its own text back",
+				quoted(field), quoted(before.field), quoted(before.field))
+			if err := before.el.Clear(ctx); err == nil {
+				if err := before.el.Type(ctx, before.text); err != nil {
+					return fmt.Errorf("cannot type into the %s field: %w", quoted(before.field), err)
+				}
+			}
+		}
 		if none {
 			sc.Log("the %s field took nothing of what was typed: it is typed again", quoted(field))
 		} else {
@@ -61,6 +103,23 @@ func typedAgain(ctx context.Context, sc *core.Scenario, el *appium.Element, fiel
 		}
 	}
 	return nil
+}
+
+// tookKeys reports whether the field typed into before holds its own text and then some of the
+// keys of text: all of them, or their end where some were dropped. A field for a password is held
+// to its number of dots. A field that shows its text its own way, or one no longer on the screen,
+// is left as it is.
+func tookKeys(ctx context.Context, before typedField, text string) bool {
+	value, err := before.el.Attribute(ctx, "value")
+	if err != nil {
+		return false
+	}
+	if kind, _ := before.el.Attribute(ctx, "type"); kind == "XCUIElementTypeSecureTextField" {
+		had, has := utf8.RuneCountInString(before.text), utf8.RuneCountInString(value)
+		return strings.Trim(value, "•") == "" && has > had && has-had <= utf8.RuneCountInString(text)
+	}
+	rest, ok := strings.CutPrefix(value, before.text)
+	return ok && rest != "" && strings.HasSuffix(text, rest)
 }
 
 // lostKeys reports whether a field holds less than the text typed into it because keys were
