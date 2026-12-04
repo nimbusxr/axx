@@ -133,7 +133,7 @@ func newServer(opts Options) (*sdk.Server, *server) {
 		s.env)
 	addTool(srv, &sdk.Tool{
 		Name: "config_show", Annotations: ro,
-		Description: "The effective axx.yaml (secrets redacted) and the project's packs.",
+		Description: "The effective axx.yaml (secrets redacted), the project's packs, and the commands they add to axx's command line (its own packs' too).",
 	},
 		s.configShow)
 	addTool(srv, &sdk.Tool{
@@ -1068,6 +1068,9 @@ type configShowOut struct {
 	Config  any      `json:"config"`
 	Packs   []string `json:"packs"`
 	Profile string   `json:"profile,omitempty"`
+	// Commands are what the project's packs add to axx's command line, its
+	// own packs' too: axx vela generate. `axx <command> --help` says more.
+	Commands []packref.CommandLine `json:"commands,omitempty"`
 }
 
 func (s *server) configShow(ctx context.Context, _ *sdk.CallToolRequest, _ struct{}) (*sdk.CallToolResult, configShowOut, error) {
@@ -1079,7 +1082,11 @@ func (s *server) configShow(ctx context.Context, _ *sdk.CallToolRequest, _ struc
 	if err != nil {
 		return nil, configShowOut{}, err
 	}
-	return nil, configShowOut{File: e.Config.File, Config: decode(Redact(b)), Packs: e.PackNames(), Profile: s.opts.Profile}, nil
+	out := configShowOut{File: e.Config.File, Config: decode(Redact(b)), Packs: e.PackNames(), Profile: s.opts.Profile}
+	for _, p := range e.Packs {
+		out.Commands = append(out.Commands, packref.CommandLines(p.Pack.Manifest().Commands)...)
+	}
+	return nil, out, nil
 }
 
 // Redact masks the values of keys that look like secrets (password,

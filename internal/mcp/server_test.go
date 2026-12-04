@@ -241,6 +241,9 @@ func (shelf) Manifest() core.Manifest {
 			*onShelf.Of(sc) = append(*onShelf.Of(sc), a.String(0))
 			return nil
 		}}},
+		Commands: []core.Command{{Name: "shelf", Short: "The depot's shelf", Commands: []core.Command{
+			{Name: "count", Args: "[depot]", Short: "Count the parcels on the shelf", Run: func(*core.CommandCall) error { return nil }},
+		}}},
 		Tools: []core.Tool{{
 			Name: "shelf_list", Description: "The parcels on the shelf.", ReadOnly: true,
 			Input: json.RawMessage(`{"type": "object", "properties": {"limit": {"type": "integer"}}, "additionalProperties": false}`),
@@ -293,6 +296,13 @@ func TestAgentsTryStepsInALiveScenario(t *testing.T) {
 	call(t, cs, "steps_try", map[string]any{"restart": true, "steps": "Given parcel PX-4105 is put on the shelf"})
 	if out := call(t, cs, "shelf_list", map[string]any{}); fmt.Sprint(out["parcels"]) != "[PX-4105]" {
 		t.Fatalf("after a restart: %v", out)
+	}
+
+	// The commands the project's packs add, its own packs' too, are what an
+	// agent learns of the project's packs.
+	if out := call(t, cs, "config_show", map[string]any{}); fmt.Sprint(out["commands"]) !=
+		"[map[command:axx shelf short:The depot's shelf] map[args:[depot] command:axx shelf count short:Count the parcels on the shelf]]" {
+		t.Fatalf("config_show's commands: %v", out["commands"])
 	}
 }
 

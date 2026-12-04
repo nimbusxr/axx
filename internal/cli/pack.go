@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -20,6 +21,7 @@ import (
 	"github.com/nimbusxr/axx/internal/config"
 	"github.com/nimbusxr/axx/internal/engine"
 	"github.com/nimbusxr/axx/internal/exitcode"
+	"github.com/nimbusxr/axx/internal/match"
 	"github.com/nimbusxr/axx/internal/packbuild"
 	"github.com/nimbusxr/axx/internal/packref"
 	"github.com/nimbusxr/axx/internal/packset"
@@ -51,18 +53,27 @@ func newPackShowCmd(app *App) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "show <name>",
 		Aliases: []string{"info"},
-		Short:   "Show one of axx's packs, added or not: what it reaches, its settings and its steps",
-		Example: `  axx pack show sql`,
-		Args:    wrapArgs(cobra.ExactArgs(1)),
+		Short:   "Show a pack: one of axx's, added or not, or one of the project's own: what it reaches, its settings, its commands and its steps",
+		Example: `  axx pack show sql
+  axx pack show vela      # a pack of the project's own, by its name or its entry in axx-packs.yaml`,
+		Args: wrapArgs(cobra.ExactArgs(1)),
 		RunE: func(_ *cobra.Command, args []string) error {
 			name := args[0]
 			cat, ok := packset.Lookup(name)
 			ref, inRef := packref.Lookup(name)
 			if !ok || !inRef {
-				return axxerr.New(CodePackArg, exitcode.Usage, "%q is not a pack axx publishes", name).
-					WithHint("`axx pack list` lists axx's packs; a project's own packs are in its axx-packs.yaml")
+				// A pack of the project's own: this axx has it built in, as
+				// a project's packs are prepared for this command.
+				if d, found := ownPack(name); found {
+					return app.Emit(d, func(w io.Writer) error { return renderPackDetail(w, d) })
+				}
+				return axxerr.New(CodePackArg, exitcode.Usage, "%q is neither a pack axx publishes nor one of the project's own", name).
+					WithHint("`axx pack list` lists axx's packs; a project's own packs are its axx-packs.yaml's paths and modules, shown by the name their manifest gives")
 			}
-			d := PackDetail{Pack: name, Summary: cat.Summary, Requires: cat.Requires, Experimental: ref.Experimental, Doc: ref.Doc, Settings: settingsOf(ref.Settings), Related: related(name)}
+			d := PackDetail{
+				Pack: name, Summary: cat.Summary, Requires: cat.Requires, Experimental: ref.Experimental, Doc: ref.Doc, Settings: settingsOf(ref.Settings), Related: related(name),
+				Commands: packref.CommandLines(ref.Commands),
+			}
 			// Whether the project uses it: axx-packs.yaml lists it, or a pack that
 			// builds on it. Its steps are the reference's, as this axx's.
 			if _, f, _, err := app.packFile(); err == nil {
@@ -119,6 +130,7 @@ func newPackReferenceCmd(app *App) *cobra.Command {
 				}
 				ref.Packs = append(ref.Packs, packref.Pack{
 					Name: m.Name, Doc: m.Doc, Requires: m.Requires, Experimental: m.Experimental, Params: m.Params, Steps: steps, Settings: m.ConfigSchema,
+					Commands: m.Commands,
 				})
 			}
 			b, err := json.MarshalIndent(ref, "", "  ")
@@ -562,4 +574,34 @@ func (pack) Manifest() core.Manifest {
 	}
 }
 `
+}
+
+// ownPack is a pack of the project's own that this axx has built in, by the
+// name its manifest gives or its entry in axx-packs.yaml (./vela): its
+// documentation, settings, commands and steps, from its manifest.
+func ownPack(name string) (PackDetail, bool) {
+	compiled := engine.Compiled()
+	for _, entry := range slices.Sorted(maps.Keys(compiled)) {
+		m := compiled[entry].Manifest()
+		if m.Name != name && entry != name {
+			continue
+		}
+		if _, published := packset.Lookup(m.Name); published {
+			continue
+		}
+		// Its doc's first paragraph says what it is in a line; the rest, more.
+		summary, rest, _ := strings.Cut(strings.TrimSpace(m.Doc), "\n\n")
+		d := PackDetail{
+			Pack: m.Name, Summary: summary, Used: true, Requires: m.Requires, Experimental: m.Experimental, Doc: rest,
+			Settings: settingsOf(m.ConfigSchema), Commands: packref.CommandLines(m.Commands),
+		}
+		reg := match.NewRegistry()
+		_ = reg.AddPack("core", core.ParamsPack().Manifest())
+		if reg.AddPack(m.Name, m) == nil {
+			d.Steps = foldedSteps(stepInfosOf(reg, m.Name))
+		}
+		d.StepCount = len(d.Steps)
+		return d, true
+	}
+	return PackDetail{}, false
 }
