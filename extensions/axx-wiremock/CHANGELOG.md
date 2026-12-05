@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.2026120501](https://github.com/nimbusxr/axx/compare/axx-wiremock-v0.8.2026120301...axx-wiremock-v0.8.2026120501) (2026-12-05)
+
+
+### Bug Fixes
+
+* **deps:** update all non-major dependencies from the dependency dashboard ([#458](https://github.com/nimbusxr/axx/issues/458)) ([de40965](https://github.com/nimbusxr/axx/commit/de40965d582e55a07e9c90045fe54c647e0cb92d))
+
 ## [0.8.2026120301](https://github.com/nimbusxr/axx/compare/axx-wiremock-v0.8.2026112501...axx-wiremock-v0.8.2026120301) (2026-12-03)
 
 
