@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.8.6](https://github.com/nimbusxr/axx/compare/v0.8.5...v0.8.6) (2026-12-05)
+
+
+### Bug Fixes
+
+* axx up ends when the axx host that started its services is gone ([5ee7cdc](https://github.com/nimbusxr/axx/commit/5ee7cdca19dfd0082e7135837304f092b59d8f1c))
+* **coverage:** a run with coverage leaves the coverage of the services axx up keeps, which axx down reports ([5ee7cdc](https://github.com/nimbusxr/axx/commit/5ee7cdca19dfd0082e7135837304f092b59d8f1c))
+* **deps:** update all non-major dependencies from the dependency dashboard ([#458](https://github.com/nimbusxr/axx/issues/458)) ([de40965](https://github.com/nimbusxr/axx/commit/de40965d582e55a07e9c90045fe54c647e0cb92d))
+* **mock:** a mock's request log is read a part at a time and never cut short, and an answer over packs.mock.maxRequestLog (64 MB) fails with AXX-E0311 ([5ee7cdc](https://github.com/nimbusxr/axx/commit/5ee7cdca19dfd0082e7135837304f092b59d8f1c))
+
 ## [0.8.5](https://github.com/nimbusxr/axx/compare/v0.8.4...v0.8.5) (2026-12-04)
 
 
