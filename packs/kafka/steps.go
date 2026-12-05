@@ -59,7 +59,7 @@ func packDoc() string {
 		"`$.reference` work on Avro records as on JSON, with their types; union values appear without their wrapper. JSON Schema values are read as their JSON, " +
 		"and Protobuf values as proto JSON (the fields' JSON names, their default values shown, 64-bit integers as numbers).\n\n" +
 		"A key is text, or has a schema of its own (`key schema is`), built from its properties. A record's metadata (partition, offset, timestamp...) is checked as Java's ConsumerRecord names it, " +
-		"and a drafted event's partition and timestamp can be set. A project's pack runs its own partitioner class (`kafka.RegisterPartitioner`).\n\n" +
+		"and a drafted event's partition and timestamp can be set. A project's pack runs its own partitioner class (`kafka.RegisterPartitioner`, `kafka.RegisterRefusingPartitioner`).\n\n" +
 		"**Configuration** (`packs.kafka` in axx.yaml): `timeout` (default `30s`), `maxRecords` kept per topic (default 100000), " +
 		"`lenientUnions` (accept Avro union values without their `{\"<branch>\": value}` wrapper when exactly one branch fits).\n\n" +
 		"**Client properties.** A topic client's table takes Java Kafka client properties, prefixed `producer.` or `consumer.`: " +

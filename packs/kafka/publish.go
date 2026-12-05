@@ -389,6 +389,10 @@ func (tc *TopicClient) produce(sc *core.Scenario, ev *Event, value []byte, info 
 	}
 	res, err := prod.ProduceSync(sc.Context(), rec).First()
 	if err != nil {
+		if why := PartitionRefusal(rec); why != nil {
+			// franz-go's error says neither the partitioner nor its reason.
+			return fmt.Errorf("publishing the %s kafka event: %w", tc.Topic, why)
+		}
 		if ev.Timestamp != nil && errors.Is(err, kerr.InvalidTimestamp) {
 			return fmt.Errorf("publishing the %s kafka event: %w: the broker refuses a timestamp this far from its clock (%s); "+
 				"its log.message.timestamp.before.max.ms and log.message.timestamp.after.max.ms say how far, and Kafka 4 refuses one more than an hour ahead",

@@ -311,9 +311,36 @@ Given a depot-scans kafka topic client with the following properties:
   | producer.partitioner.class | com.parcels.kafka.BuildingPartitioner |
 ```
 
-- The function gets the key and the value as the serializers wrote them, and the topic's number of partitions. It returns a partition from 0, and any other number fails the publish.
+- The function gets the key and the value as the serializers wrote them, and the topic's number of partitions. It returns a partition from 0. Any other number fails the publish, with a message that names the partitioner, the partition it gave and how many the topic has.
 - `kafka.DefaultPartition` is Java's default partitioner: the key's murmur2 hash, modulo the number of partitions. Use it to hash a part of the key as your Java class does.
 - The Go version must give the same partition as the Java class. To check that it does, publish through it and check where your service's own records land, with `the depot-scans kafka event named scanned metadata is:` and a `partition` row.
+
+A Java partitioner can throw when it can't place a record: a key whose building has no partitions of its own, say. For a Go version that does the same, register it with `kafka.RegisterRefusingPartitioner`. Its function also returns an error, and an error fails the publish with its reason:
+
+```go
+// The partitions each building's records go to.
+var pools = map[string][]int{"LEJ": {0, 1, 2}, "MUC": {3, 4, 5}}
+
+func init() {
+	kafka.RegisterRefusingPartitioner("com.parcels.kafka.PoolPartitioner",
+		func(topic string, key, value []byte, partitions int) (int, error) {
+			building, _, _ := bytes.Cut(key, []byte("|"))
+			pool, ok := pools[string(building)]
+			if !ok {
+				return 0, fmt.Errorf("building %s has no pool", building)
+			}
+			return pool[kafka.DefaultPartition(key, len(pool))], nil
+		})
+}
+```
+
+A record with the key `HAM|SHP-4108` then fails its publish step with:
+
+```text
+publishing the depot-scans kafka event: partitioner com.parcels.kafka.PoolPartitioner gave the record no partition: building HAM has no pool
+```
+
+If your pack produces records itself, with `Producer` or a client made from `ProducerOpts`, the Kafka client's own error for such a record says neither the partitioner nor the reason. Ask for the reason with `kafka.PartitionRefusal(record)` once the record has failed. It returns the reason once, and `nil` for a record no partitioner refused.
 
 ## Tell steps apart in a hook
 

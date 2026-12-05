@@ -567,7 +567,7 @@ func buildProps() []propDef {
 		},
 		{
 			Key: "partitioner.class", Roles: roleProducer, Values: partitioners, Default: defaultPartitioner,
-			Takes: "how records are spread over the partitions: by the key's murmur2 hash (`DefaultPartitioner`), in turn (`RoundRobinPartitioner`), a batch at a time (`UniformStickyPartitioner`), or by a class of the project's, which a pack of the project registers with its Go counterpart (`kafka.RegisterPartitioner`); any other class fails the step",
+			Takes: "how records are spread over the partitions: by the key's murmur2 hash (`DefaultPartitioner`), in turn (`RoundRobinPartitioner`), a batch at a time (`UniformStickyPartitioner`), or by a class of the project's, which a pack of the project registers with its Go counterpart (`kafka.RegisterPartitioner`, or `kafka.RegisterRefusingPartitioner` for one that refuses a record with a reason, as a Java partitioner throws); any other class fails the step",
 			Set: func(c *clientSpec, v string) error {
 				switch class := strings.TrimSpace(v); class {
 				case "", defaultPartitioner:
