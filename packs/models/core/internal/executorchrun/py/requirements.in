@@ -9,8 +9,10 @@ torchao @ https://files.pythonhosted.org/packages/c4/4d/485477bb8f05bd501016059c
 # certifi's first release without the root CAs whose intermediate CAs' keys were compromised
 # (GHSA-6q48-6c7w-9gw2).
 certifi>=2026.10.19
-# filelock's first release whose lock follows no planted link (GHSA-v4x8-3wr5-3wq8).
-filelock>=4.2.1
+# filelock's first release with the fixes of the 30 advisories of 2026-12-04, whose locks hold
+# against what another account of the machine plants beside them (GHSA-22wc-j8c9-7gxg and the
+# others). It is younger than the rest: --exclude-newer-package admits it.
+filelock>=4.3.0
 # setuptools's first release that keeps a legacy wheel's namespace packages in the environment
 # (GHSA-xmj3-9gf7-h52w).
 setuptools>=84.1.0

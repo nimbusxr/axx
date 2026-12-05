@@ -40,15 +40,16 @@ dev = ["pytest==9.2.0", "httpx2==2.16.2"]
 [tool.uv]
 # Every version at least two weeks old when the lock was written. The constraints are the first
 # releases with security fixes, which that already gives: certifi's without the root CAs whose
-# intermediate CAs' keys were compromised (GHSA-6q48-6c7w-9gw2), filelock's whose lock follows
-# no planted link (GHSA-v4x8-3wr5-3wq8), setuptools's that keeps a legacy wheel's namespace
-# packages in the environment (GHSA-xmj3-9gf7-h52w), Hydra's whose legacy target blacklist
-# refuses PyYAML's unsafe loaders (GHSA-wf6j-7hvr-gr93), and the OpenTelemetry API's that parses
-# a traceparent header in linear time (GHSA-mf5v-w3w3-f6cg). Pillow's is pinned above, and so is
-# PyAV's, which is younger than the rest.
+# intermediate CAs' keys were compromised (GHSA-6q48-6c7w-9gw2), setuptools's that keeps a legacy
+# wheel's namespace packages in the environment (GHSA-xmj3-9gf7-h52w), Hydra's whose legacy
+# target blacklist refuses PyYAML's unsafe loaders (GHSA-wf6j-7hvr-gr93), and the OpenTelemetry
+# API's that parses a traceparent header in linear time (GHSA-mf5v-w3w3-f6cg). Pillow's is pinned
+# above, and so is PyAV's, which is younger than the rest. So is filelock's: the first with the
+# fixes of the 30 advisories of 2026-12-04, whose locks hold against what another account of the
+# machine plants beside them (GHSA-22wc-j8c9-7gxg and the others).
 exclude-newer = "2026-11-18T00:00:00Z"
-exclude-newer-package = { av = "2026-11-22T00:00:00Z" }
-constraint-dependencies = ["certifi>=2026.10.19", "filelock>=4.2.1", "setuptools>=84.1.0", "hydra-core>=1.3.8", "opentelemetry-api>=1.45.2"]
+exclude-newer-package = { av = "2026-11-22T00:00:00Z", filelock = "2026-11-23T00:00:00Z" }
+constraint-dependencies = ["certifi>=2026.10.19", "filelock>=4.3.0", "setuptools>=84.1.0", "hydra-core>=1.3.8", "opentelemetry-api>=1.45.2"]
 environments = ["sys_platform == 'linux'", "sys_platform == 'darwin'"]
 
 # PyTorch's CPU builds on Linux (the default ones bring CUDA's libraries).
