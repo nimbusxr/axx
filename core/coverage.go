@@ -188,6 +188,10 @@ type CoverageRun struct {
 	// before sharding, so the shards of one run can be told from another's.
 	Shard    string
 	Selected string
+	// Kept are folders of raw coverage that are not this run's, and that
+	// concluding it leaves as they are: the one the services axx up keeps
+	// write into as they stop, where their runtimes' own files are too.
+	Kept []string
 }
 
 // CoverageLauncher is implemented by the pack that measures the services'

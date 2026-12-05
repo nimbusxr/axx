@@ -58,12 +58,20 @@ func serveHost(t *testing.T, dir string) func() []host.Event {
 // report is set.
 func serveHostAs(t *testing.T, dir string, report bool) func() []host.Event {
 	t.Helper()
+	events, _ := startHost(t, dir, report)
+	return events
+}
+
+// startHost is serveHostAs, with the way to end the host before the test
+// does.
+func startHost(t *testing.T, dir string, report bool) (events func() []host.Event, stop func()) {
+	t.Helper()
 	var mu sync.Mutex
-	var events []host.Event
+	var seen []host.Event
 	srv, err := host.New(context.Background(), host.Options{
 		Load:      config.LoadOptions{WorkDir: dir},
 		Approver:  host.NewTerminal(strings.NewReader(""), &strings.Builder{}, false, false),
-		Events:    func(e host.Event) { mu.Lock(); events = append(events, e); mu.Unlock() },
+		Events:    func(e host.Event) { mu.Lock(); seen = append(seen, e); mu.Unlock() },
 		Approvals: "-",
 		Env:       append(os.Environ(), helperEnv+"=1"),
 		Report:    report,
@@ -77,7 +85,8 @@ func serveHostAs(t *testing.T, dir string, report bool) func() []host.Event {
 		defer close(done)
 		_ = srv.Serve(ctx)
 	}()
-	t.Cleanup(func() { cancel(); <-done })
+	stop = sync.OnceFunc(func() { cancel(); <-done })
+	t.Cleanup(stop)
 	for start := time.Now(); ; time.Sleep(20 * time.Millisecond) {
 		if a, _ := host.Find(dir); a != nil {
 			break
@@ -89,8 +98,8 @@ func serveHostAs(t *testing.T, dir string, report bool) func() []host.Event {
 	return func() []host.Event {
 		mu.Lock()
 		defer mu.Unlock()
-		return append([]host.Event(nil), events...)
-	}
+		return append([]host.Event(nil), seen...)
+	}, stop
 }
 
 // A run in a project an axx host serves has its services from the host: they

@@ -2,9 +2,7 @@ package mock
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
-	"net/url"
 	"sort"
 	"strings"
 	"sync"
@@ -55,53 +53,14 @@ type served struct {
 	Record *findingsRecord
 }
 
-// served returns the requests WireMock received since t, oldest first.
-func (c *client) served(ctx context.Context, since time.Time) ([]served, error) {
-	var out struct {
-		Requests []struct {
-			ID      string `json:"id"`
-			Request struct {
-				Method string `json:"method"`
-				URL    string `json:"url"`
-			} `json:"request"`
-			SubEvents []struct {
-				Type string          `json:"type"`
-				Data json.RawMessage `json:"data"`
-			} `json:"subEvents"`
-		} `json:"requests"`
-	}
-	q := url.Values{"since": {since.UTC().Format("2006-01-02T15:04:05.000Z")}}
-	if err := c.get(ctx, "/__admin/requests?"+q.Encode(), &out); err != nil {
-		return nil, err
-	}
-	reqs := make([]served, 0, len(out.Requests))
-	for i := len(out.Requests) - 1; i >= 0; i-- { // the journal lists newest first
-		r := out.Requests[i]
-		s := served{ID: r.ID, Method: r.Request.Method, URL: r.Request.URL}
-		for _, e := range r.SubEvents {
-			if e.Type != findingsEvent {
-				continue
-			}
-			var rec findingsRecord
-			if err := json.Unmarshal(e.Data, &rec); err != nil {
-				return nil, fmt.Errorf("cannot read the OpenAPI findings WireMock at %s recorded: %w", c.base, err)
-			}
-			if rec.Format != findingsFormat {
-				return nil, fmt.Errorf("WireMock at %s records OpenAPI findings in format %d (axx-wiremock %s), and this axx reads format %d; "+
-					"use an axx-wiremock image that matches this axx version (see the extension's README)", c.base, rec.Format, rec.Extension, findingsFormat)
-			}
-			s.Record = &rec
-		}
-		reqs = append(reqs, s)
-	}
-	return reqs, nil
-}
-
 // contracts is the run-wide state: when the run started, the mocked services
 // used, the requests some scenario already answered for, and the relaxations
 // scenarios set.
 type contracts struct {
 	start time.Time
+	// most is the most bytes of an answer of a WireMock's admin API that
+	// are read (packs.mock.maxRequestLog), 0 for the default.
+	most int64
 
 	mu       sync.Mutex
 	services map[string]*mockedURL // by base URL
@@ -116,29 +75,66 @@ type relaxation struct {
 	scenario string // "name" (uri:line)
 }
 
+// mockedURL is a WireMock a scenario of the run talked to, with what it
+// received in the run as far as it was read.
 type mockedURL struct {
 	name string
 	c    *client
+	// served are its requests as the contract checks read them, and calls
+	// with their bodies, where a step of a mocked model or agent asked.
+	served servedLog
+	calls  callLog
 }
 
 const contractsKey = "mock/contracts"
 
-func runContracts(s *core.Suite) *contracts {
-	c, _ := core.Cached(s, contractsKey, func() (*contracts, error) {
+// startContracts is the run-wide state, made as the run starts, with the
+// pack's settings.
+func startContracts(s *core.Suite) (*contracts, error) {
+	return core.Cached(s, contractsKey, func() (*contracts, error) {
+		var cfg Config
+		if err := s.PackConfig("mock", &cfg); err != nil {
+			return nil, err
+		}
+		if cfg.MaxRequestLog < 0 {
+			return nil, fmt.Errorf("packs.mock.maxRequestLog is %d: it is a number of bytes, 1 or more", cfg.MaxRequestLog)
+		}
 		return &contracts{
-			start: time.Now(), services: map[string]*mockedURL{}, checked: map[string]bool{},
+			start: time.Now(), most: cfg.MaxRequestLog, services: map[string]*mockedURL{}, checked: map[string]bool{},
 			relaxed: map[string][]relaxation{},
 		}, nil
 	})
+}
+
+func runContracts(s *core.Suite) *contracts {
+	c, err := startContracts(s)
+	if err != nil {
+		// The settings failed the run as it started (Init): a suite that
+		// got past it has them.
+		return &contracts{start: time.Now(), services: map[string]*mockedURL{}, checked: map[string]bool{}, relaxed: map[string][]relaxation{}}
+	}
 	return c
 }
 
-func (k *contracts) use(svc *Service) {
+// use notes that a scenario talks to a mocked service, and gives the
+// WireMock it is, with what it received in the run as far as it was read.
+func (k *contracts) use(svc *Service) *mockedURL {
 	k.mu.Lock()
 	defer k.mu.Unlock()
-	if _, ok := k.services[svc.c.base]; !ok {
-		k.services[svc.c.base] = &mockedURL{name: svc.Name, c: svc.c}
+	// The scenario's own client, which no other scenario uses.
+	if svc.c.most != k.most {
+		svc.c.most = k.most
 	}
+	m, ok := k.services[svc.c.base]
+	if !ok {
+		// The run's own client of the WireMock, for what is read of it
+		// outside a scenario's steps: as scenarios end, and as the run does.
+		own := *svc.c
+		m = &mockedURL{name: svc.Name, c: &own}
+		m.served.at.start, m.calls.at.start = k.start, k.start
+		k.services[svc.c.base] = m
+	}
+	return m
 }
 
 func (k *contracts) relax(svc *Service, lv oaslevel.Levels, info core.ScenarioInfo) {
@@ -181,14 +177,16 @@ func (k *contracts) markChecked(ids []string) {
 // matching p (method and exact URL) and fails on any ERROR.
 func checkContract(sc *core.Scenario, svc *Service, name string, p *pattern) error {
 	k := runContracts(sc.Suite())
-	reqs, err := svc.c.served(sc.Context(), k.start)
+	// What the WireMock received since the last look, added to what the run
+	// has of it: never the whole log again.
+	reqs, err := k.use(svc).served.of(sc.Context(), svc.c, p.Method, p.URL)
 	if err != nil {
 		return err
 	}
 	var ids, problems []string
 	spec := ""
 	for _, r := range reqs {
-		if r.Record == nil || r.Method != p.Method || r.URL != p.URL {
+		if r.Record == nil {
 			continue
 		}
 		ids = append(ids, r.ID)
@@ -251,7 +249,7 @@ func (k *contracts) finish(ctx context.Context) error {
 		k.mu.Lock()
 		m := k.services[base]
 		k.mu.Unlock()
-		reqs, err := m.c.served(ctx, k.start)
+		reqs, err := m.served.read(ctx, m.c)
 		if err != nil {
 			failures = append(failures, err.Error())
 			continue

@@ -4,6 +4,7 @@ package mock
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -285,4 +286,156 @@ func TestAgainstRealWireMock(t *testing.T) {
 	if err := run("within 1s the mocked request named handover on spacex was received exactly 1 time"); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// counting counts what a client read of a WireMock's log: the limit of
+// each reading, and the bytes of its answer.
+type counting struct {
+	base   http.RoundTripper
+	limits []string
+	bytes  []int
+}
+
+func (c *counting) RoundTrip(r *http.Request) (*http.Response, error) {
+	resp, err := c.base.RoundTrip(r)
+	if err != nil || r.Method != http.MethodGet || r.URL.Path != "/__admin/requests" {
+		return resp, err
+	}
+	data, rerr := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if rerr != nil {
+		return nil, rerr
+	}
+	c.limits, c.bytes = append(c.limits, r.URL.Query().Get("limit")), append(c.bytes, len(data))
+	resp.Body = io.NopCloser(strings.NewReader(string(data)))
+	return resp, nil
+}
+
+// TestTheLogOfARealWireMockIsReadAPartAtATime holds the reading of a
+// mock's log to WireMock 3 itself: its log's order, its since and its
+// limit, and how many requests it says it holds.
+func TestTheLogOfARealWireMockIsReadAPartAtATime(t *testing.T) {
+	ctx := context.Background()
+	c, err := testcontainers.GenericContainer(ctx, testcontainers.GenericContainerRequest{
+		ContainerRequest: testcontainers.ContainerRequest{
+			Image:        "wiremock/wiremock:3.13.2",
+			ExposedPorts: []string{"8080/tcp"},
+			WaitingFor:   wait.ForHTTP("/__admin/health").WithPort("8080/tcp").WithStartupTimeout(90 * time.Second),
+		},
+		Started: true,
+	})
+	if err != nil {
+		t.Skipf("wiremock container unavailable: %v", err)
+	}
+	t.Cleanup(func() { _ = c.Terminate(ctx) })
+	host, _ := c.Host(ctx)
+	port, _ := c.MappedPort(ctx, "8080/tcp")
+	base := fmt.Sprintf("http://%s:%s", host, port.Port())
+
+	stub := `{"request":{"method":"ANY","urlPattern":"/.*"},"response":{"status":200,"body":"ok"}}`
+	resp, err := http.Post(base+"/__admin/mappings", "application/json", strings.NewReader(stub))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = io.Copy(io.Discard, resp.Body)
+	resp.Body.Close()
+	send := func(reference string) {
+		t.Helper()
+		r, err := http.Post(base+"/v1/collections", "application/json", strings.NewReader(`{"reference": "`+reference+`"}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = io.Copy(io.Discard, r.Body)
+		r.Body.Close()
+	}
+
+	seen := &counting{base: http.DefaultTransport}
+	wm, err := newClient(base, &http.Client{Transport: seen, Timeout: 30 * time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Requests of before the run, which are not its own. The run starts by
+	// WireMock's clock, at the date of the last of them: a container's
+	// clock is not always this machine's.
+	send("PX-OLD-1")
+	send("PX-OLD-2")
+	old, _, err := events[struct {
+		Request struct {
+			LoggedDate int64 `json:"loggedDate"`
+		} `json:"request"`
+	}](ctx, wm, time.Unix(0, 0), 1)
+	if err != nil || len(old) != 1 {
+		t.Fatalf("the newest request of before the run: %v, %v", old, err)
+	}
+	time.Sleep(20 * time.Millisecond)
+	at := &place{start: time.UnixMilli(old[0].Request.LoggedDate)}
+	id := func(e *callEvent) string { return e.ID }
+	references := func(page []callEvent) string {
+		var out []string
+		for _, e := range page {
+			var body struct{ Reference string }
+			_ = json.Unmarshal(e.Request.body(), &body)
+			out = append(out, body.Reference)
+		}
+		return strings.Join(out, " ")
+	}
+	read := func(want string) {
+		t.Helper()
+		page, err := newer(ctx, wm, at, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := references(page); got != want {
+			t.Fatalf("a reading gave %q, want %q (limits %v)", got, want, seen.limits)
+		}
+	}
+
+	// The first reading has the run's requests, oldest first, and none of
+	// before it.
+	read("")
+	for i := range 5 {
+		send(fmt.Sprintf("PX-RUN-%d", i))
+	}
+	read("PX-RUN-0 PX-RUN-1 PX-RUN-2 PX-RUN-3 PX-RUN-4")
+	// Nothing new: the newest request alone is asked for, and it is the one
+	// read last.
+	seen.limits, seen.bytes = nil, nil
+	read("")
+	if len(seen.limits) != 1 || seen.limits[0] != "1" || seen.bytes[0] > 4096 {
+		t.Errorf("a reading with nothing new asked with the limits %v, answered %v bytes", seen.limits, seen.bytes)
+	}
+	// Three new: the newest, then the three and the one read last.
+	seen.limits, seen.bytes = nil, nil
+	for i := range 3 {
+		send(fmt.Sprintf("PX-RUN-%d", 5+i))
+	}
+	read("PX-RUN-5 PX-RUN-6 PX-RUN-7")
+	if len(seen.limits) != 2 || seen.limits[0] != "1" || seen.limits[1] != "4" {
+		t.Errorf("a reading with three new asked with the limits %v", seen.limits)
+	}
+	// Many new: still two readings, of what is new.
+	seen.limits, seen.bytes = nil, nil
+	var many []string
+	for i := range 60 {
+		send(fmt.Sprintf("PX-MANY-%d", i))
+		many = append(many, fmt.Sprintf("PX-MANY-%d", i))
+	}
+	read(strings.Join(many, " "))
+	if len(seen.limits) != 2 || seen.limits[1] != "61" {
+		t.Errorf("a reading with sixty new asked with the limits %v", seen.limits)
+	}
+	// The log emptied, and two requests since: they are new.
+	del, _ := http.NewRequest(http.MethodDelete, base+"/__admin/requests", nil)
+	r, err := http.DefaultClient.Do(del)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Body.Close()
+	read("")
+	send("PX-AFTER-1")
+	send("PX-AFTER-2")
+	read("PX-AFTER-1 PX-AFTER-2")
+	send("PX-AFTER-3")
+	read("PX-AFTER-3")
+	read("")
 }

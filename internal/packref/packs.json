@@ -1591,7 +1591,18 @@
           "arg": "none",
           "since": "0.1.5"
         }
-      ]
+      ],
+      "settings": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "maxRequestLog": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The most bytes of one answer of a WireMock's admin API that axx reads. Axx reads a mock's log a part at a time, as the run goes, so an answer has the requests the mock received since a step last looked, or those a step's search found, with their bodies. An answer over it fails the step with AXX-E0311, and is never cut short. Default: 67108864 (64 MB)."
+          }
+        }
+      }
     },
     {
       "name": "grpc",

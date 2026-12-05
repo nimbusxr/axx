@@ -182,7 +182,10 @@ func coverageService(cfg *config.Config, s config.Service, runDir string) core.C
 // conclude has the coverage pack conclude the run, once its services have
 // stopped (exits, how they ended).
 func (c *runCoverage) conclude(ctx context.Context, e *engine.Engine, exits []lifecycle.Exit, interrupted bool) (*core.Coverage, error) {
-	run := core.CoverageRun{Partial: c.partial, Shard: c.shard, Selected: c.selected}
+	// The folder of the services axx up keeps is theirs until axx down:
+	// they write their coverage into it as they stop, and what measures
+	// them (an agent, a preload, its settings) is in it.
+	run := core.CoverageRun{Partial: c.partial, Shard: c.shard, Selected: c.selected, Kept: []string{upCoverageDir(e.Config)}}
 	if interrupted {
 		run.Partial = "it was interrupted"
 	}

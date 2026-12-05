@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -73,11 +74,15 @@ func (f *fakeWireMock) handler() http.Handler {
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"requests": reqs})
 	})
-	mux.HandleFunc("GET /__admin/requests", func(w http.ResponseWriter, _ *http.Request) {
+	mux.HandleFunc("GET /__admin/requests", func(w http.ResponseWriter, hr *http.Request) {
 		f.mu.Lock()
 		defer f.mu.Unlock()
+		limit, _ := strconv.Atoi(hr.URL.Query().Get("limit"))
 		reqs := []map[string]any{}
 		for i := len(f.journal) - 1; i >= 0; i-- { // newest first, like WireMock
+			if limit > 0 && len(reqs) == limit {
+				break
+			}
 			j := f.journal[i]
 			r := map[string]any{
 				"id":       fmt.Sprintf("id-%d", i),
@@ -89,7 +94,7 @@ func (f *fakeWireMock) handler() http.Handler {
 			}
 			reqs = append(reqs, r)
 		}
-		_ = json.NewEncoder(w).Encode(map[string]any{"requests": reqs})
+		_ = json.NewEncoder(w).Encode(map[string]any{"requests": reqs, "meta": map[string]any{"total": len(f.journal)}})
 	})
 	mux.HandleFunc("/__admin/near-misses/request-pattern", func(w http.ResponseWriter, _ *http.Request) {
 		f.mu.Lock()

@@ -546,6 +546,16 @@ func newSuperviseCmd(app *App) *cobra.Command {
 				return mgr.Start(ctx, names)
 			}
 
+			// A host that ends, or that this loses, stops the services it
+			// started: the supervisor then keeps none, and ends, so that no
+			// command takes them for up. Before, it went on until `axx
+			// down`, and every command until then found services that
+			// were gone.
+			var hostGone <-chan struct{}
+			if lease != nil {
+				hostGone = lease.Gone()
+			}
+
 			// Wait for `axx down` (stop file or signal) or for every service to exit.
 			tick := time.NewTicker(500 * time.Millisecond)
 			defer tick.Stop()
@@ -553,6 +563,9 @@ func newSuperviseCmd(app *App) *cobra.Command {
 			for {
 				select {
 				case <-ctx.Done():
+					break wait
+				case <-hostGone:
+					fmt.Fprintln(logw, "axx: the axx host that started the services `axx up` keeps stopped them, or ended: `axx up` keeps them no longer")
 					break wait
 				case <-tick.C:
 					if _, err := os.Stat(stopFile(cfg)); err == nil {

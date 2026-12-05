@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -142,7 +143,8 @@ func (k *kept) take(ctx context.Context, runDir string) ([]lifecycle.Exit, error
 			}
 		}
 	}) {
-		exits = append(exits, lifecycle.Exit{Service: n, Unmeasured: "axx up keeps it, and " + k.atDown[n] + " writes its coverage only as it exits: axx down writes it"})
+		exits = append(exits, lifecycle.Exit{Service: n, Unmeasured: "axx up keeps it, and " + k.atDown[n] + " writes its coverage only as it exits: " +
+			"axx down writes it, of every run since axx up. To measure one run alone, run `axx down` first: the run then starts the services, and stops them"})
 	}
 	return exits, nil
 }
@@ -181,12 +183,25 @@ func concludeAtDown(ctx context.Context, w io.Writer, e *engine.Engine, exits []
 		return nil
 	}
 	keeper, _ := l.(core.CoverageKeeper)
+	// A service started again (axx run --fresh) ended more than once, and
+	// wrote into one folder each time: it is one part, ended as it last did.
 	var atExit []lifecycle.Exit
+	var lost []string
 	for _, x := range exits {
 		s, ok := e.Config.Services.Get(x.Service)
 		if !ok || s.Coverage == nil || !x.Measured || keeper != nil && keeper.KeepsCoverage(s.Coverage.Runtime) {
 			continue
 		}
+		atExit = slices.DeleteFunc(atExit, func(earlier lifecycle.Exit) bool {
+			if earlier.Service != x.Service {
+				return false
+			}
+			if earlier.Killed {
+				lost = append(lost, fmt.Sprintf("  %s: when it was started again (axx run --fresh), axx killed it after its stop grace, before it wrote its coverage "+
+					"of the runs until then (%s): give it more (stop.grace), or make it exit on its stop signal", x.Service, earlier.Status))
+			}
+			return true
+		})
 		atExit = append(atExit, x)
 	}
 	if len(atExit) == 0 {
@@ -198,5 +213,8 @@ func concludeAtDown(ctx context.Context, w io.Writer, e *engine.Engine, exits []
 	}
 	cov, err := rc.conclude(ctx, e, atExit, false)
 	printCoverage(w, cov)
+	for _, l := range lost {
+		fmt.Fprintln(w, l)
+	}
 	return err
 }

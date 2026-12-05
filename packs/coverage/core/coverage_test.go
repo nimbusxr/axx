@@ -1,6 +1,7 @@
 package coveragecore
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"os"
@@ -167,9 +168,41 @@ func TestSilence(t *testing.T) {
 		"Run it in a container":          {Killed: true, NoStopSignal: true, Status: "exited with code 1"},
 		"exited on its own":              {OnItsOwn: true, Status: "exited with code 1"},
 		"check how its coverage section": {Status: "exited with code 0"},
+		// A service in a container ends as what started the container did:
+		// that Docker killed it is not seen, and is said as what may be.
+		"the compose file's stop_grace_period, 10 seconds unless it is set": {
+			Status: "exited with code 130", CoverageService: core.CoverageService{Mount: "/axx-coverage"},
+		},
 	} {
 		if got := silence(end); !strings.Contains(got, want) {
 			t.Errorf("%+v: %s", end, got)
 		}
+	}
+	if got := silence(core.CoverageEnd{Status: "exited with code 0"}); strings.Contains(got, "container") {
+		t.Errorf("a service that runs in no container: %s", got)
+	}
+}
+
+// Concluding a run leaves the raw folders it is told are not its own: the
+// one the services axx up keeps write into as they stop.
+func TestConcludingLeavesTheKeptFolders(t *testing.T) {
+	project := t.TempDir()
+	raw := filepath.Join(project, ".axx", "coverage", "raw")
+	for _, d := range []string{"old", "up"} {
+		if err := os.MkdirAll(filepath.Join(raw, d, "orders"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s := core.NewSuite(core.SuiteOptions{ProjectDir: project})
+	if _, err := (pack{}).Conclude(context.Background(), s, core.CoverageRun{Kept: []string{filepath.Join(raw, "up") + string(filepath.Separator)}}); err != nil {
+		t.Fatal(err)
+	}
+	entries, _ := os.ReadDir(raw)
+	var names []string
+	for _, e := range entries {
+		names = append(names, e.Name())
+	}
+	if strings.Join(names, ",") != "up" {
+		t.Errorf("concluding left %v, want the kept folder alone", names)
 	}
 }

@@ -2,16 +2,13 @@ package mock
 
 import (
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"math/big"
-	"net/url"
 	"os"
 	"regexp"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/nimbusxr/axx/core"
 	"github.com/nimbusxr/axx/internal/schemadoc"
@@ -188,7 +185,7 @@ const modelDoc = "- The model is a WireMock with the axx image's model mock: its
 // askedAbout returns the chat requests the mocked model received since the
 // run started that are about the text, oldest first.
 func askedAbout(sc *core.Scenario, svc *Service, about string) ([]*modelRequest, error) {
-	all, err := svc.c.modelRequests(sc.Context(), runContracts(sc.Suite()).start)
+	all, err := runContracts(sc.Suite()).use(svc).modelRequests(sc.Context())
 	if err != nil {
 		return nil, err
 	}
@@ -218,7 +215,7 @@ func about1(sc *core.Scenario, svc *Service, about string) ([]*modelRequest, err
 
 // neverAsked says what the model was asked instead.
 func neverAsked(sc *core.Scenario, svc *Service, about string) error {
-	all, err := svc.c.modelRequests(sc.Context(), runContracts(sc.Suite()).start)
+	all, err := runContracts(sc.Suite()).use(svc).modelRequests(sc.Context())
 	if err != nil {
 		return err
 	}
@@ -242,35 +239,11 @@ type servedCall struct {
 	response []byte
 }
 
-// journal returns the requests WireMock received since t, oldest first,
-// with their answers.
-func (c *client) journal(ctx context.Context, since time.Time) ([]servedCall, error) {
-	var out struct {
-		Requests []struct {
-			Request  logged `json:"request"`
-			Response struct {
-				BodyAsBase64 string `json:"bodyAsBase64"`
-			} `json:"response"`
-		} `json:"requests"`
-	}
-	q := url.Values{"since": {since.UTC().Format("2006-01-02T15:04:05.000Z")}}
-	if err := c.get(ctx, "/__admin/requests?"+q.Encode(), &out); err != nil {
-		return nil, err
-	}
-	calls := make([]servedCall, 0, len(out.Requests))
-	for i := len(out.Requests) - 1; i >= 0; i-- { // the journal lists newest first
-		e := out.Requests[i]
-		answer, _ := base64.StdEncoding.DecodeString(e.Response.BodyAsBase64)
-		calls = append(calls, servedCall{request: e.Request, response: answer})
-	}
-	return calls, nil
-}
-
-// modelRequests returns the requests to a model's chat endpoint WireMock
-// received since t, oldest first. A request to OpenAI's Responses API that
+// modelRequests returns the requests to a model's chat endpoint the
+// WireMock received in the run, oldest first. A request to OpenAI's Responses API that
 // continues an earlier response comes with that response's conversation.
-func (c *client) modelRequests(ctx context.Context, since time.Time) ([]*modelRequest, error) {
-	calls, err := c.journal(ctx, since)
+func (m *mockedURL) modelRequests(ctx context.Context) ([]*modelRequest, error) {
+	calls, err := m.calls.read(ctx, m.c)
 	if err != nil {
 		return nil, err
 	}

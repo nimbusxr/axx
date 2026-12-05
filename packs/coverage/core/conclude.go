@@ -96,7 +96,12 @@ func (pack) Conclude(ctx context.Context, s *core.Suite, run core.CoverageRun) (
 	}
 	project := s.ProjectDir()
 	data := runData{Version: dataVersion, Axx: version.Get().Version, Shard: run.Shard, Selected: run.Selected, Partial: run.Partial}
+	// The raw folders that stay: the run's own, and those it was told are
+	// not its to remove.
 	runDirs := map[string]bool{}
+	for _, dir := range run.Kept {
+		runDirs[filepath.Clean(dir)] = true
+	}
 	for _, end := range run.Services {
 		pt := part{Name: end.Name, Runtime: end.Runtime}
 		r, ok := runtimeFor(end.Runtime)
@@ -179,7 +184,15 @@ func silence(end core.CoverageEnd) string {
 	case end.Status == "":
 		return "it wrote no coverage"
 	}
-	return "it wrote no coverage into its folder (" + end.Status + "): check how its coverage section runs it"
+	why := "it wrote no coverage into its folder (" + end.Status + "): check how its coverage section runs it"
+	if end.Mount != "" {
+		// How its command ended is how what started the container did
+		// (docker compose up), not the container's process.
+		why += ". It runs in a container, which is stopped by what started it and not by axx: Docker kills a container that has not exited " +
+			"when its own grace ends (the compose file's stop_grace_period, 10 seconds unless it is set), whatever stop.grace is, and only " +
+			"the container's main process gets the stop signal"
+	}
+	return why
 }
 
 // relative names files by their paths relative to the project.
@@ -245,8 +258,9 @@ func write(folder string, data runData) error {
 }
 
 // keepOnly removes the raw folders of earlier runs, keeping the runs' own
-// (keep) and the one of services no run measures. What a container wrote as
-// root may stay.
+// and those that are not a run's (keep: the one of the services axx up
+// keeps, which they write into as they stop), and the one of services no
+// run measures. What a container wrote as root may stay.
 func keepOnly(raw string, keep map[string]bool) {
 	entries, err := os.ReadDir(raw)
 	if err != nil {

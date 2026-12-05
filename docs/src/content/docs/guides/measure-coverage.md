@@ -267,6 +267,8 @@ The variables the runtime gives the service reach `docker compose`, and the comp
   JVM and Go services don't need this: JaCoCo names files by their package, and Go by their module.
 - **Stopping.** When the run stops `docker compose up`, compose stops the containers with SIGTERM. A process that is the container's PID 1 and has no SIGTERM handler of its own doesn't stop on SIGTERM, so it's killed after the compose file's `stop_grace_period`. Go services, Node.js services with the preload, and JVMs stop on it. A Python service whose server doesn't handle SIGTERM still writes its data, but waits out the grace. To avoid that, set `init: true` on its compose service.
 
+  Compose stops a container, not Axx. `stop.grace` in `axx.yaml` is how long Axx waits for `docker compose up` to exit. How long a container has to exit is the compose file's `stop_grace_period`, which is 10 seconds unless you set it. Docker kills a container that takes longer, and a killed process writes no coverage. Axx can't see that: `docker compose up` itself ended as it should. So when a service in a container wrote no coverage, the run says that this may be why. Give a service that needs longer a longer `stop_grace_period`, and a `stop.grace` at least as long.
+
 ## Minimums
 
 A minimum fails the run when the coverage drops under it. Set the whole run's in `packs.coverage-core.minimum`, and a service's in `parts`, in percent of lines, branches or functions:
@@ -338,7 +340,9 @@ See [Set up your editor](/guides/set-up-your-editor/).
 `axx up --coverage` starts the services measured, and keeps them running for the runs after it:
 
 - **JVM and Node.js services** are measured run by run. Each run with coverage starts their counts afresh, and reads them when it ends. Only one run at a time can measure them: a second run with coverage started meanwhile stops, and says that another run measures them. For a JVM service, name the port its agent listens on, in `packs.coverage-jvm.parts.<service>.port`. In a container, publish that port on 127.0.0.1. Axx never picks a port itself.
-- **Go and Python services** write their coverage only when they exit. A run with coverage lists them without coverage, and says that `axx down` writes it. When `axx down` stops them, it writes their coverage of every run since `axx up`, and prints the totals.
+- **Go and Python services** write their coverage only when they exit. A run with coverage lists them without coverage, and says that `axx down` writes it. When `axx down` stops them, it writes their coverage of every run since `axx up`, and prints the totals. To measure one run alone, run `axx down` first: the run then starts the services itself, and stops them when it ends.
+
+`axx run --fresh` stops these services and starts them again before the run. A Go or Python service writes its coverage of the runs until then as it stops, and `axx down` still writes all of it.
 
 A run with coverage against services `axx up` started without it stops, and says to start them again with `axx up --coverage`.
 

@@ -122,6 +122,57 @@ func TestARunWithCoverageOfKeptServices(t *testing.T) {
 	}
 }
 
+// The services axx up keeps with coverage write theirs as axx down stops
+// them, whatever runs with coverage came between. A run leaves their folder
+// as it is: they write into it as they stop, and what measures them is in
+// it. A service started again for a run (--fresh) is one part, of all it
+// wrote. Before, each run with coverage removed the folder, and axx down
+// found nothing.
+func TestAxxDownWritesTheCoverageOfServicesRunsMeasuredBetween(t *testing.T) {
+	t.Setenv(superviseEnv, "1")
+	dir := coveredProject(t, true, "")
+	if stdout, stderr, code := run(t, "up", "--coverage"); code != int(exitcode.OK) {
+		t.Fatalf("up --coverage: exit %d:\n%s\n%s", code, stdout, stderr)
+	}
+	downed := false
+	t.Cleanup(func() {
+		if !downed {
+			run(t, "down")
+		}
+	})
+	// The service writes its coverage into its folder: here as it starts,
+	// as the tests' service does.
+	written := filepath.Join(dir, ".axx", "coverage", "raw", "up", "api", "lcov.info")
+	if _, err := os.Stat(written); err != nil {
+		t.Fatalf("the service axx up keeps wrote no coverage: %v", err)
+	}
+	for _, args := range [][]string{{"run", "--coverage"}, {"run", "--fresh", "--coverage"}} {
+		stdout, stderr, code := run(t, args...)
+		if code != int(exitcode.OK) {
+			t.Fatalf("%v: exit %d:\n%s\n%s", args, code, stdout, stderr)
+		}
+		// The run says who writes the service's coverage, and how a run
+		// gets its own.
+		for _, want := range []string{"api (report): no coverage: axx up keeps it", "axx down writes it, of every run since axx up", "run `axx down` first"} {
+			if !strings.Contains(stdout+stderr, want) {
+				t.Errorf("%v does not say %q:\n%s\n%s", args, want, stdout, stderr)
+			}
+		}
+		if _, err := os.Stat(written); err != nil {
+			t.Fatalf("%v removed what the service axx up keeps wrote: %v", args, err)
+		}
+	}
+	stdout, stderr, code := run(t, "down")
+	downed = true
+	said := stdout + stderr
+	if code != int(exitcode.OK) || !strings.Contains(said, "api (report): lines 50%") || strings.Count(said, "api (report)") != 1 {
+		t.Errorf("down: exit %d, want the service's coverage, once:\n%s", code, said)
+	}
+	if strings.Contains(said, "no coverage") || strings.Contains(said, "nothing measured") {
+		t.Errorf("down measured nothing:\n%s", said)
+	}
+}
+
 // Services axx up keeps without coverage cannot be measured by a run.
 func TestARunWithCoverageOfServicesKeptWithout(t *testing.T) {
 	keptProject(t, nil)

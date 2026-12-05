@@ -34,6 +34,7 @@ type Lease struct {
 
 	stopped   chan *Failure // the host's stopped message; closed when the connection ends
 	restarted chan Message  // the host's answers to Restart
+	gone      chan struct{} // closed when the connection ends
 }
 
 // Open asks the host a announced for the services req names, and waits
@@ -158,7 +159,7 @@ func open(ctx context.Context, a *Announcement, w *waiter, req Request, out, sta
 		return nil, err
 	}
 	req.Protocol, req.Token = Protocol, a.Token
-	ls := &Lease{conn: conn, l: newLines(conn), out: out, dir: req.Dir, stopped: make(chan *Failure, 1), restarted: make(chan Message, 1)}
+	ls := &Lease{conn: conn, l: newLines(conn), out: out, dir: req.Dir, stopped: make(chan *Failure, 1), restarted: make(chan Message, 1), gone: make(chan struct{})}
 	accepted := false
 	if err := ls.l.write(req); err != nil {
 		_ = conn.Close()
@@ -260,6 +261,7 @@ func lost(err error) error {
 
 // follow writes the services' output until the host has stopped them.
 func (ls *Lease) follow() {
+	defer close(ls.gone)
 	defer close(ls.stopped)
 	for {
 		var m Message
@@ -278,6 +280,11 @@ func (ls *Lease) follow() {
 		}
 	}
 }
+
+// Gone is closed once the host has stopped the services, or the connection
+// to it ended: a host stops the services of a run it loses, and stops them
+// all as it ends. What holds the lease has them no longer.
+func (ls *Lease) Gone() <-chan struct{} { return ls.gone }
 
 // Wait tells the host that the run, a Kept one, waits for its turn with the
 // services `axx up` keeps.

@@ -360,6 +360,14 @@ services:
 
 Axx only reads WireMock's request journal, so scenarios running in parallel cannot affect each other's checks. It reads the journals of the mocks the run's scenarios register: register the mocked service in the `Background` of every feature whose scenarios make the calls, so Axx knows to look.
 
+Axx reads a journal a part at a time. A step that looks asks WireMock for the requests it received since the last look, so a step in a long run reads no more than a step in a short one. Axx reads up to 64 MB of one answer of WireMock. A larger answer fails the step with [AXX-E0311](/references/error-codes/#axx-e0311), and is never cut short. To raise the limit, set `packs.mock.maxRequestLog` in `axx.yaml` to a number of bytes:
+
+```yaml
+packs:
+  mock:
+    maxRequestLog: 134217728 # 128 MB
+```
+
 ### Relax a check
 
 Every rule is an `ERROR` until you relax it. Relaxing is how you tell Axx a deviation is known: `WARN` logs the finding on the checking step instead of failing it, `INFO` and `IGNORE` drop it. The rules have the same keys as your own service's contract (`validation.request.body.schema.required`, `validation.response.status.unknown`, ...), and a key also covers the keys below it. The settings are separate: [`the OpenAPI validation levels are:`](/guides/validate-openapi/) never relaxes a dependency's contract.
