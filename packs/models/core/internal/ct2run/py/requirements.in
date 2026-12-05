@@ -1,2 +1,6 @@
 faster-whisper==1.2.1
 ctranslate2==4.9.0
+# filelock's first release with the fixes of the 30 advisories of 2026-12-04, whose locks hold
+# against what another account of the machine plants beside them (GHSA-22wc-j8c9-7gxg and the
+# others). It is younger than the rest: --exclude-newer-package admits it.
+filelock>=4.3.0
