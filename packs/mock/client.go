@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
-	"time"
 
 	"github.com/nimbusxr/axx/core"
 	"github.com/nimbusxr/axx/internal/compat/jsonx"
@@ -323,6 +322,11 @@ func mustJSON(v any) []byte {
 type client struct {
 	base string // e.g. http://localhost:8081 (+ optional path prefix)
 	http *http.Client
+	// name is the mocked service's name, for what is said of its WireMock.
+	name string
+	// most is the most bytes of an answer of the admin API that are read
+	// (packs.mock.maxRequestLog): defaultMost where it is 0.
+	most int64
 }
 
 func newClient(rawURL string, hc *http.Client) (*client, error) {
@@ -446,33 +450,13 @@ func (c *client) post(ctx context.Context, path string, body, out any) error {
 	return c.do(ctx, http.MethodPost, path, bytes.NewReader(b), out)
 }
 
-func (c *client) get(ctx context.Context, path string, out any) error {
-	return c.do(ctx, http.MethodGet, path, nil, out)
-}
-
+// do asks WireMock's admin API and reads its answer into out, as it comes:
+// an answer larger than the most axx reads is an error that says so, and
+// never one cut short.
 func (c *client) do(ctx context.Context, method, path string, body io.Reader, out any) error {
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, method, c.base+path, body)
-	if err != nil {
-		return err
-	}
-	if body != nil {
-		req.Header.Set("Content-Type", "application/json")
-	}
-	resp, err := c.http.Do(req)
-	if err != nil {
-		return fmt.Errorf("cannot reach WireMock admin API at %s: %w", c.base, err)
-	}
-	defer resp.Body.Close()
-	data, _ := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
-	if resp.StatusCode/100 != 2 {
-		return fmt.Errorf("WireMock admin API %s returned %d: %s", path, resp.StatusCode, strings.TrimSpace(string(data)))
-	}
+	var decode func(*json.Decoder) error
 	if out != nil {
-		if err := json.Unmarshal(data, out); err != nil {
-			return fmt.Errorf("unexpected WireMock admin API response from %s: %w", path, err)
-		}
+		decode = func(dec *json.Decoder) error { return dec.Decode(out) }
 	}
-	return nil
+	return c.read(ctx, method, path, body, decode)
 }

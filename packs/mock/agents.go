@@ -45,7 +45,7 @@ func agentSteps() []core.StepDef {
 				if err := addRows(want, a.Table, addProperty); err != nil {
 					return err
 				}
-				calls, err := svc.c.journal(sc.Context(), runContracts(sc.Suite()).start)
+				calls, err := runContracts(sc.Suite()).use(svc).calls.read(sc.Context(), svc.c)
 				if err != nil {
 					return err
 				}
@@ -91,7 +91,7 @@ func agentSteps() []core.StepDef {
 			},
 			Run: func(sc *core.Scenario, a core.Args) error {
 				svc, want := a.Value(0).(*Service), a.String(1)
-				calls, err := svc.c.journal(sc.Context(), runContracts(sc.Suite()).start)
+				calls, err := runContracts(sc.Suite()).use(svc).calls.read(sc.Context(), svc.c)
 				if err != nil {
 					return err
 				}

@@ -38,5 +38,6 @@ func NewService(name, url string) (*Service, error) {
 	if err != nil {
 		return nil, err
 	}
+	c.name = name
 	return &Service{Name: name, URL: url, c: c, requests: map[string]*pattern{}}, nil
 }

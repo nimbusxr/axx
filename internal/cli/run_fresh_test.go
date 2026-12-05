@@ -252,3 +252,34 @@ func TestAFreshRunWaitsForTheOneThatHasItsTurn(t *testing.T) {
 		t.Errorf("the fresh run's states: %q", states)
 	}
 }
+
+// `axx up` in a project an axx host serves ends with that host. The host
+// stops the services it started as it ends, so `axx up` keeps none, and no
+// command after it takes them for up: a run starts its own, and `axx up`
+// starts them again. Before, `axx up` went on until `axx down`: a run found
+// services that were gone, and a run with --fresh a host that no longer
+// answered (AXX-E0502).
+func TestAxxUpEndsWithTheHostThatStartedItsServices(t *testing.T) {
+	dir, _, cfg := keptHere(t)
+	_, stopHost := startHost(t, dir, false)
+	up(t, cfg)
+	stopHost()
+	for start := time.Now(); ; time.Sleep(50 * time.Millisecond) {
+		if _, ok := liveUp(cfg); !ok {
+			break
+		}
+		if time.Since(start) > 15*time.Second {
+			t.Fatal("axx up still keeps the services of a host that ended")
+		}
+	}
+	stdout, stderr, code := run(t, "run", "--fresh", "--compact")
+	if code != int(exitcode.OK) || strings.Contains(stderr, "`axx up`") || strings.Contains(stdout+stderr, "AXX-E0502") {
+		t.Fatalf("a run after the host ended: exit %d:\n%s\n%s", code, stdout, stderr)
+	}
+	if stdout, stderr, code := run(t, "up"); code != int(exitcode.OK) || strings.Contains(stdout+stderr, "already up") {
+		t.Fatalf("axx up after the host ended: exit %d:\n%s\n%s", code, stdout, stderr)
+	}
+	if _, ok := liveUp(cfg); !ok {
+		t.Error("axx up keeps nothing")
+	}
+}

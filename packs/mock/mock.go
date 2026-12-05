@@ -79,11 +79,32 @@ var (
 	_ core.Finisher    = pack{}
 )
 
-// Init notes when the run starts: contract findings are read from then on.
+// Init notes when the run starts: what the mocks received is read from
+// then on. It reads the pack's settings, and fails the run on one it cannot
+// go by.
 func (pack) Init(_ context.Context, s *core.Suite) error {
-	runContracts(s)
-	return nil
+	_, err := startContracts(s)
+	return err
 }
+
+// Config is the pack's settings, packs.mock in axx.yaml.
+type Config struct {
+	// MaxRequestLog is the most bytes of one answer of a WireMock's admin
+	// API that axx reads: 67108864 (64 MB) where it is 0.
+	MaxRequestLog int64 `json:"maxRequestLog,omitempty"`
+}
+
+const configSchema = `{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "maxRequestLog": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "The most bytes of one answer of a WireMock's admin API that axx reads. Axx reads a mock's log a part at a time, as the run goes, so an answer has the requests the mock received since a step last looked, or those a step's search found, with their bodies. An answer over it fails the step with AXX-E0311, and is never cut short. Default: 67108864 (64 MB)."
+    }
+  }
+}`
 
 // Finish reports contract violations on calls no scenario checked.
 func (pack) Finish(ctx context.Context, s *core.Suite) error {
@@ -94,8 +115,9 @@ var sharedHTTP = &http.Client{Timeout: 30 * time.Second}
 
 func (pack) Manifest() core.Manifest {
 	return core.Manifest{
-		Name:      "mock",
-		Namespace: "mock",
+		Name:         "mock",
+		Namespace:    "mock",
+		ConfigSchema: json.RawMessage(configSchema),
 		Doc: "Verify the requests WireMock mocks received. Stubs are defined in WireMock mapping files; axx only verifies.\n\n" +
 			"With the axx WireMock image (`ghcr.io/nimbusxr/axx-wiremock`), every call to a mock is checked against the mocked " +
 			"service's OpenAPI contract. A step that checks a call that broke the contract fails; a call that broke it, and that " +
@@ -106,6 +128,9 @@ func (pack) Manifest() core.Manifest {
 		Hooks: []core.Hook{{
 			ID: "mock.openapi.levels.unused", Phase: core.AfterScenario,
 			Run: warnUnusedLevels,
+		}, {
+			ID: "mock.requests.read", Phase: core.AfterScenario,
+			Run: readRequests,
 		}},
 		Params: []core.ParamType{{
 			Name:     "mockedService",
@@ -525,6 +550,19 @@ func warnUnusedLevels(sc *core.Scenario) error {
 				"in this scenario checked a call to it. Check the call with a mock step (the mocked ... request ... was received by %s), "+
 				"or relax the stub in its metadata (openApiValidationLevels).", svc.Name, svc.Name)
 		}
+	}
+	return nil
+}
+
+// readRequests reads, as a scenario ends, what the mocks it talked to
+// received since they were last read.
+func readRequests(sc *core.Scenario) error {
+	if sc.Suite() == nil {
+		return nil
+	}
+	k := runContracts(sc.Suite())
+	for _, svc := range Context(sc).Services() {
+		k.use(svc).keepUp(sc.Context())
 	}
 	return nil
 }

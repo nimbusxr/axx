@@ -42,6 +42,11 @@ the skills instead: `axx skills install`.
   the project's). Both run before or after one of axx's commands, never inside it, on every command
   but those of `commandsWithoutPacks` (`internal/cli/commandhooks.go`). Keep it so: before and
   after, nothing more; another kind of hook gets its own group beside `hooks.commands`.
+- `packs/mock/journal.go`: a mock's log (WireMock's journal) is read a part at a time, as the run goes: a reading asks for
+  the newest requests, down to the newest one read before (`limit`), and each scenario's end reads what its mocks received.
+  It goes by a request's place in the log, never by its date: WireMock lists requests in the order it answered them and dates
+  them by when they arrived. An answer is read as it comes, up to `packs.mock.maxRequestLog`, and one over it is AXX-E0311,
+  never one cut short. Keep it so: no step reads a whole log again. The integration test holds it to WireMock itself.
 - `packs/sql/internal/h2`: axx's own client of H2's server, for database/sql, as H2 has no Go driver: H2's protocol from its source
   (`org.h2.value.Transfer`, `SessionRemote`, `TcpServerThread`), versions 17 to 21 (H2 1.4.197 to 2.5). The integration tests hold it
   to real servers of three releases (`h2Releases`): a new H2 release joins them, and a new version of the protocol means reading
@@ -223,7 +228,10 @@ the skills instead: `axx skills install`.
   in `packs/internal/v8cov`. A service that wrote nothing is never 0%: the run says why. Minimums
   are checked only on whole runs (exit 6, ADR 0003); `axx coverage check` merges CI's shards. Each
   runtime's container test (`packs/coverage/internal/coveragetest`) runs a service as a user of its
-  own and as the container's main process, as Compose would.
+  own and as the container's main process, as Compose would. The folder of the services `axx up
+  --coverage` keeps (`.axx/coverage/raw/up`) is theirs until `axx down`: they write into it as they
+  stop, and what measures them (an agent, a preload, its settings) is in it, so concluding a run
+  leaves it (`core.CoverageRun.Kept`). Keep it so: a run removes its own raw folders and no other.
 - `packs/controls/*` (ADR 0022, experimental): which of the controls a project is required to cover its scenarios
   prove. A scenario claims a control with a tag (`@asvs:6.2.1`); `controls-core` (`packs/controls/core`) turns a
   finished run into evidence (`core.RunFinisher`: `.axx/controls/run.json`, the scenarios that claim a control and how
@@ -418,6 +426,8 @@ the skills instead: `axx skills install`.
   axx.yaml names, or on an upgraded installed axx, once no run is connected, and asks first when what a start
   runs of the project's own changed since it started (`Starts`: its packs and the hooks of `axx host`) or the
   version is older. Keep it so: whatever a start of the host reads from the project and runs joins `Starts`.
+  `axx up`'s supervisor ends when the host that started its services is gone (`Lease.Gone`): the host
+  stopped them, and a supervisor that went on would have every command take them for up.
   A command tells that `axx up`'s supervisor runs by the lock it holds (`lifecycle.UpLock`, `filelock.Held`),
   never by signalling its process: a sandbox refuses the signal (macOS) or hides the process (Linux). Keep
   it so for anything one command must tell of another across a sandbox.

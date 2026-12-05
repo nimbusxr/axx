@@ -210,6 +210,9 @@ func init() {
 		"`axx steps show` was given text that is no loaded step's id or expression and matches no step as a step line, or a line that matches several steps.",
 		"The hint names the closest steps. Show one by its id (`axx steps show rest.response.status`), list the ids with `axx steps`, or search by words with `axx steps search <words>`.")
 
+	add("AXX-E0311", exitcode.Failed, "A mock's answer is too large to read",
+		"A step of the mock pack asked a WireMock's admin API something, and the answer is larger than the most axx reads of one (packs.mock.maxRequestLog, 64 MB unless set). Axx reads a mock's log a part at a time, as the run goes, so an answer has the requests the mock received since a step last looked, or those a step's search found, with their bodies. This much means very large requests or answers, or a WireMock that outlives a run: its log keeps the requests of earlier runs, and a search finds those too. Axx stops and says so: an answer cut short would read as broken JSON.",
+		"Raise packs.mock.maxRequestLog in axx.yaml, in bytes. For a WireMock that outlives a run, empty its log as the run starts (`DELETE /__admin/requests`), or start it with the run.")
 	add("AXX-E0400", u, "Invalid service configuration",
 		"A `services.<name>` setting cannot be used: a bad readiness URL, address or regex, an unknown signal, or an invalid debug setting.",
 		"Fix the reported key; `axx schema` documents every service setting.")
