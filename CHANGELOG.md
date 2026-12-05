@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.8.7](https://github.com/nimbusxr/axx/compare/v0.8.6...v0.8.7) (2026-12-05)
+
+
+### Features
+
+* **kafka:** a project's partitioner can refuse a record, and the publish says why ([#460](https://github.com/nimbusxr/axx/issues/460)) ([1c80aac](https://github.com/nimbusxr/axx/commit/1c80aac23ff5a203ed7a1e43cc4288966052c6c3))
+
+
+### Bug Fixes
+
+* **deps:** filelock 4.3.0 under the models-core runtimes and the parcel-support example, and minimatch 11.0.10 under release-please ([#461](https://github.com/nimbusxr/axx/issues/461)) ([a9f40c3](https://github.com/nimbusxr/axx/commit/a9f40c3c81d94cf3401de319913a72bdf91b9778))
+
 ## [0.8.6](https://github.com/nimbusxr/axx/compare/v0.8.5...v0.8.6) (2026-12-05)
 
 
