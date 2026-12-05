@@ -43,7 +43,7 @@ require (
 	github.com/invopop/jsonschema v0.14.0
 	github.com/iskorotkov/avro/v2 v2.35.0
 	github.com/jackc/pgx/v5 v5.13.0
-	github.com/jacoelho/xsd v0.7.0
+	github.com/jacoelho/xsd v0.7.1
 	github.com/jezek/xgb v1.3.1
 	github.com/ledongthuc/pdf v0.0.0-20261125152515-e8918f005efa
 	github.com/microsoft/go-mssqldb v1.12.0
@@ -51,7 +51,7 @@ require (
 	github.com/modelcontextprotocol/go-sdk v1.9.0
 	github.com/mxschmitt/playwright-go v0.6401.0
 	github.com/nats-io/nats.go v1.56.0
-	github.com/pavlo-v-chernykh/keystore-go/v4 v4.5.0
+	github.com/pavlo-v-chernykh/keystore-go/v4 v4.6.0
 	github.com/pb33f/go-yaml v0.2.0
 	github.com/pb33f/jsonschema/v6 v6.0.3
 	github.com/pb33f/libopenapi v0.45.2
@@ -73,7 +73,7 @@ require (
 	github.com/xuri/excelize/v2 v2.11.1
 	github.com/youmark/pkcs8 v0.0.0-20240726163527-a2c0da244d78
 	go.mongodb.org/mongo-driver/v2 v2.10.1
-	golang.org/x/crypto v0.59.0
+	golang.org/x/crypto v0.60.0
 	golang.org/x/image v0.48.0
 	golang.org/x/mod v0.43.0
 	golang.org/x/net v0.63.0
@@ -85,7 +85,7 @@ require (
 	google.golang.org/grpc v1.85.0
 	google.golang.org/protobuf v1.36.12
 	modernc.org/sqlite v1.64.0
-	software.sslmate.com/src/go-pkcs12 v0.7.4
+	software.sslmate.com/src/go-pkcs12 v0.8.0
 )
 
 require (
