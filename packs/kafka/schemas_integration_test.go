@@ -5,6 +5,7 @@ package kafka
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"io"
 	"strconv"
 	"strings"
@@ -187,6 +188,21 @@ func TestSchemasAgainstConfluentsTools(t *testing.T) {
 		h.must("the 2nd ordered building-scans kafka event is published")
 		h.must("the building-scans kafka event named deleted key is HAM|SHP-4106")
 		h.must("the building-scans kafka event named deleted metadata is:", []string{"serializedValueSize", "-1"}, []string{"partition", strconv.Itoa(want)})
+
+		// A partitioner that refuses a record fails the publish with its reason.
+		const pools = "com.parcels.kafka.PoolPartitioner"
+		RegisterRefusingPartitioner(pools, func(_ string, key, _ []byte, partitions int) (int, error) {
+			building, _, _ := bytes.Cut(key, []byte("|"))
+			return 0, fmt.Errorf("building %s has no pool: the buildings are LEJ, MUC", building)
+		})
+		h.must("a pooled-scans kafka topic client with the following properties:", []string{"producer.partitioner.class", pools})
+		if _, err := kadm.NewClient(adm).CreateTopic(ctx, 6, 1, nil, "pooled-scans"); err != nil {
+			t.Fatal(err)
+		}
+		h.must("a pooled-scans kafka event")
+		h.must("the pooled-scans kafka event key is HAM|SHP-4108")
+		h.fails("the pooled-scans kafka event is published",
+			"publishing the pooled-scans kafka event: partitioner com.parcels.kafka.PoolPartitioner gave the record no partition: building HAM has no pool: the buildings are LEJ, MUC")
 	}
 
 	t.Run("the contract", func(t *testing.T) {
