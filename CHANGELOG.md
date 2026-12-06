@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.8.8](https://github.com/nimbusxr/axx/compare/v0.8.7...v0.8.8) (2026-12-06)
+
+
+### Features
+
+* **web-core:** a scenario about an error names the script error it expects, and only the others fail it ([#463](https://github.com/nimbusxr/axx/issues/463)) ([e69fd4e](https://github.com/nimbusxr/axx/commit/e69fd4e4e8e85d012608a144f27c0f67b5a05833))
+
+
+### Bug Fixes
+
+* **demo-studio:** a right-click on the mark of the steps left out opens its track's menu, and the video stays ([23b0c3e](https://github.com/nimbusxr/axx/commit/23b0c3e6359430b6ab2ceba5b3db7d364506fa53))
+* **demo-studio:** what is picked while the studio removes something stays picked when the removal's answer comes late ([23b0c3e](https://github.com/nimbusxr/axx/commit/23b0c3e6359430b6ab2ceba5b3db7d364506fa53))
+
 ## [0.8.7](https://github.com/nimbusxr/axx/compare/v0.8.6...v0.8.7) (2026-12-05)
 
 
