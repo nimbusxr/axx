@@ -108,9 +108,10 @@ ok   Stale selections (13 files)
 ok   REST request ordinals (13 files)
 ok   REST payload values (13 files)
 ok   Deprecated steps (13 files)
+ok   Kept values are read (13 files)
 hint: seeds/ has 39 hand-written .yaml files of one shape (parcels.parcels) that no fixture factory generates; a factory would keep what they share in one place (optional; `axx fixtures adopt --help`)
 hint: seeds/ has 5 hand-written .yaml files of one shape (parcels.manifest_lines) that no fixture factory generates; a factory would keep what they share in one place (optional; `axx fixtures adopt --help`)
-axx lint: 11 rules, 70 files: 1 error, 0 warnings
+axx lint: 12 rules, 70 files: 1 error, 0 warnings
 ```
 
 A new seed file reused a reference that `seeds/manifest-kestrel.yaml` already inserts. The rules from `axx-lint.generated.yaml` run too, and so do the built-in checks of the features. They catch:
@@ -119,7 +120,8 @@ A new seed file reused a reference that `seeds/manifest-kestrel.yaml` already in
 - a REST, SQL, MongoDB or Kafka step that comes before the scenario registers a service of its pack;
 - SQL selections and triggers, and REST requests, addressed by ordinals they cannot have (a `3rd ordered` request after only one, or a second request added without its ordinal);
 - a step without an ordinal that checks the first selection while a later one goes unchecked (`the selection has 1 row` after a second retrieval);
-- request payload values in single quotes, which in a table are part of the value.
+- request payload values in single quotes, which in a table are part of the value;
+- a value a step keeps that no later step reads ([Use a value the service makes](/guides/keep-values/)), whose row then only checks that there is a value.
 
 The first fails `axx lint` by default, as a scenario is one behavior; set `mode: warn` under `lint.config` in `axx.yaml` to only report it while you clean up a suite. The others are warnings. `axx validate` and `axx run` report them all as warnings, as the scenarios can still run.
 

@@ -39,6 +39,7 @@ const (
 	CodeSecondClause        = "AXX-E0838"
 	CodeDeprecatedStep      = "AXX-E0839"
 	CodePackCheck           = "AXX-E0840"
+	CodeKeptUnread          = "AXX-E0841"
 )
 
 // Defaults of the lint config block.

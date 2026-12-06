@@ -56,7 +56,7 @@ func newPayloadMatcher(path, value string, empty bool) (payloadMatcher, error) {
 	if _, err := jsonx.Compile(path); err != nil {
 		return payloadMatcher{}, fmt.Errorf("invalid JSONPath %q: %w", path, err)
 	}
-	return payloadMatcher{Path: path, Raw: value, v: v, expected: expected}, nil
+	return payloadMatcher{Path: path, Raw: v.Text(), v: v, expected: expected}, nil
 }
 
 // mismatch says why the payload doc does not have the property, or "" when

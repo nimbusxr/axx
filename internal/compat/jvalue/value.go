@@ -17,12 +17,28 @@ import (
 // Expected is the value v in the compat model, read as a check reads a
 // document (json-smart): a string, a number, a Boolean, nil for null, an
 // object or a list.
+//
+// A value the feature wrote `$>name` for is any value, which is kept (ADR
+// 0024): Expected gives it as Kept, which Equal takes for whatever it is
+// compared with.
 func Expected(v core.Value) (any, error) {
 	if v.IsNull() || v.Undefined() {
 		return nil, nil
 	}
+	if _, ok := v.Keeps(); ok {
+		return Kept{v}, nil
+	}
 	return jsonx.Parse(v.JSON())
 }
+
+// Kept is the expected value of a check whose feature wrote `$>name`: any
+// value, which is kept as that name. Equal gives it what it is compared
+// with.
+type Kept struct{ Value core.Value }
+
+// Found says what a check found is a value to keep, and keeps it: found is
+// a value of the compat model.
+func (k Kept) Found(found any) bool { return k.Value.Is(jsonx.MarshalValue(found)) }
 
 // ValueIs is one row of a check that a JSON document has v at path: v is
 // compared with its type, strictly (Equal: an integer is not a decimal, nor
@@ -35,6 +51,9 @@ func ValueIs(doc, path string, v core.Value) (bool, error) {
 			return false, err
 		}
 		if path == "$" {
+			if _, ok := v.Keeps(); ok {
+				return v.Is("null"), nil
+			}
 			return v.IsNull(), nil
 		}
 		return v.Undefined(), nil
@@ -63,7 +82,13 @@ func NullDocument(doc string) bool {
 // Java class holds it (an Integer, a Long and a BigInteger are integers, a
 // Double and a BigDecimal decimals), and compares by its exact value; an
 // object's members compare regardless of order, a list's in order.
+//
+// Equal(found, expected) of an expected value that is Kept is true for any
+// value found, which is kept.
 func Equal(a, b any) bool {
+	if k, ok := b.(Kept); ok {
+		return k.Found(a)
+	}
 	switch x := a.(type) {
 	case jsonx.Number:
 		y, ok := b.(jsonx.Number)

@@ -249,7 +249,7 @@ func newHarness(t *testing.T, config map[string]any, services map[string]string,
 			if err != nil {
 				return err
 			}
-			return ms[0].Def().Step.Run(sc, args)
+			return h.reg.Run(sc, ms[0], args)
 		},
 		// A scenario the host's side makes for one of the run's gets the
 		// packs' hooks of that phase, as the engine runs them.
@@ -454,7 +454,7 @@ func (h *Harness) Step(text string, arg ...any) (err error) {
 			}
 		}
 	}
-	err = h.within(func() error { return ms[0].Def().Step.Run(h.SC, args) })
+	err = h.within(func() error { return h.reg.Run(h.SC, ms[0], args) })
 	for _, hk := range h.hooks {
 		if hk.Phase == core.AfterStep {
 			if herr := h.within(func() error { return hk.Run(h.SC) }); herr != nil && err == nil {

@@ -100,16 +100,36 @@ func patterns(doc string, pairs []core.Pair) error {
 		if p.Null {
 			return couldNot(fmt.Errorf("the pattern for %s is empty", p.Key))
 		}
+		// A pattern the feature wrote `$>name` after keeps the value that
+		// matched it, and `$>name` alone whatever is there (ADR 0024).
+		pattern := p.Value
+		rest, keep, keeps := core.KeepOf(p.Value)
+		if keeps {
+			pattern = rest
+		}
 		ok := false
-		if !jvalue.NullDocument(doc) { // any path under null is absent
-			if ok, err = jvalue.PostgresPropertyMatches(doc, p.Key, p.Value); err != nil {
+		switch {
+		case jvalue.NullDocument(doc): // any path under null is absent
+		case pattern == "":
+			_, _, ok = valueAt(doc, p.Key)
+		default:
+			if ok, err = jvalue.PostgresPropertyMatches(doc, p.Key, pattern); err != nil {
 				return unwrap(err)
 			}
 		}
 		if !ok {
 			failed = append(failed, p.Key)
-			expected[p.Key] = "matches " + p.Value
+			expected[p.Key] = "matches " + pattern
+			if pattern == "" {
+				expected[p.Key] = "a value to keep as " + keep.Name()
+			}
 			actual[p.Key] = describeActual(text, p.Key)
+			continue
+		}
+		// Kept as the document has it, with its type: the patterns match
+		// its text.
+		if got, _, found := valueAt(doc, p.Key); keeps && found {
+			keep.Found(got.(rawJSON).String())
 		}
 	}
 	if len(failed) == 0 {
@@ -132,6 +152,10 @@ func StrictStep(field, actual string, v core.Value) (same bool, hint string) {
 }
 
 func strict(field, actual string, v core.Value, typeHint func(string, core.Value, any) string) (same bool, hint string) {
+	// Any value is one to keep, a null too (ADR 0024).
+	if _, keeps := v.Keeps(); keeps {
+		return v.Is(actual), ""
+	}
 	if jvalue.NullDocument(actual) || v.IsNull() {
 		return jvalue.NullDocument(actual) && v.IsNull(), ""
 	}
@@ -188,6 +212,9 @@ func (r rawJSON) MarshalJSON() ([]byte, error) {
 func shownValue(v core.Value) any {
 	if v.Undefined() {
 		return "<absent>"
+	}
+	if name, keeps := v.Keeps(); keeps {
+		return "a value to keep as " + name
 	}
 	return rawJSON(v.JSON())
 }

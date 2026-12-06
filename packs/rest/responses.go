@@ -552,6 +552,9 @@ func propertyIs(ex *Exchange, path string, v core.Value, hint func(string, core.
 	if ok {
 		return nil, nil
 	}
+	if name, keeps := v.Keeps(); keeps {
+		return &failure{fmt.Sprintf("Response payload property %s has no value to keep as %s", path, name), "a value to keep as " + name, actualAt(ex.Body, path)}, nil
+	}
 	expected, _ := jvalue.Expected(v)
 	msg := fmt.Sprintf("Response payload property %s is not %s", path, v.Text())
 	if doc, err := jsonx.Parse(string(ex.Body)); err == nil {
@@ -585,6 +588,7 @@ func propertyMatches(ex *Exchange, path, pattern string) (*failure, error) {
 	if err != nil || ok {
 		return nil, err
 	}
+	pattern = core.KeepWritten(pattern)
 	return &failure{fmt.Sprintf("Response payload property %s does not match %s", path, pattern), pattern, actualAt(ex.Body, path)}, nil
 }
 

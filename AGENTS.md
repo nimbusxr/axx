@@ -532,6 +532,16 @@ the skills instead: `axx skills install`.
   string (`${sys:..}`, `${env:..}` as a secret, `${token:..}`) once, before Run (`internal/match/expand.go`,
   ADR 0023), and a reference is text. Expand only what a feature did not write: a file's contents, a
   setting, a step's raw text at plan time.
+- A value a step finds is kept by `$>name` in a feature, where a step checks a value, and read by
+  `${var:name}` in a later step (ADR 0024). That is the only way one is kept: never add a step, a
+  setting or a function of `core` that sets one. A step does nothing to keep: the engine gives it
+  the cell with a mark (`internal/keepslot`), and what reads by the rule and compares by it
+  (`core.ParseValue`, `core.Value.Is`, `jvalue.Equal`, `internal/jsonassert`) gives what it found;
+  the engine stores it once the step has passed (`internal/match`'s `Registry.Run`,
+  `internal/kept`). So compare a value through those, and where a step compares in a way of its
+  own (text against text, a pattern), have it say what it found with `core.KeepOf`. Whatever runs
+  a step runs it with `Registry.Run`. Give a step its `Keyword`: a `$>name` in a Given or a When
+  is refused before the step runs.
 - Exit codes (`internal/exitcode`), error codes (`internal/axxerr`) and the `--json` envelope are
   frozen contracts (ADR 0003): a test holds the codes to `testdata/cli-contract.json`.
 - Every user-facing error is an `*axxerr.Error` with a stable `AXX-Exxxx` code and a hint.
