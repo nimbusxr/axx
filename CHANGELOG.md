@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.9](https://github.com/nimbusxr/axx/compare/v0.8.8...v0.8.9) (2026-12-06)
+
+
+### Features
+
+* a scenario keeps a value a step finds with $&gt;name, and a later step reads it with ${var:name} ([#466](https://github.com/nimbusxr/axx/issues/466)) ([7bc4f40](https://github.com/nimbusxr/axx/commit/7bc4f40bb0468a04761fb9347686289473238fa9))
+
 ## [0.8.8](https://github.com/nimbusxr/axx/compare/v0.8.7...v0.8.8) (2026-12-06)
 
 
