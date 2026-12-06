@@ -2,7 +2,7 @@
   "description": "The frozen catalog of built-in step text. Step text is public API: every entry must stay defined, verbatim, by its pack.",
   "counts": {
     "parameterType": 22,
-    "step": 977
+    "step": 979
   },
   "entries": [
     {
@@ -6020,6 +6020,18 @@
       "pack": "kafka",
       "keyword": "Then",
       "expression": "the {word} kafka event named {word} metadata on the {word} kafka service is:"
+    },
+    {
+      "kind": "step",
+      "pack": "web-core",
+      "keyword": "Then",
+      "expression": "the page has a script error containing {string}"
+    },
+    {
+      "kind": "step",
+      "pack": "web-core",
+      "keyword": "Then",
+      "expression": "within {duration} the page has a script error containing {string}"
     }
   ]
 }

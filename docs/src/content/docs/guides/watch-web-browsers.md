@@ -81,5 +81,5 @@ What scenarios keep, and how browsers run, is up to `packs.web-core` in `axx.yam
 | `watch` | `true` shows the browsers in windows on your screen instead of running them unseen |
 | `slowdown` | a wait after every action, like `300ms` |
 | `pauseOnFailure` | pause a failed scenario where it failed, in Playwright's Inspector |
-| `scriptErrors` | `report` (the default) lists the pages' script errors with a failed scenario; `fail` fails any scenario whose pages had them |
+| `scriptErrors` | `report` (the default) lists the pages' script errors with a failed scenario; `fail` fails any scenario whose pages had them, but for [an error the scenario named](/guides/web-checks/#a-scenario-about-an-error) |
 | `testIdAttribute` | the attribute `testid=` selectors look at (`data-testid` by default) |

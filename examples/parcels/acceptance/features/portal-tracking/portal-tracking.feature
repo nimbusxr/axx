@@ -47,6 +47,7 @@ Feature: The tracking page
     When the "/track/PX-WEB-5603" page is opened
     Then the page shows "No delivery estimate right now"
     And the page shows "Your parcel from maple-crafts is in transit"
+    And the page has a script error containing "status of 503"
 
   Scenario: The tracking page works on a phone with a poor signal
     Given a seeds/portal-tracking-slow.yaml db seed

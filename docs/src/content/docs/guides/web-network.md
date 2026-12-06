@@ -36,6 +36,8 @@ Scenario: A shop is told when a pickup cannot be planned for want of a connectio
 - `the page's requests to "/track/*/estimate" answer with the network/estimate-tuesday.json file`: the request gets a file of the project, with the type of its extension. This is for an answer the page only shows, such as one that depends on the day.
 - `the page's requests to "/track/*/estimate" take 5s`: the request goes out that much later, as to a busy service. The page shows what it shows while it waits.
 
+Some browsers log a request that failed, or one answered with an error's status, as an error of the page. Where `packs.web-core.scriptErrors` is `fail`, such a scenario [names the error it expects](/guides/web-checks/#a-scenario-about-an-error).
+
 ```gherkin
 Scenario: The tracking page says it is still working out when the parcel arrives
   Given a seeds/portal-tracking-waiting.yaml db seed

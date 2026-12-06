@@ -67,6 +67,38 @@ func TestARegistrationsReferencesAreExpandedOnce(t *testing.T) {
 	}
 }
 
+// An error a step named is one the scenario expects, however often the
+// pages have it and whenever; every other error still counts.
+func TestScriptErrorsAStepNamedAreExpected(t *testing.T) {
+	const failed = "Failed to load resource: the server responded with a status of 503 (Service Unavailable)"
+	s := &session{}
+	s.scriptError(failed)
+	s.scriptError("columns is undefined")
+
+	if had, all := s.expectScriptError("status of 404"); had || len(all) != 2 {
+		t.Fatalf("an error the pages did not have: had %v, of %q", had, all)
+	}
+	if got := s.scriptErrors(); len(got) != 2 {
+		t.Fatalf("a text no error has changes nothing: %q", got)
+	}
+
+	if had, _ := s.expectScriptError("status of 503"); !had {
+		t.Fatal("the pages had the error")
+	}
+	s.scriptError(failed) // again, after the step
+	want := []string{`"columns is undefined"`}
+	if got := s.scriptErrors(); !reflect.DeepEqual(got, want) {
+		t.Errorf("the errors no step named: %q, want %q", got, want)
+	}
+
+	if had, _ := s.expectScriptError("columns"); !had {
+		t.Fatal("the pages had the second error")
+	}
+	if got := s.scriptErrors(); len(got) != 0 {
+		t.Errorf("every error was named: %q", got)
+	}
+}
+
 func TestPagesOfTheApp(t *testing.T) {
 	a := &App{URL: "http://parcels:8400/portal"}
 	for page, want := range map[string]string{

@@ -82,7 +82,36 @@ And the downloaded "parcels-birch-and-bloom.csv" file has a row where:
 
 `the page has no script errors` checks that the web app's pages had no errors in their scripts since the scenario opened them: none thrown and not caught, and none logged to the console. A failed scenario lists its pages' script errors either way. With `packs.web-core.scriptErrors: fail` in `axx.yaml`, any script error fails its scenario, without the step.
 
-The browser logs to the console what it fails to load too, like the site's icon: a browser asks for `/favicon.ico` unless the page names its icon (`<link rel="icon" href="...">`), and a site without one has `Failed to load resource: the server responded with a status of 404 (Not Found)` in every page's console. Give the app its icon.
+### A scenario about an error
+
+Some scenarios are about what a page does when something goes wrong: the service answers a request with an error, or a part of the page fails. Such a scenario has a script error because it is meant to. `the page has a script error containing "…"` names that error:
+
+```gherkin
+Scenario: The tracking page still follows a parcel it has no estimate for
+  Given a seeds/portal-tracking-no-estimate.yaml db seed
+  And the page's requests to "/track/*/estimate" answer with status 503
+  When the "/track/PX-WEB-5603" page is opened
+  Then the page shows "No delivery estimate right now"
+  And the page shows "Your parcel from maple-crafts is in transit"
+  And the page has a script error containing "status of 503"
+```
+
+- The step checks that the pages had an error with that text in it. It waits for the error: 10 seconds, or `within 30s`.
+- An error the step named is one the scenario expects, however often the pages have it. `the page has no script errors` and `scriptErrors: fail` count only the errors no step named, so any other error still fails the scenario.
+- Give the step enough of the error's text to mean that error and no other.
+
+### What the browser logs itself
+
+What a page's own scripts throw and log is the same in every browser. What a browser logs for a request that failed is the browser's own, and the browsers differ:
+
+| The request | Chromium | WebKit | Firefox |
+| --- | --- | --- | --- |
+| is answered with an error's status, like 404 or 503 | `Failed to load resource: the server responded with a status of 503 (Service Unavailable)` | the same | no error |
+| fails, as with [`the page's requests to "…" fail`](/guides/web-network/) | `Failed to load resource: net::ERR_FAILED` | no error | no error |
+
+So a scenario about such a request names the browser's error only where its browser logs one: in a browser that logs none, the step finds no error and fails.
+
+A browser asks for the site's icon too, at `/favicon.ico`, unless the page names its icon (`<link rel="icon" href="...">`). A site without one has `Failed to load resource: the server responded with a status of 404 (Not Found)` in every page's console in Chromium and WebKit. Give the app its icon.
 
 ## Requests the page sent
 

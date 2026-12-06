@@ -131,6 +131,91 @@ func TestScriptErrorsCanFailScenarios(t *testing.T) {
 	}
 }
 
+// A scenario about an error names it: the error is then one it expects,
+// however often the pages have it, and no longer fails it.
+func TestAScenarioNamesTheScriptErrorItIsAbout(t *testing.T) {
+	h, app := newConfigured(t, "chromium", &Config{ScriptErrors: "fail"})
+	h.OK("the portal web app with the following properties:", app)
+	h.OK(`the "/board.html" page is opened`)
+	h.OK(`the "Load the routes" button is clicked`)
+	h.OK(`the page shows "No routes right now"`)
+	_ = h.Fails(`the page has no script errors`, "status of 503 (Service Unavailable)")
+	_ = h.Fails(`within 1s the page has a script error containing "status of 404"`,
+		"No script error of the portal web app's pages contains \"status of 404\"; the pages had 1 script errors:\n"+
+			`  "Failed to load resource: the server responded with a status of 503 (Service Unavailable)"`)
+	_ = h.Fails(`the page has a script error containing " "`, "the step names no script error")
+	h.OK(`the page has a script error containing "status of 503"`)
+	h.OK(`the page has no script errors`)
+
+	// The same error again, after the step that named it.
+	h.OK(`the "Load the routes" button is clicked`)
+	s, err := current(h.SC)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+		s.mu.Lock()
+		n := len(s.errors)
+		s.mu.Unlock()
+		if n == 2 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the pages had %d script errors, and the second request failed too", n)
+		}
+	}
+	if err := h.End("passed"); err != nil {
+		t.Errorf("the scenario named its error: %v", err)
+	}
+}
+
+// Naming one error excuses no other.
+func TestANamedScriptErrorExcusesNoOther(t *testing.T) {
+	h, app := newConfigured(t, "chromium", &Config{ScriptErrors: "fail"})
+	h.OK("the portal web app with the following properties:", app)
+	h.OK(`the "/board.html" page is opened`)
+	h.OK(`the "Load the routes" button is clicked`)
+	h.OK(`the page has a script error containing "status of 503"`)
+	h.OK(`the "Break the board" button is clicked`)
+	err := h.End("passed")
+	if err == nil || !strings.Contains(err.Error(), "The portal web app's pages had 2 script errors") {
+		t.Fatalf("the scenario did not fail by the two errors it did not name: %v", err)
+	}
+	if strings.Contains(err.Error(), "503") {
+		t.Errorf("the error the scenario named is among those it failed by: %v", err)
+	}
+}
+
+// What a page's own scripts throw and log is named alike in every engine.
+// What the browser logs for a request that failed is the browser's own:
+// Chromium and WebKit log an answer with an error's status, Firefox logs
+// none, as the guide says.
+func TestNamingScriptErrorsInEveryEngine(t *testing.T) {
+	for _, engine := range bundled {
+		t.Run(engine, func(t *testing.T) {
+			h, app := newConfigured(t, engine, &Config{ScriptErrors: "fail"})
+			h.OK("the depot web app with the following properties:", app)
+			h.OK(`the "/board.html" page is opened`)
+			h.OK(`the "Break the board" button is clicked`)
+			h.OK(`the page has a script error containing "the board lost its columns"`)
+			h.OK(`the page has a script error containing "columns is undefined"`)
+			h.OK(`the page has no script errors`)
+
+			h.OK(`the "Load the routes" button is clicked`)
+			h.OK(`the page shows "No routes right now"`)
+			if engine == "firefox" {
+				_ = h.Fails(`within 2s the page has a script error containing "status of 503"`,
+					`No script error of the depot web app's pages contains "status of 503"`)
+			} else {
+				h.OK(`the page has a script error containing "status of 503"`)
+			}
+			if err := h.End("passed"); err != nil {
+				t.Errorf("the scenario named its errors: %v", err)
+			}
+		})
+	}
+}
+
 // The browser's clock and connection.
 func TestTheClockAndTheConnection(t *testing.T) {
 	h, app := newHarness(t, "chromium")

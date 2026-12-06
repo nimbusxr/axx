@@ -200,13 +200,42 @@ func checkSteps() []core.StepDef {
 			ID: "web-core.errors.none", Keyword: "Then", Since: since,
 			Expr: "the page has no script errors",
 			Doc: "Check that the web app's pages have had no errors in their scripts since the scenario opened them: no " +
-				"uncaught errors, and none logged to the console.",
+				"uncaught errors, and none logged to the console. An error the scenario expects, which " +
+				"`the page has a script error containing {string}` named, is not counted.",
 			Examples: []string{"Then the page has no script errors"},
 			Run: check(func(_ *core.Scenario, s *session, _ core.Args) error {
 				if errs := s.scriptErrors(); len(errs) > 0 {
 					return core.Failf("The %s web app's pages had %s", s.app.Name, cloudstep.Shown("script errors", errs, 10))
 				}
 				return nil
+			}),
+		},
+		{
+			ID: "web-core.errors.expected", Keyword: "Then", Since: "0.8.8",
+			Expr:     "[[within {duration} ]]the page has a script error containing {string}",
+			TextArgs: []int{1},
+			Doc: "Check that the web app's pages had an error in their scripts with that text in it: one thrown and not caught, " +
+				"or one logged to the console. For a scenario about what a page does when something goes wrong.\n\n" +
+				"- An error the step names is one the scenario expects, however often the pages have it: `the page has no script " +
+				"errors` and `packs.web-core.scriptErrors: fail` count only the errors no step named.\n" +
+				"- The check waits for the error: 10 seconds, or `within {duration}`.",
+			Examples: []string{`Then the page has a script error containing "status of 503"`},
+			Run: check(func(sc *core.Scenario, s *session, a core.Args) error {
+				want := a.String(1)
+				if strings.TrimSpace(want) == "" {
+					return fmt.Errorf("the step names no script error: give it a part of the error's text")
+				}
+				var all []string
+				ok, err := waitUntil(sc, cloudstep.Wait(a, 0), func() (bool, error) {
+					var had bool
+					had, all = s.expectScriptError(want)
+					return had, nil
+				})
+				if err != nil || ok {
+					return err
+				}
+				return core.Failf("No script error of the %s web app's pages contains %q; the pages had %s",
+					s.app.Name, want, cloudstep.Shown("script errors", all, 10))
 			}),
 		},
 		{
