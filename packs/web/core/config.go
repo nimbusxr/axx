@@ -20,7 +20,7 @@ const configSchema = `{
     "traces": {"type": "string", "enum": ["failed", "always", "never"], "description": "Which scenarios keep a Playwright trace in .axx/web/traces (default failed)."},
     "videos": {"type": "string", "enum": ["failed", "always", "never"], "description": "Which scenarios keep a video in .axx/web/videos: the tab the scenario acts on, with its steps beside it (default never)."},
     "testIdAttribute": {"type": "string", "description": "The attribute testid= selectors look at (default data-testid)."},
-    "scriptErrors": {"type": "string", "enum": ["report", "fail"], "description": "What errors in the pages' scripts do: report lists them with a failed scenario (the default), fail fails the scenario."}
+    "scriptErrors": {"type": "string", "enum": ["report", "fail"], "description": "What errors in the pages' scripts do: report lists them with a failed scenario (the default), fail fails the scenario. An error a step of the scenario named is one it expects, and counts in neither."}
   }
 }`
 
@@ -44,7 +44,8 @@ type settings struct {
 	videos   string
 	// testIDAttribute is what testid= selectors look at.
 	testIDAttribute string
-	// failOnScriptErrors fails a scenario whose pages' scripts had errors.
+	// failOnScriptErrors fails a scenario whose pages' scripts had errors no
+	// step named.
 	failOnScriptErrors bool
 }
 

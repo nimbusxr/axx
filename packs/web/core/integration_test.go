@@ -115,6 +115,10 @@ func startPortal() (int, error) {
 		page(w, "Depot", "<p>Welcome to the depot</p>")
 	})
 	mux.HandleFunc("POST /api/board", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
+	// The route planner, which is down.
+	mux.HandleFunc("GET /api/routes", func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "the route planner is down", http.StatusServiceUnavailable)
+	})
 	mux.HandleFunc("GET /invoice.pdf", func(w http.ResponseWriter, r *http.Request) {
 		// A customs invoice Chromium printed, read by the files' reader too.
 		w.Header().Set("Content-Disposition", `attachment; filename="INV-6001.pdf"`)

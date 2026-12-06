@@ -43,7 +43,7 @@
     </select>
   </p>
   <p><button id="choose">Choose a customs invoice</button> <input id="invoice" type="file" hidden></p>
-  <p><button id="refresh">Refresh the board</button> <button id="break">Break the board</button></p>
+  <p><button id="refresh">Refresh the board</button> <button id="routes">Load the routes</button> <button id="break">Break the board</button></p>
 
   <h2>Delivered today</h2>
   <ol id="delivered"></ol>
@@ -82,6 +82,12 @@
       fetch('/api/board', { method: 'POST', body: '{}' })
         .then(() => say('Board refreshed'))
         .catch(() => say('Offline: the board keeps its changes on this device'));
+    });
+    // The route planner is down: the board says so.
+    $('routes').addEventListener('click', () => {
+      fetch('/api/routes')
+        .then((r) => say(r.ok ? 'Routes loaded' : 'No routes right now'))
+        .catch(() => say('Offline: no routes'));
     });
     $('break').addEventListener('click', () => { console.error('the board lost its columns'); throw new Error('columns is undefined'); });
     $('scan').addEventListener('keydown', (e) => { if (e.key === 'Enter') say('Scanned ' + $('scan').value); });

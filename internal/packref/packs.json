@@ -7730,12 +7730,23 @@
           "id": "web-core.errors.none",
           "expr": "the page has no script errors",
           "keyword": "Then",
-          "doc": "Check that the web app's pages have had no errors in their scripts since the scenario opened them: no uncaught errors, and none logged to the console.",
+          "doc": "Check that the web app's pages have had no errors in their scripts since the scenario opened them: no uncaught errors, and none logged to the console. An error the scenario expects, which `the page has a script error containing {string}` named, is not counted.",
           "examples": [
             "Then the page has no script errors"
           ],
           "arg": "none",
           "since": "0.1.1"
+        },
+        {
+          "id": "web-core.errors.expected",
+          "expr": "[[within {duration} ]]the page has a script error containing {string}",
+          "keyword": "Then",
+          "doc": "Check that the web app's pages had an error in their scripts with that text in it: one thrown and not caught, or one logged to the console. For a scenario about what a page does when something goes wrong.\n\n- An error the step names is one the scenario expects, however often the pages have it: `the page has no script errors` and `packs.web-core.scriptErrors: fail` count only the errors no step named.\n- The check waits for the error: 10 seconds, or `within {duration}`.",
+          "examples": [
+            "Then the page has a script error containing \"status of 503\""
+          ],
+          "arg": "none",
+          "since": "0.8.8"
         },
         {
           "id": "web-core.request.sent",
@@ -7932,7 +7943,7 @@
               "report",
               "fail"
             ],
-            "description": "What errors in the pages' scripts do: report lists them with a failed scenario (the default), fail fails the scenario."
+            "description": "What errors in the pages' scripts do: report lists them with a failed scenario (the default), fail fails the scenario. An error a step of the scenario named is one it expects, and counts in neither."
           }
         }
       }

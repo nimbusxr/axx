@@ -385,6 +385,9 @@ type session struct {
 	// errors are the script errors of its pages: uncaught ones, and the
 	// errors logged to the console.
 	errors []string
+	// expected are the texts of the script errors the scenario's steps
+	// named: an error with one of them in it is one the scenario is about.
+	expected []string
 	// requests are the requests its pages sent, as "METHOD url".
 	requests []sent
 	// clock is whether the pages' clock is Playwright's, set by a step.
@@ -1081,17 +1084,43 @@ func closePages(sc *core.Scenario, st *pages) error {
 	return errors.Join(errs...)
 }
 
-// scriptErrors are the session's script errors, each once.
+// scriptErrors are the session's script errors that no step named
+// (expectScriptError), each once.
 func (s *session) scriptErrors() []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var out []string
 	for _, e := range s.errors {
+		if slices.ContainsFunc(s.expected, func(text string) bool { return strings.Contains(e, text) }) {
+			continue
+		}
 		if q := fmt.Sprintf("%q", e); !slices.Contains(out, q) {
 			out = append(out, q)
 		}
 	}
 	return out
+}
+
+// expectScriptError reports whether the session's pages had a script error
+// with text in it, and if so has every such error, one that comes later too,
+// be one the scenario is about: a page may log an error again at any moment.
+// It returns the session's script errors, each once, for a step that found
+// none to say what there was.
+func (s *session) expectScriptError(text string) (had bool, all []string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, e := range s.errors {
+		if strings.Contains(e, text) {
+			had = true
+		}
+		if q := fmt.Sprintf("%q", e); !slices.Contains(all, q) {
+			all = append(all, q)
+		}
+	}
+	if had && !slices.Contains(s.expected, text) {
+		s.expected = append(s.expected, text)
+	}
+	return had, all
 }
 
 func keepTrace(sc *core.Scenario, s *session, mask *strings.Replacer) {
