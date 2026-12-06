@@ -1437,11 +1437,14 @@
 		}
 	}
 	// remove takes what is picked out of the file, or back to the video's own.
+	// Nothing is picked then, unless something else was picked while the
+	// studio's answer was on its way: that stays picked.
 	async function remove() {
 		if (!sel) return;
+		const was = sel;
 		if (sel.kind === 'take') return takeAct('remove', { id: sel.id });
 		if (sel.kind === 'call') return removeCall();
-		if (sel.kind === 'move') { const m = pickedMove(); if (m && await write([m.surface === 'card' ? cardOfMove(m) && cardEdit(cardOfMove(m), m, '') : setAt(m.cue, null)], true)) { sel = null; timeline(); inspector(); library(); saved(m.who === 'animate' ? '✓ The animation is removed' : '✓ The move is removed'); } return; }
+		if (sel.kind === 'move') { const m = pickedMove(); if (m && await write([m.surface === 'card' ? cardOfMove(m) && cardEdit(cardOfMove(m), m, '') : setAt(m.cue, null)], true)) { if (sel === was) sel = null; timeline(); inspector(); library(); saved(m.who === 'animate' ? '✓ The animation is removed' : '✓ The move is removed'); } return; }
 		// An animation is taken away: its cue goes, and the picture changes
 		// at once there.
 		if (sel.kind === 'scene' || sel.kind === 'thing' || sel.kind === 'cardtr') {
@@ -1451,7 +1454,7 @@
 			if (await write([setAt(t.ref, null)])) { timeline(); inspector(); library(); saved('✓ The animation is removed'); }
 			return;
 		}
-		if (sel.kind === 'card') { if (await write([{ line: sel.line, directions: '', text: '' }], true)) { sel = null; timeline(); inspector(); library(); saved('✓ The card is taken out'); } return; }
+		if (sel.kind === 'card') { if (await write([{ line: sel.line, directions: '', text: '' }], true)) { if (sel === was) sel = null; timeline(); inspector(); library(); saved('✓ The card is taken out'); } return; }
 		if (sel.kind === 'line') {
 			const cue = cuesOf(sel.step).find((c) => c.text);
 			if (!cue) return;
@@ -1869,7 +1872,11 @@
 			}
 			if (sel && sel.kind === 'call') add({ icon: 'del', label: 'Remove', key: '⌫', danger: true, run: remove });
 		} else {
-			const t = timeAt(x), blk = target.closest('.blk'), lane = target.closest('.lane[data-part]'), part = lane ? lane.dataset.part : '';
+			const t = timeAt(x), lane = target.closest('.lane[data-part]'), part = lane ? lane.dataset.part : '';
+			// The mark of the steps left out is no block of the video: a click on
+			// it shows them in the run, and a right click there is one on its
+			// track, which leaves the video where it is.
+			const blk = target.closest('.blk:not(.leftout)');
 			if (blk) { pickAt(t, target); timeline(); inspector(); library(); }
 			const k = sel ? sel.kind : '';
 			const onMark = blk && (blk.classList.contains('mark') || blk.classList.contains('move'));

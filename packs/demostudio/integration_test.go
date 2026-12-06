@@ -5,9 +5,11 @@ package demostudio
 import (
 	"context"
 	"maps"
+	"net/http"
 	"net/http/httptest"
 	"regexp"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -23,7 +25,25 @@ import (
 func TestTheStudioInABrowser(t *testing.T) {
 	w := open(t)
 	closed := make(chan struct{})
-	srv := httptest.NewServer(w.handler(func() { close(closed) }))
+	// The studio's answer to the next change waits to be let go when held is
+	// set, as on a slow machine: the change is made at once, and the page
+	// hears of it late. answered says when it has been sent.
+	var held atomic.Bool
+	letGo, answered := make(chan struct{}), make(chan struct{}, 1)
+	studio := w.handler(func() { close(closed) })
+	srv := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || !held.Swap(false) {
+			studio.ServeHTTP(rw, r)
+			return
+		}
+		rec := httptest.NewRecorder()
+		studio.ServeHTTP(rec, r)
+		<-letGo
+		maps.Copy(rw.Header(), rec.Header())
+		rw.WriteHeader(rec.Code)
+		_, _ = rw.Write(rec.Body.Bytes())
+		answered <- struct{}{}
+	}))
 	defer srv.Close()
 	suite := core.NewSuite(core.SuiteOptions{ProjectDir: w.demo.ProjectDir})
 	defer func() { _ = suite.Close(context.Background()) }()
@@ -272,6 +292,9 @@ func TestTheStudioInABrowser(t *testing.T) {
 	file("[animate dissolve everything reverse")
 	wait("everything's dissolve at the side, reverse", `() => document.querySelector('#inspector .what').textContent === 'Animation · everything' && !!document.querySelector('#inspector [data-set="way"][data-value="reverse"].set')`, nil)
 	wait("the dissolve to end", stopped, nil)
+	// The studio's answer to the removal is held back: what is picked and
+	// dragged before it comes must stay so (below).
+	held.Store(true)
 	if err := page.Locator(`#inspector [data-act="remove"]`).Click(); err != nil {
 		t.Fatal(err)
 	}
@@ -301,6 +324,19 @@ func TestTheStudioInABrowser(t *testing.T) {
 	_ = mouse.Down()
 	_ = mouse.Move(min(grip.X+lanes.Width*0.12, lanes.X+lanes.Width-2), grip.Y+grip.Height/2, playwright.MouseMoveOptions{Steps: playwright.Int(6)})
 	wait("what the drag says", `() => /the picture holds for \d/.test(document.getElementById('tip').textContent) && !document.getElementById('tip').hidden`, nil)
+	// The answer to the removal comes now, with the edge held: the step
+	// stays picked, and the drag is written when the edge is let go.
+	select {
+	case letGo <- struct{}{}:
+	case <-time.After(30 * time.Second):
+		t.Fatal("the studio was not asked for the removal")
+	}
+	select {
+	case <-answered:
+	case <-time.After(30 * time.Second):
+		t.Fatal("the studio did not answer the removal")
+	}
+	wait("the removal's answer taken, and the step still picked", `() => ![...document.querySelectorAll('#lanes .blk')].some((b) => /dissolve/.test(b.title)) && document.querySelector('#inspector .what').textContent === 'Step'`, nil)
 	_ = mouse.Up()
 	for deadline := time.Now().Add(10 * time.Second); !regexp.MustCompile(`\[pause \d+(\.\d)?s\]`).MatchString(w.file(t)); {
 		if time.Now().After(deadline) {
@@ -430,11 +466,20 @@ func TestTheStudioInABrowser(t *testing.T) {
 	wait("the video again, the step left out", `() => !!document.querySelector('#views [data-view="video"].on') && !!document.querySelector('#lanes .blk.leftout')`, nil)
 
 	// A card is added from the timeline, by a right-click on the Steps track:
-	// one before the step after where the video is. It is in the file at
-	// once, picked, with its words to change. It has no animation until one
-	// is added: a right-click on it, and one of the animations, forward or
+	// one before the step after that place. It is in the file at once,
+	// picked, with its words to change. It has no animation until one is
+	// added: a right-click on it, and one of the animations, forward or
 	// reverse, which is a block on the card's row as any surface's.
-	menuAtHead("step", regexp.MustCompile(`^Add a card here$`))
+	// The right-click is on the mark of the step left out, which is a place
+	// of the track as any other: a click on the mark shows the run, a
+	// right-click there has what the track has, and the video stays.
+	if err := page.Locator(`#lanes .blk.leftout`).Click(playwright.LocatorClickOptions{Button: playwright.MouseButtonRight}); err != nil {
+		t.Fatal(err)
+	}
+	wait("the track's menu on the mark of the step left out, and the video still", `() => [...document.querySelectorAll('.menu button')].some((b) => /Add a card here/.test(b.textContent)) && ![...document.querySelectorAll('.menu button')].some((b) => /Leave it out/.test(b.textContent)) && !!document.querySelector('#views [data-view="video"].on') && !!document.querySelector('#lanes .blk.leftout')`, nil)
+	if err := page.Locator(`.menu button`).Filter(playwright.LocatorFilterOptions{HasText: regexp.MustCompile(`^Add a card here$`)}).First().Click(); err != nil {
+		t.Fatal(err)
+	}
 	file("# demo: [card 3s] A card")
 	wait("the card, alone at the side", `() => document.querySelector('#inspector .what').textContent === 'Card' && document.querySelector('#inspector textarea').value === 'A card' && document.querySelectorAll('#lanes .blk.card').length === 2`, nil)
 	if err := page.Locator("#inspector textarea").Fill("Later that day"); err != nil {
