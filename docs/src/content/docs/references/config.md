@@ -155,7 +155,7 @@ String values can reference the environment and properties:
 | `${sys:name:-default}` | `default` when `name` is not set; defaults can nest (`${sys:a:-${env:B}}`) |
 | `$${...}` | a literal `${...}` |
 
-The same syntax works in feature files: in service tables and step arguments.
+The same syntax works in feature files: in service tables and step arguments. A feature file also has `${var:name}`, the value a step before kept with `$>name` ([Use a value the service makes](/guides/keep-values/)).
 
 ### Errors
 

@@ -37,6 +37,20 @@ Feature: Parcels in the shop portal
     Then the "PX-WEB-5111-label.zpl" file is downloaded
     And the downloaded "PX-WEB-5111-label.zpl" file is identical to the labels/PX-WEB-5111.zpl file
 
+  # The service gives each parcel its label number, so no feature can say its barcode:
+  # the scenario keeps the one the service's API gives ($>barcode), and reads it back.
+  Scenario: The label a shop prints has the barcode the depots scan
+    Given a seeds/portal-barcode.yaml db seed
+    And the parcels service with the following properties:
+      | url     | http://${sys:local.host}:8400              |
+      | openapi | http://${sys:local.host}:8400/openapi.json |
+    And a GET request to /api/parcels/PX-WEB-5119/label
+    And the request is executed
+    And the response payload properties match:
+      | barcode | ^PX[0-9]{11}$ $>barcode |
+    When the "/parcels/PX-WEB-5119/label" page is opened
+    Then the page shows "Barcode: ${var:barcode}"
+
   Scenario: A parcel on its way can no longer be cancelled
     Given a seeds/portal-track.yaml db seed
     And the "/parcels/PX-WEB-5112" page is opened

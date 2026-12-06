@@ -32,14 +32,15 @@ const RESTValuesRuleID = "rest-payload-values"
 
 // FeatureChecks runs every builtin feature-file check: one behavior per
 // scenario, an error by default, and as warnings services registered before use,
-// SQL ordinals, stale selections, REST requests, REST payload values and deprecated steps;
-// then the checks the project's packs make (core.FeatureCheck), as warnings.
+// SQL ordinals, stale selections, REST requests, REST payload values, deprecated steps
+// and values kept and never read; then the checks the project's packs make
+// (core.FeatureCheck), as warnings.
 func FeatureChecks(reg *match.Registry, pickles []*feature.Pickle, workDir string) []RuleResult {
 	return append([]RuleResult{
 		CheckRounds(notDemos(pickles), workDir), CheckServices(reg, pickles, workDir),
 		CheckFeatures(reg, pickles, workDir), CheckSelections(reg, pickles, workDir),
 		CheckRESTRequests(reg, pickles, workDir), CheckRESTPayloadValues(reg, pickles, workDir),
-		CheckDeprecated(reg, pickles, workDir),
+		CheckDeprecated(reg, pickles, workDir), CheckKept(reg, pickles, workDir),
 	}, CheckPacks(reg, pickles, workDir)...)
 }
 

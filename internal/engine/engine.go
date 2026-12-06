@@ -561,7 +561,7 @@ func (e *Engine) Invoke(sc *core.Scenario, text string, table *core.Table, doc *
 	if ms[0].Def().Step.Run == nil {
 		return fmt.Errorf("step %s has no implementation", ms[0].Def().Step.ID)
 	}
-	return secrets.Hide(sc, ms[0].Def().Step.Run(sc, args))
+	return secrets.Hide(sc, e.Registry.Run(sc, ms[0], args))
 }
 
 // SetProperties gives the steps the properties the services and hooks told

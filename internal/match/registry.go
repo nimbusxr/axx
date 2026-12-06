@@ -22,6 +22,8 @@ import (
 	cukexpr "github.com/cucumber/cucumber-expressions/go/v20"
 
 	"github.com/nimbusxr/axx/core"
+	"github.com/nimbusxr/axx/internal/keepslot"
+	"github.com/nimbusxr/axx/internal/kept"
 )
 
 // Def is a registered step definition.
@@ -360,6 +362,10 @@ func (r *Registry) Resolve(sc *core.Scenario, m Match, text string, table *core.
 	copy(args.List, m.Args)
 	step := m.Def().Step
 	ex := expander{sc: sc}
+	// What the step's cells and arguments keep (ADR 0024), read as the
+	// feature wrote them, before anything in them expands: each is given to
+	// the step with the mark of where what it finds goes.
+	keeps := &keeping{ex: ex}
 	for i := range args.List {
 		a := &args.List[i]
 		if !a.Present {
@@ -390,7 +396,12 @@ func (r *Registry) Resolve(sc *core.Scenario, m Match, text string, table *core.
 			if text, err = step.ReadArg(i, a.Param, text); err != nil {
 				return args, err
 			}
-			if !custom {
+			isValue := slices.Contains(step.TextArgs, i) || slices.Contains(step.TypedArgs, i)
+			if marked, ok, err := keeps.cell(text, isValue, a.Param == "pattern"); err != nil {
+				return args, err
+			} else if ok {
+				text = marked
+			} else if !custom {
 				if slices.Contains(step.TypedArgs, i) {
 					text, err = ex.value(text, core.JSONValues, step.TypedArgsUndefined)
 				} else {
@@ -405,7 +416,7 @@ func (r *Registry) Resolve(sc *core.Scenario, m Match, text string, table *core.
 		a.Value = v
 	}
 	var err error
-	if args.Table, err = ex.table(table, step.Table); err != nil {
+	if args.Table, err = ex.table(table, step.Table, keeps); err != nil {
 		return args, err
 	}
 	if doc != nil && strings.Contains(doc.Content, "${") {
@@ -415,7 +426,88 @@ func (r *Registry) Resolve(sc *core.Scenario, m Match, text string, table *core.
 		}
 		args.DocString = &d
 	}
-	return args, nil
+	if _, err := keeps.names.Kept(step.Keyword); err != nil {
+		keeps.close()
+		return args, err
+	}
+	if len(keeps.slots) == 0 {
+		return args, nil
+	}
+	// Nothing finds the step's marks once its scenario has ended.
+	kept.AtEnd(sc, keeps.close)
+	return args.Keeping(keeps), nil
+}
+
+// keeping is what the engine opens for the `$>name` cells and arguments of
+// one step: a slot for each, whose mark the step is given in the cell.
+type keeping struct {
+	ex    expander
+	names kept.Names
+	cells []string
+	slots []*keepslot.Slot
+}
+
+// cell reads one cell or argument as the feature wrote it (kept.Names.Cell
+// says what value and pattern are). Where it keeps, it is the cell to give
+// the step: the slot's mark, after what the feature wrote before it, whose
+// references expand as any text's.
+func (k *keeping) cell(cell string, value, pattern bool) (marked string, ok bool, err error) {
+	rest, name, ok := k.names.Cell(cell, value, pattern)
+	if !ok {
+		return cell, false, nil
+	}
+	marked, slot := keepslot.Open(name)
+	k.cells, k.slots = append(k.cells, marked), append(k.slots, slot)
+	if rest == "" {
+		return marked, true, nil
+	}
+	if rest, err = k.ex.text(rest); err != nil {
+		return "", false, err
+	}
+	return rest + " " + marked, true, nil
+}
+
+func (k *keeping) close() {
+	for _, c := range k.cells {
+		keepslot.Close(c)
+	}
+}
+
+// cellKind says what a cell of a step's table is, for what it may keep: a
+// value the step reads by the rule (TableDoc.Values), or, in a table of no
+// such values, the last cell of a row of two or more, which a step may
+// check a value against (a pattern, or a value a pack of a project reads
+// itself). Any other cell names something.
+func cellKind(doc *core.TableDoc, row []string, j int) (value, pattern bool) {
+	if _, ok := valueCell(doc, row, j); ok {
+		return true, false
+	}
+	return false, (doc == nil || doc.Values == core.NotValues) && len(row) >= 2 && j == len(row)-1
+}
+
+// Run runs the step of m with the arguments Resolve gave, and keeps what
+// the step found for its `$>name` cells once it has passed: the only way a
+// value is kept (ADR 0024). A step that failed keeps nothing, and a step
+// that passed and found nothing for one fails.
+func (r *Registry) Run(sc *core.Scenario, m Match, args core.Args) error {
+	if err := m.Def().Step.Run(sc, args); err != nil {
+		return err
+	}
+	keeps, _ := args.Kept().(*keeping)
+	if keeps == nil {
+		return nil
+	}
+	for _, slot := range keeps.slots {
+		found, ok := slot.Value()
+		if !ok {
+			return kept.NothingFound(slot.Name)
+		}
+		if err := kept.Store(sc, slot.Name, found); err != nil {
+			return err
+		}
+		sc.Log("$>%s is %s", slot.Name, kept.Shown(found))
+	}
+	return nil
 }
 
 // builtinParam says a parameter type is one of Cucumber's, axx's own.
@@ -446,6 +538,38 @@ func (m Match) ValueErrors() []error {
 		}
 	}
 	return out
+}
+
+// Keeps are the names the step's cells and arguments keep (`$>name`), as
+// the feature wrote them, or the error of one that cannot keep: what
+// Resolve finds, without a scenario or anything expanded (ADR 0024).
+func (m Match) Keeps(table *core.Table) ([]string, error) {
+	step := m.Def().Step
+	var names kept.Names
+	for i, a := range m.Args {
+		if !a.Present {
+			continue
+		}
+		text := a.Raw
+		if a.Param == "string" {
+			text = unquoteString(a.Raw)
+		}
+		text, err := step.ReadArg(i, a.Param, text)
+		if err != nil {
+			continue // a value the rule cannot read, which ValueErrors has
+		}
+		isValue := slices.Contains(step.TextArgs, i) || slices.Contains(step.TypedArgs, i)
+		names.Cell(text, isValue, a.Param == "pattern")
+	}
+	if t := step.Table.WithoutNamesRow(table); t != nil {
+		for _, row := range t.Rows {
+			for j, cell := range row {
+				value, pattern := cellKind(step.Table, row, j)
+				names.Cell(cell, value, pattern)
+			}
+		}
+	}
+	return names.Kept(step.Keyword)
 }
 
 func transform(sc *core.Scenario, p *Param, a *core.Arg) (any, error) {

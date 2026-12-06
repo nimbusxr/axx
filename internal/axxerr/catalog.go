@@ -185,6 +185,13 @@ func init() {
 		"A value means what it says, in every pack (ADR 0014): `42` is an integer, `1.5` a decimal, `true` and `false` booleans, `null` null, `undefined` no such property, `{...}` and `[...]` JSON, a value in double quotes the string inside them, and other text a string. A table cell or a value in a step's own text that the rule cannot read is an error: an empty cell, a number in a form JSON does not have (`01067`, `+5`, `1.5f`, `NaN`), `undefined` where the step takes no such thing, or, where only text fits (a header, a query parameter, text on a screen), a value that reads as anything else. `axx validate` reports each at its row, without running anything, and exits 3. `axx run` does not check first: the steps before it run, then the step fails with the same message and this code, and the run exits 1. A `where:` value of another type than its column's is held to the same code, when the step runs, as only the database knows the column's type.",
 		"Write the value the way the message says: `\"\"` for the empty string, `null` for null or `undefined` for no such property; `1067` for the number or `\"01067\"` for the text; and, where only text fits, the value in double quotes (`\"3\"`). In a step's own text the quotes are the step's, so the string is `'\"01067\"'`, and text is `'\"3\"'`. A column's message says what its type takes: `\"10115\"` for text, `12.0` for a decimal.")
 
+	add("AXX-E0210", exitcode.Undefined, "Value kept where no step finds one",
+		"`$>name` keeps the value a step finds, for `${var:name}` in the steps after it (ADR 0024). It stands where a step checks a value: alone in the value's place, or after a pattern in a step that matches one. This one stands where the step keeps nothing (the step sets the value, or does not keep there), is followed by something that is no name, is written beside a value, or keeps a name another step of the scenario already keeps.",
+		"Write `$>name` in place of a value a step checks: `| trackingId | $>tracking |`. A name is letters, digits, dots, hyphens and underscores, starts with a letter, and is kept in one place of a scenario. For the text itself, write it in double quotes (`\"$>tracking\"`).")
+	add("AXX-E0211", exitcode.Undefined, "Kept value read before a step keeps it",
+		"`${var:name}` is the value a step before kept with `$>name` (ADR 0024). No step before this one keeps that name, or the step that keeps it is this one: every value of a step is filled in before the step runs.",
+		"Keep the value in a step before this one: `| trackingId | $>tracking |` in the table of a check. To use a value in the step that finds it, write the step again after it and read the value there. `$${var:name}` writes the reference itself.")
+
 	add("AXX-E0300", u, "Pack cannot be loaded",
 		"A step pack failed to load or initialize: a step expression that does not compile, a duplicate parameter type, or pack configuration under `packs:` that is invalid.",
 		"Read the wrapped message. For a pack of your own, fix its step definitions; for axx's packs, check `packs.<name>` in `axx.yaml`.")
@@ -385,6 +392,9 @@ func init() {
 	add("AXX-E0840", exitcode.OK, "A pack's check of a feature",
 		"One of the project's packs found something wrong in a feature: a pack that gives a meaning to something a feature says (a tag, say) checks that it says it right. The message says what is wrong, and which pack's check it is. This is a warning: the scenario runs.",
 		"Put right what the message names. `axx lint` lists every check and the pack it is of.")
+	add("AXX-E0841", exitcode.OK, "Value kept and never read",
+		"A `$>name` keeps the value a step finds, for `${var:name}` in the steps after it (ADR 0024), and the row it stands in then checks only that there is a value. No step after this one reads the name, so the value is kept for nothing, and what looks like a check of it is none. This is a warning: the scenario runs.",
+		"Read the value in a later step with `${var:name}`, or write the value the step must find in the row.")
 	add("AXX-E0835", exitcode.OK, "Stale selection",
 		"A step without an ordinal (`the selection has 1 row`, `the 1st document for the selection …`) checks a scenario's first selection, but a later selection was retrieved before it and no step checks that one. The step reads as if it checked the latest, while it asserts on what came back before; the later retrieval checks nothing (or only that its rows came, for a polling one). This is a warning.",
 		"Name the selection the step means, like `the 2nd selection has 1 row`: selections are numbered in the order the scenario retrieves them.")

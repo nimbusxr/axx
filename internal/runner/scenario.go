@@ -243,14 +243,13 @@ func (r *Runner) execStep(ctx context.Context, sc *core.Scenario, sk *sink, sr *
 		if t := m.Def().Step.Timeout; t > 0 {
 			timeout = t
 		}
-		run := m.Def().Step.Run
-		if run == nil {
+		if m.Def().Step.Run == nil {
 			err = fmt.Errorf("step %s has no implementation", m.Def().Step.ID)
 		} else {
 			rerun = func() error {
 				// What ${env:..} gave a value is a secret, which a failure masks,
 				// whatever step it is (ADR 0023).
-				return secrets.Hide(sc, r.withTimeout(ctx, sc, "step", timeout, func() error { return run(sc, args) }))
+				return secrets.Hide(sc, r.withTimeout(ctx, sc, "step", timeout, func() error { return r.opts.Registry.Run(sc, m, args) }))
 			}
 			err = rerun()
 		}

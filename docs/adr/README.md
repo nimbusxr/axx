@@ -29,3 +29,4 @@ CLI JSON output or exit codes, the `axx.yaml` schema, or release/versioning poli
 | [0021](0021-a-pack-can-be-experimental.md) | A pack can be experimental: it may still change, and adding it is the opt-in | Accepted |
 | [0022](0022-scenarios-claim-controls-and-a-report-shows-what-covers-each.md) | Scenarios claim controls with tags, and a report shows what covers each required control | Accepted |
 | [0023](0023-references-expand-once-before-a-step-runs.md) | References expand once, before a step runs | Accepted |
+| [0024](0024-a-step-keeps-a-value-it-finds-for-the-steps-after.md) | A step keeps a value it finds, for the steps after it | Proposed |

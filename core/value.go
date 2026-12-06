@@ -8,6 +8,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/nimbusxr/axx/internal/keepslot"
 )
 
 // A value means what it says, in every pack, whether a step sets it or
@@ -205,6 +207,9 @@ type Value struct {
 	kind      valueType
 	undefined bool
 	json      string
+	// keep is where what a step finds for the value goes, when the feature
+	// wrote `$>name` for it (keep.go): the value is then any value.
+	keep *keepslot.Slot
 }
 
 type valueType int
@@ -218,6 +223,7 @@ const (
 	nullValue
 	objectValue
 	arrayValue
+	keptValue
 )
 
 // Text is the value as written.
@@ -242,6 +248,15 @@ func (v Value) Str() (string, bool) {
 // JSON is the value as JSON text: `42`, `"42"`, `true`, `null`, the object
 // or array as written; `42L` is `42`. It is empty for `undefined`.
 func (v Value) JSON() string { return v.json }
+
+// Keeps says the feature wrote `$>name` for the value: it is any value a
+// step finds, which is kept as name (keep.go). Is takes what a step found.
+func (v Value) Keeps() (name string, ok bool) {
+	if v.keep == nil {
+		return "", false
+	}
+	return v.keep.Name, true
+}
 
 // IsLong says the value was written as a long (`42L`).
 func (v Value) IsLong() bool { return v.kind == longValue }
@@ -269,6 +284,12 @@ var (
 func ParseValue(text string, empty, undefined bool) (Value, error) {
 	if empty {
 		return Value{}, emptyError(undefined, false)
+	}
+	// A cell the feature wrote `$>name` in, as the engine gives it to the
+	// step: any value, which is kept.
+	if rest, slot, ok := keepslot.Parse(text); ok && rest == "" {
+		written := "$>" + slot.Name
+		return Value{text: written, kind: keptValue, json: quote(written), keep: slot}, nil
 	}
 	v := Value{text: text}
 	switch {
@@ -331,7 +352,8 @@ func ParseText(text string, empty, undefined bool) (s string, isUndefined bool, 
 		return "", false, valueError(func(write func(string) string) string {
 			return fmt.Sprintf("%s is text here: write %s", clipText(text), write(`"`+text+`"`))
 		})
-	case v.kind == stringValue:
+	case v.kind == stringValue, v.kind == keptValue:
+		// A cell that keeps is the step's to read (KeepOf).
 		return text, false, nil
 	}
 	return "", false, valueError(func(write func(string) string) string {
@@ -384,6 +406,8 @@ func (v Value) kindName() string {
 	switch {
 	case v.undefined:
 		return "undefined (no such property)"
+	case v.kind == keptValue:
+		return "a value to keep"
 	case v.kind == integerValue:
 		return "an integer"
 	case v.kind == longValue:
@@ -503,9 +527,20 @@ func clipText(s string) string {
 // in any order and a list's in order. A null value is a null source; `undefined`
 // says there is no such thing, which only the source can say, so it is never what
 // a source holds.
+//
+// A value the feature wrote `$>name` for (Keeps) is any value a source
+// holds, a null too: Is takes it, for the engine to keep once the step has
+// passed.
 func (v Value) Is(actual string) bool {
 	if v.undefined {
 		return false
+	}
+	if v.keep != nil {
+		if _, ok := decodeNumbers(actual); !ok {
+			return false
+		}
+		v.keep.Found(actual)
+		return true
 	}
 	want, ok := decodeNumbers(v.json)
 	if !ok {

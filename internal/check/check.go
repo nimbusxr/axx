@@ -15,6 +15,7 @@ import (
 
 	"github.com/nimbusxr/axx/core"
 	"github.com/nimbusxr/axx/internal/feature"
+	"github.com/nimbusxr/axx/internal/kept"
 	"github.com/nimbusxr/axx/internal/match"
 )
 
@@ -30,6 +31,13 @@ const (
 
 // ValueCode is the error code of a Value problem.
 const ValueCode = core.ValueErrorCode
+
+// KeepCode and ReadCode are the codes of a Value problem of a `$>name` that
+// cannot keep, and of a `${var:name}` with nothing to read (ADR 0024).
+const (
+	KeepCode = kept.KeepCode
+	ReadCode = kept.ReadCode
+)
 
 // Problem is one step that cannot run.
 type Problem struct {
@@ -84,16 +92,28 @@ func Pickles(reg *match.Registry, pickles []*feature.Pickle) Result {
 		}
 	}
 	for _, p := range pickles {
+		// What the scenario's steps keep and read, in their order (ADR 0024).
+		var seenKept kept.Seen
 		for _, ps := range p.Steps {
 			res.Steps++
 			src := p.StepSource(ps)
+			ms := reg.Match(ps.Text)
+			if len(ms) == 1 {
+				names, err := ms[0].Keeps(TableOf(ps))
+				keeps, reads := seenKept.Step(src.Line, names, err, TextsOf(ps)...)
+				for _, msg := range keeps {
+					report(Problem{Kind: Value, Code: KeepCode, URI: p.Doc.URI, Line: src.Line, Text: ps.Text, Message: msg})
+				}
+				for _, msg := range reads {
+					report(Problem{Kind: Value, Code: ReadCode, URI: p.Doc.URI, Line: src.Line, Text: ps.Text, Message: msg})
+				}
+			}
 			k := key{p.Doc.URI, src.Line, ps.Text, tableKey(ps)}
 			if seen[k] {
 				continue
 			}
 			seen[k] = true
 			pr := Problem{URI: p.Doc.URI, Line: src.Line, Text: ps.Text}
-			ms := reg.Match(ps.Text)
 			switch len(ms) {
 			case 0:
 				pr.Kind = Undefined
@@ -122,6 +142,40 @@ func Pickles(reg *match.Registry, pickles []*feature.Pickle) Result {
 		}
 	}
 	return res
+}
+
+// TableOf is a step's data table, or nil.
+func TableOf(ps *messages.PickleStep) *core.Table {
+	if ps.Argument == nil || ps.Argument.DataTable == nil {
+		return nil
+	}
+	t := &core.Table{Rows: make([][]string, len(ps.Argument.DataTable.Rows))}
+	for i, r := range ps.Argument.DataTable.Rows {
+		for _, c := range r.Cells {
+			t.Rows[i] = append(t.Rows[i], c.Value)
+		}
+	}
+	return t
+}
+
+// TextsOf is everything a step writes: its text, its table's cells and its
+// doc string.
+func TextsOf(ps *messages.PickleStep) []string {
+	out := []string{ps.Text}
+	if ps.Argument == nil {
+		return out
+	}
+	if t := ps.Argument.DataTable; t != nil {
+		for _, r := range t.Rows {
+			for _, c := range r.Cells {
+				out = append(out, c.Value)
+			}
+		}
+	}
+	if d := ps.Argument.DocString; d != nil {
+		out = append(out, d.Content)
+	}
+	return out
 }
 
 // tableKey is the cells of a step's table, as one string.

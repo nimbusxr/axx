@@ -110,6 +110,23 @@ if !v.Is(actualJSON) {
 }
 ```
 
+A check written so also keeps a value for the steps after it, with nothing more to write. Where a feature has `$>name` in the value's place ([Use a value the service makes](/guides/keep-values/)), `v.Is` takes what the source holds, whatever it is, and axx keeps it once the step has passed.
+
+A check that compares in a way of its own, text against text or against a pattern, says what it found with `core.KeepOf`:
+
+```go
+if _, keep, ok := core.KeepOf(a.String(1)); ok {
+	found, _ := json.Marshal(carrier) // what the step found, as JSON
+	keep.Found(string(found))
+	return nil
+}
+```
+
+Two more things help a feature's author:
+
+- Give the step its `Keyword`. A step that sets something up or does something (`Given`, `When`) keeps nothing, and axx refuses a `$>name` in it before it runs.
+- In a message of your own, `core.KeepWritten(p.Value)` is the cell as the feature wrote it.
+
 A `{string}` the step sets something to or checks something against is a value too, read by the same rule. Say so, by the argument's place, and `axx validate` and the run report what the rule cannot read (`'5'` asks for `'"5"'`):
 
 ```go title="steps/pack.go"

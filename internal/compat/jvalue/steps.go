@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/nimbusxr/axx/core"
 	"github.com/nimbusxr/axx/internal/compat/javare"
 	"github.com/nimbusxr/axx/internal/compat/jsonx"
 )
@@ -186,7 +187,19 @@ func ResponsePropertyMatches(body, path, pattern string) (bool, error) {
 	return propertyMatches(body, path, pattern)
 }
 
+// A pattern the feature wrote `$>name` after keeps the value that matched
+// it, and `$>name` alone whatever is there (ADR 0024).
 func propertyMatches(body, path, pattern string) (bool, error) {
+	rest, keep, keeps := core.KeepOf(pattern)
+	if keeps {
+		pattern = rest
+	}
+	if keeps && pattern == "" {
+		return jsonx.HasJSONPath(body, path, func(v any) bool {
+			keep.Found(jsonx.MarshalValue(v))
+			return true
+		})
+	}
 	re, err := compileRegex(pattern)
 	if err != nil {
 		return false, err
@@ -200,6 +213,9 @@ func propertyMatches(body, path, pattern string) (bool, error) {
 		m, err := re.FullMatch(s)
 		if err != nil {
 			matchErr = err
+		}
+		if m && keeps {
+			keep.Found(jsonx.MarshalValue(s))
 		}
 		return m
 	})

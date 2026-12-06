@@ -108,7 +108,7 @@ func (h *harness) step(text string, rows ...[]string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	h.sc.SetContext(ctx)
-	return ms[0].Def().Step.Run(h.sc, args)
+	return h.reg.Run(h.sc, ms[0], args)
 }
 
 func (h *harness) ok(text string, rows ...[]string) {

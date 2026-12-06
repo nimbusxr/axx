@@ -107,7 +107,7 @@ func (h *harness) run(text string, rows ...[]string) error {
 	if err != nil {
 		return err
 	}
-	return ms[0].Def().Step.Run(h.sc, args)
+	return h.reg.Run(h.sc, ms[0], args)
 }
 
 func (h *harness) must(text string, rows ...[]string) {

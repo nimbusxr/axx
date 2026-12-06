@@ -28,7 +28,21 @@ type Args struct {
 	List      []Arg      `json:"args"`
 	Table     *Table     `json:"dataTable,omitempty"`
 	DocString *DocString `json:"docString,omitempty"`
+	// kept is the engine's: what it opened for the step's `$>name` cells
+	// (Keeping).
+	kept any
 }
+
+// Keeping is a with what the engine opened for the step's `$>name` cells,
+// which it takes back with Kept once the step has run (ADR 0024). It is the
+// engine's own, and nothing a step reads.
+func (a Args) Keeping(opened any) Args {
+	a.kept = opened
+	return a
+}
+
+// Kept is what Keeping was given.
+func (a Args) Kept() any { return a.kept }
 
 func (a Args) at(i int) Arg {
 	if i < 0 || i >= len(a.List) {

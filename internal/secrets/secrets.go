@@ -19,6 +19,7 @@ import (
 	"sync"
 
 	"github.com/nimbusxr/axx/core"
+	"github.com/nimbusxr/axx/internal/kept"
 	"github.com/nimbusxr/axx/internal/tokens"
 )
 
@@ -48,7 +49,21 @@ var tokenRef = regexp.MustCompile(`\$\{token:([^}]+)\}`)
 // value of the scenario's token of that name, which is a secret too. It
 // fails when a token cannot be had: none has the name, or its token
 // endpoint refuses.
+//
+// A ${var:<name>} reference is the value a step before kept as that name
+// (ADR 0024), as text: what a service said, so it is set aside while the
+// other references expand, and nothing in it is expanded. It fails on a
+// name no step kept.
 func Resolve(sc *core.Scenario, s string) (string, error) {
+	s, values, err := kept.Protect(sc, s)
+	if err != nil {
+		return "", err
+	}
+	out, err := resolve(sc, s)
+	return kept.Restore(out, values), err
+}
+
+func resolve(sc *core.Scenario, s string) (string, error) {
 	out := Expand(sc, s)
 	var err error
 	out = tokenRef.ReplaceAllStringFunc(out, func(ref string) string {

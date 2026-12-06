@@ -4,14 +4,16 @@ import (
 	"strings"
 
 	"github.com/nimbusxr/axx/core"
+	"github.com/nimbusxr/axx/internal/kept"
 	"github.com/nimbusxr/axx/internal/secrets"
 )
 
 // Every value a feature writes expands its references once, here, before the
 // step runs: ${sys:name}, ${env:NAME} (whose value is then a secret, which
-// failures and reports mask) and ${token:name}. That is every argument,
-// every cell of its table, its doc string, the names and paths among them,
-// and patterns ($${ writes a literal ${). A step never expands one itself.
+// failures and reports mask), ${token:name} and ${var:name}, the value a
+// step before kept (ADR 0024). That is every argument, every cell of its
+// table, its doc string, the names and paths among them, and patterns ($${
+// writes a literal ${). A step never expands one itself.
 //
 // A value is read by the rule before it expands (ADR 0014), so a reference
 // is text, whatever it expands to: `${sys:couriers.pin}` is the text 4711,
@@ -19,6 +21,10 @@ import (
 // into the quoted form of its text, which reads back as that text whatever
 // it holds; JSON expands inside its strings; any other cell, a name or a
 // pattern, expands as text.
+//
+// A kept value is the value it was: a value that is ${var:name} and nothing
+// else is that value with its type, the number 42 or the string "42" as the
+// step found it. In a longer text, and where only text fits, it is its text.
 
 // expander expands the references of one step's values.
 type expander struct {
@@ -48,6 +54,9 @@ func (e expander) value(s string, kind core.ValueKind, undefined bool) (string, 
 		out, err := e.text(text)
 		return `"` + out + `"`, err
 	}
+	if name, ok := kept.Whole(s); ok {
+		return e.kept(name)
+	}
 	v, err := core.ParseValue(s, s == "", undefined)
 	if err != nil {
 		return s, nil //nolint:nilerr // the step reports what the rule cannot read
@@ -66,9 +75,23 @@ func (e expander) value(s string, kind core.ValueKind, undefined bool) (string, 
 	return expanded.JSON(), nil
 }
 
+// kept is the value a step before kept as name, as a value cell writes it:
+// a string in double quotes, and any other value as JSON has it.
+func (e expander) kept(name string) (string, error) {
+	text, err := e.text("${var:" + name + "}")
+	if err != nil {
+		return "", err
+	}
+	if found, _ := kept.JSON(e.sc, name); !strings.HasPrefix(found, `"`) {
+		return found, nil
+	}
+	return `"` + text + `"`, nil
+}
+
 // table is a copy of t with every cell expanded: the value cells doc says
-// the table has as values, the others as text.
-func (e expander) table(t *core.Table, doc *core.TableDoc) (*core.Table, error) {
+// the table has as values, the others as text. A cell that keeps what the
+// step finds (`$>name`) is the one keeps gives for it.
+func (e expander) table(t *core.Table, doc *core.TableDoc, keeps *keeping) (*core.Table, error) {
 	if t == nil {
 		return nil, nil
 	}
@@ -76,7 +99,15 @@ func (e expander) table(t *core.Table, doc *core.TableDoc) (*core.Table, error) 
 	for i, row := range t.Rows {
 		out.Rows[i] = make([]string, len(row))
 		for j, cell := range row {
-			var err error
+			value, pattern := cellKind(doc, row, j)
+			marked, ok, err := keeps.cell(cell, value, pattern)
+			if err != nil {
+				return nil, err
+			}
+			if ok {
+				out.Rows[i][j] = marked
+				continue
+			}
 			if kind, ok := valueCell(doc, row, j); ok {
 				out.Rows[i][j], err = e.value(cell, kind, doc.Undefined)
 			} else {
