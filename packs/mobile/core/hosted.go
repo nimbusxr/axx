@@ -203,6 +203,9 @@ type sessionInfo struct {
 	Selectors    bool           `json:"selectors,omitempty"`
 	ID           string         `json:"id"`
 	Capabilities map[string]any `json:"capabilities,omitempty"`
+	// Replaces is how the driver has a field hold a text and nothing else in one command,
+	// where it has one: the run's session fills a field as the host's own would.
+	Replaces appium.Replacing `json:"replaces,omitempty"`
 }
 
 func (p *hostedPlatform) Start(sc *core.Scenario) (Device, error) {
@@ -331,7 +334,7 @@ func (d *hostedDevice) attach(s sessionInfo) {
 	}
 	c := &appium.Client{URL: s.URL, Selectors: s.Selectors}
 	d.session = c.Attach(s.ID, s.Capabilities)
-	d.session.Revive = d.revive
+	d.session.Revive, d.session.Replaces = d.revive, s.Replaces
 }
 
 // revive has the host start the driver again, when it stopped answering

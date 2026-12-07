@@ -515,9 +515,10 @@ jobs:
         # The Android pack's integration tests run one after another, each on an emulator, and the
         # models-android pack's on one of their own: in eleven parts of some 3 to 4.5 minutes each
         # on these runners, after some 4 to 5 of setting up (no job runs past 10). A test on the
-        # emulator takes 1.5 to 2 minutes here, the torn label's 3 to 3.5, and the two shortest
-        # (the recordings' and the delivery under a toast) a minute each: a part has two of
-        # them, that one, or those two with a third. With no tests to run, one part builds them,
+        # emulator takes 1.5 to 2 minutes here, the torn label's 3 to 3.5, and the three shortest
+        # (the recordings', the delivery under a toast and the field that is corrected) a minute
+        # each: a part has two of them, the torn label's with the field's, or the other two short
+        # ones with a third. With no tests to run, one part builds them,
         # and keeps their build cache, the couriers' app and the models-android pack's probe
         # app for the rest (the courier-device job keeps the emulator's device).
         # The hosted parts run five of the emulator's parts again through an axx host, in the
@@ -622,7 +623,7 @@ jobs:
           # part here: left to the rest, the delivery under a toast was the sixth's third, and
           # the part took 6 minutes of tests where the others take 3 to 4. It is the fifth's,
           # whose recordings' test is the shortest.
-          one='TestACourierReadsATornLabelOnAnEmulator'
+          one='TestACourierReadsATornLabelOnAnEmulator|TestACourierCorrectsAFieldOnAnEmulator'
           two='TestCouriersOnAnEmulator|TestACourierScansALabelOnAnEmulator'
           three='TestACourierAttachesADocumentOnAnEmulator|TestACourierSharesTheVanOnAnEmulator'
           four='TestACourierWalksUpToAParcelAndMeasuresItOnAnEmulator|TestACourierPhotographsAParcelAtTheDoorOnAnEmulator'

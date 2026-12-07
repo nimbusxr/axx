@@ -201,6 +201,12 @@ the skills instead: `axx skills install`.
   emulator in CI's mobile job, and on simulators in its ios job (macOS). mobile-ios installs
   Appium's prebuilt WebDriverAgent (pinned, with its SHA-256 sums, in `install.go`) instead of
   building it with Xcode; mobile-android, Appium's UiAutomator2 server APKs (pinned in `uia2.go`).
+  A field is filled by one command of the driver's that replaces what it holds, where the driver
+  has one (`appium.Element.Replace`): UiAutomator2's send of keys reads what a field holds and sets
+  that and the text unless it is told to replace, so a field that was emptied first and then typed
+  into held both texts whenever the server read it before the app had emptied it (a Compose field
+  empties on its next recomposition). A run's session on a host's driver takes how from the host's
+  (`sessionInfo.Replaces`). Keep it so: on Android nothing is emptied and then typed into.
   A step scrolls by asking the view, and swipes only where it cannot (ADR 0020): on Android
   through axx's scroll service (`packs/mobile/android/scroll`, an accessibility service of
   axx's own, switched on for the run beside the UiAutomator2 server, which is started so that

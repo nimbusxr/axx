@@ -291,7 +291,7 @@ func session(s *appium.Session) sessionInfo {
 		return sessionInfo{}
 	}
 	url, selectors := s.Server()
-	return sessionInfo{URL: url, Selectors: selectors, ID: s.Identity(), Capabilities: s.Capabilities}
+	return sessionInfo{URL: url, Selectors: selectors, ID: s.Identity(), Capabilities: s.Capabilities, Replaces: s.Replaces}
 }
 
 // hear has the run hear of the touches the host's side makes on the device

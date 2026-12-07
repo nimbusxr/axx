@@ -202,10 +202,16 @@ func (family) Fill(sc *core.Scenario, app *appcore.App, field, text string) erro
 		if err != nil {
 			return err
 		}
-		if err := el.Clear(ctx); err != nil && !appium.IsNoTextField(err) {
-			return fmt.Errorf("cannot empty the %s field: %w", quoted(field), err)
+		// One command that has the field hold the text and nothing else, where the driver has
+		// one: emptied first and then typed into, a field on Android holds what it held and
+		// the text whenever the driver reads it before the app has emptied it.
+		replaced, err := el.Replace(ctx, text)
+		if !replaced {
+			if err := el.Clear(ctx); err != nil && !appium.IsNoTextField(err) {
+				return fmt.Errorf("cannot empty the %s field: %w", quoted(field), err)
+			}
+			err = el.Type(ctx, text)
 		}
-		err = el.Type(ctx, text)
 		if appium.IsNoTextField(err) {
 			// A field the driver takes for a slider (a web page's number field on Android): a
 			// person taps it and types. What it held is selected and typed over.

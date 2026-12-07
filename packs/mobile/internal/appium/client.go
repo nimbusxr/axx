@@ -122,6 +122,12 @@ type Session struct {
 	// (it crashed), and a session on it, which Renew makes this one: a command that met the
 	// dead server is sent again, once.
 	Revive func(ctx context.Context) error
+	// Replaces is how the session's driver has a field hold a text and nothing else in one
+	// command, whatever the field held (Element.Replace): the UiAutomator2 server's way, by
+	// itself or behind an Appium server. A driver that types as a keyboard does has none, and a
+	// field is emptied and typed into. A session that attaches to another's driver takes it
+	// from that one.
+	Replaces Replacing
 
 	mu      sync.Mutex
 	win     Rect
@@ -292,6 +298,51 @@ func (e *Element) Clear(ctx context.Context) error {
 // Type types text into a field.
 func (e *Element) Type(ctx context.Context, text string) error {
 	return e.s.c.do(ctx, http.MethodPost, e.path("/value"), map[string]any{"text": text}, nil)
+}
+
+// Replacing is how a driver has a field hold a text and nothing else in one command.
+type Replacing string
+
+const (
+	// ReplaceByValue is the UiAutomator2 server's own: its send of keys, told to replace, sets
+	// the field's text. Not told to, it reads what the field holds and sets that and the text
+	// (its SendKeysToElement), so a field emptied a moment before holds both texts whenever
+	// the server reads it before the app has emptied it.
+	ReplaceByValue Replacing = "value"
+	// ReplaceByCommand is the same of a field on an Appium server that runs the UiAutomator2
+	// driver, by Appium's command for it: Appium's own send of keys never tells the server to
+	// replace.
+	ReplaceByCommand Replacing = "command"
+)
+
+// Replace has the field hold a text and nothing else, in one command of the driver's that reads
+// nothing of what the field held. It is not done where the session's driver has no such
+// command: the field is then emptied and typed into.
+func (e *Element) Replace(ctx context.Context, text string) (done bool, err error) {
+	e.s.mu.Lock()
+	how := e.s.Replaces
+	e.s.mu.Unlock()
+	switch how {
+	case ReplaceByValue:
+		return true, e.s.c.do(ctx, http.MethodPost, e.path("/value"), map[string]any{"text": text, "replace": true}, nil)
+	case ReplaceByCommand:
+		err := e.s.Mobile(ctx, "replaceElementValue", map[string]any{"elementId": e.ID, "text": text}, nil)
+		if !unknownCommand(err) {
+			return true, err
+		}
+		// A server whose driver is from before the command: it has none, for this field and
+		// for the session's others.
+		e.s.mu.Lock()
+		e.s.Replaces = ""
+		e.s.mu.Unlock()
+	}
+	return false, nil
+}
+
+// unknownCommand reports whether a server answered that it has no such command.
+func unknownCommand(err error) bool {
+	var e *Error
+	return errors.As(err, &e) && (e.Code == "unknown command" || e.Code == "unknown method" || e.Code == "unsupported operation")
 }
 
 // Text is the element's text.

@@ -175,7 +175,7 @@ func TestACourierDelivers(t *testing.T) {
 	cmds := strings.Join(app.Commands(), "\n")
 	for _, want := range []string{
 		`mobile: activateApp [{"appId":"example.parcels.courier"}]`,
-		"type CR-LEJ-12", "type 4711", "accept alert", "type Jonas Weber", "mobile: openNotifications", "back",
+		"mobile: replaceElementValue", `"text":"CR-LEJ-12"`, `"text":"4711"`, "accept alert", `"text":"Jonas Weber"`, "mobile: openNotifications", "back",
 		`mobile: deepLink [{"package":"example.parcels.courier","url":"parcels-courier://deliveries/PX-MOB-9401","waitForLaunch":true}]`,
 		`"direction":"down"`, `mobile: backgroundApp [{"seconds":-1}]`, `mobile: terminateApp`, "end session",
 	} {
@@ -1346,6 +1346,45 @@ func TestAWebPagesNumberFieldIsNamedByItsLabelAndTypedInto(t *testing.T) {
 	}
 	if got := strings.Join(did, "; "); got != "tap "+field+"; keys 3" {
 		t.Errorf("the number field was filled with: %s", got)
+	}
+}
+
+// A field that holds a text is filled with another: it then holds the other and nothing of the
+// first. Android's driver types by reading what a field holds and setting that and the text, so
+// a field emptied first and then typed into holds both texts whenever the driver reads it before
+// the app has emptied it, as a Compose field empties on its next recomposition ("7890", then
+// "7811": "78907811"). The driver is told to replace what the field holds, which reads nothing.
+func TestAFieldThatHoldsATextIsFilledWithAnother(t *testing.T) {
+	app := courier(t)
+	h := cloudtest.New(t, appcore.Pack(), mobilecore.Pack(), Pack())
+	register(h, app.URL)
+	h.OK("the courier app is launched")
+	field := at(t, screens(t), "sign-in", "Courier ID")
+	h.OK(`the "Courier ID" field in the courier app is filled with '"7890"'`)
+	if got := app.Typed(field); got != "7890" {
+		t.Fatalf("the field was filled with 7890 and holds %q", got)
+	}
+	// Every emptying of the field from here on is one the app applies late.
+	app.LateClears(10)
+	for _, text := range []string{"7811", "CR-LEJ-12", ""} {
+		h.OK(`the "Courier ID" field in the courier app is filled with '"` + text + `"'`)
+		if got := app.Typed(field); got != text {
+			t.Fatalf("the field was filled with %q and holds %q", text, got)
+		}
+	}
+	// One command of the driver's for each, which replaces: nothing is emptied first and
+	// nothing typed after what is there.
+	var did []string
+	for _, c := range app.Commands() {
+		if strings.HasPrefix(c, "type ") || strings.HasPrefix(c, "fill ") || strings.HasPrefix(c, "mobile: replaceElementValue") {
+			did = append(did, strings.SplitN(c, " [", 2)[0])
+		}
+	}
+	if got := strings.Join(did, "; "); got != strings.Repeat("mobile: replaceElementValue; ", 3)+"mobile: replaceElementValue" {
+		t.Errorf("the field was filled by: %s", got)
+	}
+	if err := h.End("passed"); err != nil {
+		t.Fatal(err)
 	}
 }
 

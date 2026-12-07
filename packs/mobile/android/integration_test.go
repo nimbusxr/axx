@@ -191,6 +191,34 @@ func TestACourierFindsAParcelFarDownTheRoundOnAnEmulator(t *testing.T) {
 	}
 }
 
+// A courier corrects what a field holds: filled with another text, the field holds that text
+// and nothing of what it held. The couriers' "Courier ID" is a Compose text field, which
+// applies what it is given on its next recomposition. The UiAutomator2 server types into a
+// field by reading what it holds and setting that and the text, so a field that was emptied
+// and then typed into held both texts whenever the server read it before the app had emptied
+// it: one time in two, on a busy machine. It is told to replace what the field holds.
+func TestACourierCorrectsAFieldOnAnEmulator(t *testing.T) {
+	courierapi.Start(t)
+	h := cloudtest.New(t, appcore.Pack(), mobilecore.Pack(), Pack())
+	logsOnFailure(t, h)
+	h.OK("the courier android app with the following properties:", [][]string{
+		{"apk", apk(t)}, {"device", avd(t)}, {"host ports", "8400"},
+	})
+	h.OK(`the courier app is launched`)
+	for range 5 {
+		for _, id := range []string{"CR-LEJ-99", "CR-LEJ-12", "CR"} {
+			h.OK(`the "Courier ID" field in the courier app is filled with "` + id + `"`)
+			h.OK(`the "Courier ID" field in the courier app has the value "` + id + `"`)
+		}
+	}
+	// With no text at all, it holds none.
+	h.OK(`the "Courier ID" field in the courier app is filled with '""'`)
+	h.OK(`the "Courier ID" field in the courier app has the value '""'`)
+	if err := h.End("passed"); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // A courier delivers a parcel on an emulator, with every step of the packs;
 // the next scenario, on the same emulator, starts signed out, without the
 // permission the first had, and Android asks for it. One emulator for both,
