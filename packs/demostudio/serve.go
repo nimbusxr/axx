@@ -1,6 +1,7 @@
 package demostudio
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"embed"
@@ -34,9 +35,11 @@ type workshop struct {
 	takes   []*demo.Take
 	at      int
 	version int
-	// read is when the file was last read, by its own clock: a change made
-	// in an editor meanwhile is read too.
-	read   time.Time
+	// read is what the file held when it was last read: a change made in an
+	// editor meanwhile is read too. A change is told by what the file holds
+	// and not by its time, which a change in the same tick of the file
+	// system's clock leaves as it was.
+	read   []byte
 	before [][]byte
 	// opened is the feature file as it was when the studio opened, for what
 	// has changed since.
@@ -146,9 +149,10 @@ func run(call *core.CommandCall, opened *demo.Opened) error {
 	if len(w.takes) == 0 {
 		return fmt.Errorf("there is no take of %s to open: run `axx demo %s` once, and the studio opens what it made", opened.URI, call.Args[0])
 	}
-	if info, err := os.Stat(opened.File); err == nil {
-		w.read = info.ModTime()
-	}
+	// The studio shows what the file holds now, which may be something else
+	// than when the demo was opened. A file that cannot be read now is read
+	// with the first look at the demo.
+	_ = w.take()
 	w.carryOver()
 	ctx, done := context.WithCancel(call.Context)
 	defer done()
@@ -342,17 +346,33 @@ func (w *workshop) row() int {
 	return row
 }
 
-// reread reads the file again where it changed since it was read: someone
-// may have it open in an editor too. The caller holds mu.
+// reread reads the file again where it holds something else than when it
+// was read: someone may have it open in an editor too. The caller holds mu.
 func (w *workshop) reread() {
-	info, err := os.Stat(w.demo.File)
-	if err != nil || info.ModTime().Equal(w.read) {
+	src, err := os.ReadFile(w.demo.File)
+	if err != nil || bytes.Equal(src, w.read) {
 		return
 	}
-	if w.demo.Reread() == nil {
-		w.read = info.ModTime()
+	if script, err := w.demo.Read(src); err == nil {
+		w.demo.Script, w.read = script, src
 		w.version++
 	}
+}
+
+// take reads the file as it is now: the demo's script is what it says, and
+// the studio keeps what it holds, to tell a change by. The caller holds mu,
+// or is the only one there is yet.
+func (w *workshop) take() error {
+	src, err := os.ReadFile(w.demo.File)
+	if err != nil {
+		return fmt.Errorf("cannot read the demo's feature file: %w", err)
+	}
+	script, err := w.demo.Read(src)
+	if err != nil {
+		return err
+	}
+	w.demo.Script, w.read = script, src
+	return nil
 }
 
 func (w *workshop) state() *state {
@@ -416,11 +436,8 @@ func (w *workshop) undo() error {
 
 // reload reads the file the studio just wrote. The caller holds mu.
 func (w *workshop) reload() error {
-	if err := w.demo.Reread(); err != nil {
+	if err := w.take(); err != nil {
 		return err
-	}
-	if info, err := os.Stat(w.demo.File); err == nil {
-		w.read = info.ModTime()
 	}
 	w.version++
 	return nil

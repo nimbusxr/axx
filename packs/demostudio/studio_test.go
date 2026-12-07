@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/nimbusxr/axx/core"
 	"github.com/nimbusxr/axx/packs/demo"
@@ -245,6 +246,44 @@ func TestTheFileChangedInAnEditor(t *testing.T) {
 	}
 	if !strings.Contains(said, "The depot's database has it.") {
 		t.Fatalf("the video says: %s", said)
+	}
+}
+
+// A file that changed is read again whatever its time says: a file system's
+// clock moves in ticks (some of Windows's of 15 ms), and an editor's change
+// in the tick of the studio's last read leaves the file's time as it was.
+func TestTheFileChangedWithinATickOfItsClock(t *testing.T) {
+	w := open(t)
+	before := w.state().Version
+	info, err := os.Stat(w.demo.File)
+	if err != nil {
+		t.Fatal(err)
+	}
+	changed := strings.Replace(holdFeature, "has the hold at once", "has it", 1)
+	if err := os.WriteFile(w.demo.File, []byte(changed), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(w.demo.File, info.ModTime(), info.ModTime()); err != nil {
+		t.Fatal(err)
+	}
+	st := w.state()
+	if st.Version == before {
+		t.Fatal("the studio did not read the file again")
+	}
+	said := ""
+	for _, s := range st.Timeline.Subtitles {
+		said += s.Text + "|"
+	}
+	if !strings.Contains(said, "The depot's database has it.") {
+		t.Fatalf("the video says: %s", said)
+	}
+	// And a file that is as it was is not read again, whatever its time says.
+	later := info.ModTime().Add(time.Minute)
+	if err := os.Chtimes(w.demo.File, later, later); err != nil {
+		t.Fatal(err)
+	}
+	if again := w.state(); again.Version != st.Version {
+		t.Fatalf("the studio read a file again that holds what it held: version %d after %d", again.Version, st.Version)
 	}
 }
 
