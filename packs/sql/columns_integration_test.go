@@ -7,6 +7,7 @@ import (
 	dbsql "database/sql"
 	"errors"
 	"fmt"
+	"maps"
 	"strings"
 	"testing"
 	"time"
@@ -847,4 +848,49 @@ func TestColumnChecksSQLite(t *testing.T) {
 		},
 		fails: [][3]string{{"grams", `"850"`, "850"}, {"kilos", "12", "differs"}, {"anything", "7.0", "differs"}, {"returned", "true", "differs"}},
 	}.run(t, h)
+}
+
+// A seed sets a bytea column of PostgreSQL with the bytes in hexadecimal
+// after \x, which is how PostgreSQL itself writes bytes as text: as a
+// generated seed has what a fixture's function gave for such a column, in
+// YAML (plain or in single quotes) and in flat XML.
+func TestSeedSetsBinaryColumnPostgres(t *testing.T) {
+	url := postgresURL(t)
+	tgt, err := Resolve(url, "space", "secret")
+	if err != nil {
+		t.Fatal(err)
+	}
+	exec(t, "pgx", tgt.DSN, "DROP TABLE IF EXISTS labels", "CREATE TABLE labels (id text PRIMARY KEY, barcode bytea)")
+	defer exec(t, "pgx", tgt.DSN, "DROP TABLE labels")
+	h := newHarness(t)
+	h.db(url)
+	h.file("labels.yaml", "labels:\n- id: plain\n  barcode: \\x0a1bff00\n- id: quoted\n  barcode: '\\x00ff'\n- id: none\n  barcode: \"[null]\"\n")
+	h.ok("a labels.yaml db seed")
+	h.file("labels.xml", `<dataset><labels id="xml" barcode="\x0a1b"/></dataset>`)
+	h.ok("a labels.xml db seed")
+	db, err := dbsql.Open("pgx", tgt.DSN)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	rows, err := db.Query("SELECT id, coalesce(encode(barcode, 'hex'), 'NULL') FROM labels ORDER BY id")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	got := map[string]string{}
+	for rows.Next() {
+		var id, hex string
+		if err := rows.Scan(&id, &hex); err != nil {
+			t.Fatal(err)
+		}
+		got[id] = hex
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{"plain": "0a1bff00", "quoted": "00ff", "none": "NULL", "xml": "0a1b"}
+	if !maps.Equal(got, want) {
+		t.Errorf("the bytes of each row, in hexadecimal: %v, want %v", got, want)
+	}
 }

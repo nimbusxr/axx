@@ -136,7 +136,31 @@ data:
     webhook_auth: ${ base64(shop_id, ":", "s3cret") }
 ```
 
-An argument is a literal in quotes, a number, or the name of a field of the same fixture, as a dotted path (`recipient.postcode`). In a dataset, it names a column of the same row. A field that is itself computed cannot be an argument.
+An argument is one of these:
+
+| Argument | What it is |
+| --- | --- |
+| `"text"` or `'text'` | That text. |
+| `42` | That number. |
+| `recipient.postcode` | A field of the same fixture, by its dotted path. In a dataset, a column of the same row. |
+| `$metadata.api.key` | A value the fixture keeps beside its data, for computing only. See [Values that are only for computing](#values-that-are-only-for-computing). |
+
+A field or a `$metadata` value that is an object or a list can be an argument too, whole. A function of your own gets it as it is, with its lists, numbers and booleans. axx's own functions work on its JSON, written without spaces and with its keys in the order the fixture has them.
+
+The values of a fixture can take from one another in any order. An argument can be a field that is itself computed, a field whose value a `$ref` into the same fixture brings, or an identity derived for the fixture. A `$ref` can name a value that is computed. axx works each value out as soon as what it needs is there:
+
+```yaml title="seeds/handover.fixture.yaml"
+data:
+  manifests:
+    - shop: fjord-outdoor
+  scans:
+    - manifest_id:
+        $ref: "#/manifests/0/id"            # the manifest's id, said once
+      label: ${ sha256(manifest_id, ":1") }  # computed from the id the reference brought
+      check: ${ sha1(label) }                # computed from what was computed
+```
+
+Only a circular reference fails: two values that each need the other have nothing to start from. axx stops and names them.
 
 axx has functions for hashing and encoding. Each takes one or more arguments and works on them joined together, one after another:
 
@@ -151,6 +175,53 @@ Anything else is a function of your own, which a pack of the project adds: a che
 
 - **A pure function** depends only on its arguments. axx calls it again on every `axx fixtures generate` and `axx fixtures check`. axx's own functions are pure.
 - **A recorded function** may ask something that runs, such as the service of your local stack that issues label numbers. `axx fixtures generate` calls it once for each set of arguments and keeps the result in a file, which everything else reads.
+
+### Values that are only for computing
+
+Some values are what a computed value is made of, and are no column or field themselves: a key a table stores only the hash of, the parts of a token. A fixture keeps them under `metadata:`, beside `data:`. An expression reads them as `$metadata.` and a dotted path. A generated file never has them.
+
+```yaml title="seeds/shops/shops.prototype.yaml"
+metadata:
+  api:
+    key: example-test-key            # no column: the table keeps only its hash
+data:
+  shops:
+    plan: standard
+    api_key_hash: ${ sha256($metadata.api.key) }
+```
+
+```yaml title="seeds/shops/kestrel.fixture.yaml"
+metadata:
+  api:
+    key: kestrel-test-key            # only what differs
+data:
+  shops:
+    - shop_id: kestrel-books
+```
+
+The seed of `kestrel` has one row, whose `api_key_hash` is the hash of `kestrel-test-key`. It has nothing of `metadata`.
+
+- **`metadata` is written where `data` is,** and merges the same way: the factory's `metadata:`, then the prototype's, then a prototype's in the fixture's own directory, then the fixture's. A fixture says only what differs.
+- **It works in every family,** for a JSON document as for a dataset's rows.
+- **A value of `metadata` can be computed, or a `$ref`.** A `$ref` with no path before the `#` names the fixture's data, as in `data`: `task: { $ref: "#/tasks/0/id" }` keeps a row's id for the expressions that need it.
+- `axx fixtures check` computes the values again, so a change of `metadata` shows as fixtures to generate again.
+
+A function of your own can take everything it needs as one object. This seed puts a sorting job in a state whose `context` column holds bytes only the service can read. The function builds them from what `metadata` says of the job:
+
+```yaml title="seeds/jobs/jobs.prototype.yaml"
+metadata:
+  sorting:
+    lane: A
+    bays: [7, 9]
+data:
+  depots.job_states:
+    state: SORTING
+    job_id:
+      $ref: "#/depots.jobs/0/id"
+    context: ${ sortContext($metadata.sorting, job_id) }
+```
+
+`sortContext` is given the object and the job's id, and returns the column's value. For a PostgreSQL `bytea` column that is the bytes in hexadecimal after `\x` ([Seed](/guides/seed-and-query-sql/#seed)). [Compute a fixture's value](/guides/write-custom-steps/#compute-a-fixtures-value) shows how to write such a function.
 
 ### The recorded results file
 

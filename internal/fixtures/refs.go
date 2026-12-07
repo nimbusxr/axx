@@ -23,7 +23,7 @@ import (
 // The path before '#' is relative to the referring document (a leading '/'
 // means the resource root); the fragment is a JSON Pointer into the target's
 // RESOLVED values. A pointer with no path points into the same document and
-// resolves once the document is otherwise finished.
+// resolves once what it names has settled (settle.go).
 
 // refKeyword is the reference key.
 const refKeyword = "$ref"
@@ -37,18 +37,6 @@ type References func(document, pointer string) (any, error)
 // resolveExternalRefs replaces every $ref pointing at another document.
 func resolveExternalRefs(tree *jsonx.Object, documentDir string, lookup References) error {
 	return walkRefs(tree, documentDir, lookup, false)
-}
-
-// resolveSelfRefs replaces every pathless $ref against the finished tree.
-func resolveSelfRefs(tree *jsonx.Object) error {
-	return resolveSelfRefsAgainst(tree, tree)
-}
-
-// resolveSelfRefsAgainst replaces every pathless $ref against scope.
-func resolveSelfRefsAgainst(tree *jsonx.Object, scope any) error {
-	return walkRefs(tree, "", func(_, pointer string) (any, error) {
-		return jsonPointer(scope, pointer), nil
-	}, true)
 }
 
 func walkRefs(node *jsonx.Object, documentDir string, lookup References, self bool) error {
@@ -90,6 +78,10 @@ func resolveRefValue(value any, documentDir string, lookup References, self bool
 			target = normalizeRef(documentDir, path)
 		}
 		referenced, err := lookup(target, pointer)
+		if errors.Is(err, errNotYet) {
+			// What it names has not settled: it stays, for a later round.
+			return x, nil
+		}
 		if nd, ok := errors.AsType[*noDocument](err); ok {
 			return nil, noDocumentError(refText, documentDir, nd)
 		}
@@ -165,6 +157,19 @@ func normalizeSegments(joined string) string {
 }
 
 // jsonPointer applies a JSON Pointer; nil when it leads nowhere.
+// pointerSegments are the names a JSON Pointer goes through, unescaped;
+// none for the whole document.
+func pointerSegments(pointer string) []string {
+	if pointer == "" || pointer == "/" {
+		return nil
+	}
+	segs := strings.Split(strings.TrimPrefix(pointer, "/"), "/")
+	for i, raw := range segs {
+		segs[i] = strings.ReplaceAll(strings.ReplaceAll(raw, "~1", "/"), "~0", "~")
+	}
+	return segs
+}
+
 func jsonPointer(root any, pointer string) any {
 	if pointer == "" || pointer == "/" {
 		return root

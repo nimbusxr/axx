@@ -123,7 +123,20 @@ func (p packFunction) Version() string {
 }
 
 func (p packFunction) Apply(args []string, scope *InstanceScope) (string, error) {
-	call := &core.FixtureCall{Args: args}
+	values := make([]any, len(args))
+	for i, a := range args {
+		values[i] = a
+	}
+	return p.ApplyValues(args, values, scope)
+}
+
+// ApplyValues gives the pack's function its arguments as text and as plain
+// Go values.
+func (p packFunction) ApplyValues(args []string, values []any, scope *InstanceScope) (string, error) {
+	call := &core.FixtureCall{Args: args, Values: make([]any, len(values))}
+	for i, v := range values {
+		call.Values[i] = PlainValue(v)
+	}
 	if scope != nil {
 		call.Instance, call.Attributes = scope.Discriminator, scope.Attributes
 	}

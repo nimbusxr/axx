@@ -1,6 +1,7 @@
 package fixtures
 
 import (
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
@@ -34,9 +35,20 @@ type Function interface {
 	// being re-evaluated at check time.
 	Recorded() bool
 	// Apply computes the value. Arguments arrive as strings: literals as
-	// written, references resolved to the referenced field's text. scope is
-	// the instance being produced.
+	// written, references resolved to the referenced field's text, once that
+	// field has its value (it may be computed, or a $ref, itself): an object
+	// or a list as its JSON, without spaces, its keys in their order. A
+	// function that wants the values themselves is a ValuesFunction. scope
+	// is the instance being produced.
 	Apply(args []string, scope *InstanceScope) (string, error)
+}
+
+// ValuesFunction is a Function that takes its arguments as values too: an
+// argument that is an object or a list reaches it whole, where its text is
+// the value's JSON. values has one for each of args, of the factory's model
+// (PlainValue gives plain Go values).
+type ValuesFunction interface {
+	ApplyValues(args []string, values []any, scope *InstanceScope) (string, error)
 }
 
 // Lifecycle is implemented by functions that start something for a
@@ -95,6 +107,12 @@ type evaluator struct {
 	started    []string
 	references References
 	scope      *InstanceScope
+	// last says that nothing more settles: an argument that names no value
+	// is an error, where before it waited for one.
+	last bool
+	// ask works out a value of the metadata that takes from another, where
+	// the metadata is settled only as far as it is asked for (settling).
+	ask func(path string) (any, error)
 }
 
 func newEvaluator(functions map[string]Function, mode Mode, committed *pairingsLock) *evaluator {
@@ -111,8 +129,80 @@ func isExpression(v any) bool {
 	return ok && expression.MatchString(javaStrip(s))
 }
 
-// evaluateTree evaluates every expression scalar in tree, in place, with
-// scopes naming the document's resolved trees.
+// errWaits is how an argument says that its value is not there yet: what
+// it names is computed, or a $ref, that has not settled.
+var errWaits = errors.New("the argument waits for its value")
+
+// holdsRef reports whether a value is, or has in it, a $ref that has not
+// resolved.
+func holdsRef(v any) bool {
+	switch x := v.(type) {
+	case *jsonx.Object:
+		if has(x, refKeyword) {
+			return true
+		}
+		for _, k := range x.Keys() {
+			if holdsRef(get(x, k)) {
+				return true
+			}
+		}
+	case []any:
+		for _, e := range x {
+			if holdsRef(e) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// holdsComputed reports whether a value is, or has in it, an expression that
+// has not been computed.
+func holdsComputed(v any) bool {
+	switch x := v.(type) {
+	case string:
+		return isExpression(x)
+	case *jsonx.Object:
+		for _, k := range x.Keys() {
+			if holdsComputed(get(x, k)) {
+				return true
+			}
+		}
+	case []any:
+		for _, e := range x {
+			if holdsComputed(e) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// unsettled reports whether a value still takes from another: it is, or has
+// in it, a $ref or an expression.
+func unsettled(v any) bool { return holdsRef(v) || holdsComputed(v) }
+
+// dataScopes are what a fixture's data reads: its own values, and the
+// metadata declared for it (the factory's, its prototype's and its overlays',
+// under the fixture's own).
+func dataScopes(tree, declared *jsonx.Object) map[string]*jsonx.Object {
+	if declared == nil {
+		declared = jsonx.NewObject()
+	}
+	return map[string]*jsonx.Object{ScopeData: tree, ScopeMetadata: declared}
+}
+
+// declaredMetadata is the metadata a fixture's data may read ($metadata).
+func declaredMetadata(spec *Spec, fx *Fixture) *jsonx.Object {
+	return deepMerge(spec.MetadataFor(fx.Dir), fx.Metadata)
+}
+
+// evaluateTree evaluates the expression scalars in tree whose arguments are
+// there, in place, with scopes naming the document's trees. An expression
+// that reads a value that is not there yet (one that is computed, or a
+// $ref, that has not settled, or no value at all) is left as it is written:
+// whoever settles the document evaluates the tree again once more of it is
+// there (settling), and says what never came.
 func (e *evaluator) evaluateTree(tree *jsonx.Object, where string, scopes map[string]*jsonx.Object) error {
 	if scopes == nil {
 		scopes = map[string]*jsonx.Object{ScopeData: tree}
@@ -148,7 +238,8 @@ func (e *evaluator) evaluateValue(v any, tree *jsonx.Object, where string, scope
 	return e.evaluateScalar(v, tree, where, scopes)
 }
 
-// evaluateScalar evaluates one scalar; non-expressions come back unchanged.
+// evaluateScalar evaluates one scalar; non-expressions come back unchanged,
+// and so does an expression that waits for what it reads.
 func (e *evaluator) evaluateScalar(v any, tree *jsonx.Object, where string, scopes map[string]*jsonx.Object) (any, error) {
 	s, ok := v.(string)
 	if !ok {
@@ -159,38 +250,78 @@ func (e *evaluator) evaluateScalar(v any, tree *jsonx.Object, where string, scop
 		return v, nil
 	}
 	args, err := e.resolveArgs(m[2], tree, where, scopes)
+	if errors.Is(err, errWaits) {
+		return v, nil
+	}
 	if err != nil {
 		return nil, err
 	}
 	return e.invoke(m[1], args, where)
 }
 
-func (e *evaluator) resolveArgs(raw string, tree *jsonx.Object, where string, scopes map[string]*jsonx.Object) ([]string, error) {
-	var args []string
+// arguments are an expression's arguments: each as text, which is what a
+// recorded result is kept by, and as the value it is.
+type arguments struct {
+	texts  []string
+	values []any
+}
+
+func (a *arguments) add(text string, value any) {
+	a.texts, a.values = append(a.texts, text), append(a.values, value)
+}
+
+// argText is a value as an argument's text: an object or a list its JSON,
+// without spaces and with its keys in their order, anything else as it
+// prints.
+func argText(v any) string {
+	switch v.(type) {
+	case *jsonx.Object, []any:
+		return string(compactJSON(v))
+	}
+	return valueOf(v)
+}
+
+// argValue is a value as a function takes it: a copy, without what the
+// fixture leaves out.
+func argValue(v any) any {
+	c := copyValue(v)
+	takeUndefined(c, nil)
+	return c
+}
+
+func (e *evaluator) resolveArgs(raw string, tree *jsonx.Object, where string, scopes map[string]*jsonx.Object) (*arguments, error) {
+	args := &arguments{}
 	for _, part := range splitArgs(raw) {
 		arg := javaStrip(part)
 		switch {
 		case arg == "":
 			continue
 		case len(arg) >= 2 && (arg[0] == '"' && arg[len(arg)-1] == '"' || arg[0] == '\'' && arg[len(arg)-1] == '\''):
-			args = append(args, arg[1:len(arg)-1])
+			args.add(arg[1:len(arg)-1], arg[1:len(arg)-1])
 		case numericArg.MatchString(arg):
-			args = append(args, arg)
+			// A number as it is written, and as the number it is.
+			var value any = arg
+			if n, err := jsonx.Parse(arg); err == nil {
+				value = n
+			}
+			args.add(arg, value)
 		case strings.HasPrefix(arg, "$"):
 			v, err := e.scoped(arg, where, scopes)
 			if err != nil {
 				return nil, err
 			}
-			args = append(args, valueOf(v))
+			v = argValue(v)
+			args.add(argText(v), v)
 		default:
 			v, err := pathGet(tree, arg)
 			if err != nil {
 				return nil, err
 			}
-			if v, err = referenced(v, arg, "this fixture", where); err != nil {
+			if v, err = e.referenced(v, arg, "this fixture", where); err != nil {
 				return nil, err
 			}
-			args = append(args, valueOf(v))
+			v = argValue(v)
+			args.add(argText(v), v)
 		}
 	}
 	return args, nil
@@ -204,6 +335,8 @@ func prefixedScopes(names []string) string {
 	return javaListString(out)
 }
 
+// scoped is the value of an argument that names a scope ($data.x,
+// $metadata.x).
 func (e *evaluator) scoped(arg, where string, scopes map[string]*jsonx.Object) (any, error) {
 	scope, path := arg[1:], ""
 	if dot := strings.IndexByte(arg, '.'); dot >= 0 {
@@ -234,17 +367,30 @@ func (e *evaluator) scoped(arg, where string, scopes map[string]*jsonx.Object) (
 	if err != nil {
 		return nil, err
 	}
-	return referenced(v, arg, "$"+scope, where)
+	// Where the metadata is settled only as far as it is asked for, a value
+	// of it that takes from another is worked out now.
+	if scope == ScopeMetadata && e.ask != nil && unsettled(v) {
+		if v, err = e.ask(path); err != nil {
+			return nil, err
+		}
+	}
+	return e.referenced(v, arg, "$"+scope, where)
 }
 
-// referenced returns a referenced value, or fails when nothing is there or it
-// is another expression (no chaining).
-func referenced(v any, arg, in, where string) (any, error) {
-	if v == nil {
+// referenced returns a referenced value. One that is not there yet (it is
+// computed, or a $ref, that has not settled, or there is none) has the
+// expression wait (errWaits): until nothing more settles (last), when a value
+// that never came is an error.
+func (e *evaluator) referenced(v any, arg, in, where string) (any, error) {
+	// What a fixture leaves out (undefined) is not there.
+	if defined(v) == nil {
+		if !e.last {
+			return nil, errWaits
+		}
 		return nil, genError("%s: expression argument '%s' references no field in %s", where, arg, in)
 	}
-	if isExpression(v) {
-		return nil, genError("%s: expression argument '%s' references another expression field - chaining is not supported", where, arg)
+	if unsettled(v) {
+		return nil, errWaits
 	}
 	return v, nil
 }
@@ -285,7 +431,8 @@ func (e *evaluator) functionNames() []string {
 	return names
 }
 
-func (e *evaluator) invoke(name string, args []string, where string) (string, error) {
+func (e *evaluator) invoke(name string, call *arguments, where string) (string, error) {
+	args := call.texts
 	fn, ok := e.functions[name]
 	if !ok {
 		return "", genError("%s: unknown expression function '%s' (available: %s; a pack of the project adds its own)", where, name, javaListString(e.functionNames()))
@@ -294,7 +441,7 @@ func (e *evaluator) invoke(name string, args []string, where string) (string, er
 		if err := e.ensureStarted(fn, where); err != nil {
 			return "", err
 		}
-		return e.apply(fn, args, where)
+		return e.apply(fn, call, where)
 	}
 	recordedVersion, has := e.committed.recordedVersion(name)
 	versionMatches := has && fn.Version() == recordedVersion
@@ -315,7 +462,7 @@ func (e *evaluator) invoke(name string, args []string, where string) (string, er
 	if err := e.ensureStarted(fn, where); err != nil {
 		return "", err
 	}
-	value, err := e.apply(fn, args, where)
+	value, err := e.apply(fn, call, where)
 	if err != nil {
 		return "", err
 	}
@@ -323,8 +470,14 @@ func (e *evaluator) invoke(name string, args []string, where string) (string, er
 	return value, nil
 }
 
-func (e *evaluator) apply(fn Function, args []string, where string) (string, error) {
-	v, err := fn.Apply(args, e.scope)
+func (e *evaluator) apply(fn Function, call *arguments, where string) (string, error) {
+	var v string
+	var err error
+	if vf, ok := fn.(ValuesFunction); ok {
+		v, err = vf.ApplyValues(call.texts, call.values, e.scope)
+	} else {
+		v, err = fn.Apply(call.texts, e.scope)
+	}
 	if err != nil {
 		return "", genError("%s: expression function '%s' failed: %s", where, fn.Name(), errText(err))
 	}

@@ -37,6 +37,16 @@ func DefaultConfig(baseDir string) Config { return fixtures.DefaultConfig(baseDi
 // fails.
 type Function = fixtures.Function
 
+// ValuesFunction is a Function that takes its arguments as values too: an
+// object or a list whole, where the text of one is its JSON. Tree.Value
+// says what the plain Go values of the factory's model are; these are of
+// the model (a *Tree's own), so read them with fixtures.Plain.
+type ValuesFunction = fixtures.ValuesFunction
+
+// Plain is a value a ValuesFunction is given as plain Go values: maps as
+// map[string]any and lists as []any, numbers as Tree.Value has them.
+func Plain(v any) any { return fixtures.PlainValue(v) }
+
 // InstanceScope is the instance an expression produces values for: its
 // Discriminator identifies it, and its Attributes are what the pack offers
 // its own functions (run.id, run.position...).
@@ -163,16 +173,17 @@ type Instance struct {
 // values: the factory's prototype for the fixture's directory deep-merged
 // under the fixture's data (not defaults: or the schema, which its family
 // applies when it generates files). Its metadata is the factory's for that
-// directory deep-merged under the fixture's own. The data is finished first:
-// its overrides, its $refs to other documents resolved through in.Documents,
-// its expressions evaluated for in.Scope, its same-document $refs, and its
+// directory deep-merged under the fixture's own. Each gets its overrides
+// and its $refs to other documents, resolved through in.Documents. Then
+// what the two take from themselves and from one another settles, in
+// whatever order that takes: the data's same-document $refs, its
 // identities, each keeping the value the data gives it or deriving one for
-// the instance. Then the metadata, which travels with that data: its
-// overrides, its $refs to other documents, its pathless $refs, which name
-// the finished data (key: {$ref: "#/orderId"}), and last its expressions,
-// reading $data and $metadata. Instance claims no identity, so keeping the
-// values of many instances unique is the caller's to do. A failure is an
-// *axxerr.Error naming the fixture.
+// the instance, the metadata's pathless $refs, which name the data it
+// travels with (key: {$ref: "#/orderId"}), and the expressions of both,
+// evaluated for in.Scope, which read $data and $metadata. Values that take
+// from one another in a circle fail, named. Instance claims no identity, so
+// keeping the values of many instances unique is the caller's to do. A
+// failure is an *axxerr.Error naming the fixture.
 func (l *Library) Instance(f *Fixture, in Input) (*Instance, error) {
 	input := fixtures.InstanceInput{Scope: in.Scope, Overrides: in.Overrides, MetadataOverrides: in.MetadataOverrides}
 	if in.Documents != nil {

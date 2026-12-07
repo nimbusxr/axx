@@ -347,6 +347,64 @@ metadata:
 	}
 }
 
+// An instance's data reads its metadata: the factory's, under the fixture's
+// own, with the instance's overrides. What the two take from themselves and
+// from one another settles in whatever order that takes.
+func TestAnInstancesDataReadsItsDeclaredMetadata(t *testing.T) {
+	lib := library(t, map[string]string{"orders/routed.fixture.yaml": `factory: orders
+data:
+  customer:
+    name: Grace
+  route: ${ stamp($metadata.topic, $metadata.lane) }
+  buyer:
+    $ref: "#/customer/name"
+  greeting: ${ stamp("dear", buyer) }
+metadata:
+  lane: slow
+`})
+	f := fixture(t, lib, "orders#routed")
+	x := instance(t, lib, f, fixtures.Input{Scope: scope("9")})
+	if got, _ := x.Data.Get("route").(string); got != "orders+slow@9/run-7" {
+		t.Errorf("the route, of the factory's topic and the fixture's lane: %q", got)
+	}
+	if got, _ := x.Data.Get("greeting").(string); got != "dear+Grace@9/run-7" {
+		t.Errorf("the greeting, of what a $ref brought: %q", got)
+	}
+	x = instance(t, lib, f, fixtures.Input{Scope: scope("9"), MetadataOverrides: map[string]any{"lane": "express"}})
+	if got, _ := x.Data.Get("route").(string); got != "orders+express@9/run-7" {
+		t.Errorf("the route, with the instance's own lane: %q", got)
+	}
+	// The data reads what the metadata takes from the data in turn: the
+	// record's key is the order's id, derived for the instance, and the
+	// route is computed from the key.
+	lib = library(t, map[string]string{"orders/keyed.fixture.yaml": `factory: orders
+data:
+  route: ${ stamp($metadata.key) }
+metadata:
+  key:
+    $ref: "#/orderId"
+  routed: ${ stamp($data.route, "seen") }
+`})
+	x = instance(t, lib, fixture(t, lib, "orders#keyed"), fixtures.Input{Scope: scope("9")})
+	if got, _ := x.Data.Get("route").(string); got != "ORD-9|orderId@9/run-7" {
+		t.Errorf("the route, of the key the metadata took from the data: %q", got)
+	}
+	if got, _ := x.Metadata.Get("routed").(string); got != "ORD-9|orderId@9/run-7+seen@9/run-7" {
+		t.Errorf("the metadata, of the route the data computed from it: %q", got)
+	}
+	// Two that take from one another have no value to start from.
+	lib = library(t, map[string]string{"orders/looped.fixture.yaml": `factory: orders
+data:
+  route: ${ stamp($metadata.key) }
+metadata:
+  key: ${ stamp($data.route) }
+`})
+	_, err := lib.Instance(fixture(t, lib, "orders#looped"), fixtures.Input{Scope: scope("9")})
+	if err == nil || !strings.Contains(err.Error(), "route, metadata.key cannot be worked out") || !strings.Contains(err.Error(), "fixtures.looped") {
+		t.Errorf("data and metadata that take from one another: %v", err)
+	}
+}
+
 // An instance has nothing of what its fixture leaves out (undefined): not
 // the prototype's value, nor the factory's metadata.
 func TestAnInstanceLeavesOutWhatItsFixtureDoes(t *testing.T) {

@@ -88,14 +88,23 @@ data:
 
 ## Compute a value
 
-A value that is exactly `${ name(arguments) }` is computed when the fixtures are generated. An argument is a literal in quotes, a number, or the name of a field of the same fixture (in a dataset, a column of the same row). Never write out a hash or an encoding by hand:
+A value that is exactly `${ name(arguments) }` is computed when the fixtures are generated. An argument is a literal in quotes, a number, the name of a field of the same fixture (in a dataset, a column of the same row), or `$metadata.<path>`, a value the fixture keeps beside its data. Never write out a hash or an encoding by hand:
 
 ```yaml
+metadata:
+  api:
+    key: example-test-key          # no column: only its hash is stored
 data:
   shops:
-    api_key_hash: ${ sha256(api_key) }
+    api_key_hash: ${ sha256($metadata.api.key) }
     webhook_auth: ${ base64(shop_id, ":", "s3cret") }
 ```
+
+- `metadata:` holds what a computed value is made of when that is no field or column itself. It is written where `data:` is (the factory, a prototype, a prototype of the fixture's directory, the fixture) and merges the same way, so a fixture says only what differs. A generated file never has it. Put such values there rather than in a column the table does not have, and rather than repeating them in every fixture.
+- A fixture's values take from one another in any order: an argument can be a field that is itself computed, one a `$ref` into the same fixture brings (`job_id: {$ref: "#/depots.jobs/0/id"}`), or a derived identity, and a `$ref` can name a computed value. A value of `metadata` can be computed or a `$ref` too (a pathless `$ref` there names the fixture's data). Use this to say an id or a secret once and compute everything else from it.
+- Only a circular reference fails (two values that each need the other): the error names them. Break it by writing one of them out.
+- An argument can be a whole object or list (`${ sortContext($metadata.sorting, job_id) }`). A project's function reads it from `call.Values` (a `map[string]any`, a `[]any`, numbers and booleans as they are); in `call.Args`, and to axx's own functions, it is its JSON without spaces. Pass one object rather than a dozen separate arguments.
+- A PostgreSQL `bytea` column of a dataset takes its bytes in hexadecimal after `\x` (`\x0a1bff00`), written plain or in single quotes in YAML. A function that computes such a column returns that text.
 
 - axx's own functions: `sha256`, `sha512`, `sha1`, `md5` (lowercase hexadecimal), `base64`, `base64url` (no padding) and `hex`. Each works on its arguments joined together.
 - Any other function is the project's own, added by one of its packs (`FixtureFunctions` in the pack's manifest; the docs guide "Write custom steps" shows one). An unknown function's error lists the ones there are. When the project needs one it lacks, add it to its pack rather than writing computed values by hand.

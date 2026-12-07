@@ -13,11 +13,14 @@ func where(spec *Spec, fixtureKey string) string {
 	return spec.SourceName + " -> fixtures." + fixtureKey
 }
 
-// resolveValues is FixtureTree.resolveValues: the prototype deep-merged
-// under the fixture's data, external references resolved, expressions
-// evaluated for this fixture's instance, then same-document references.
-// Identities are not claimed, so resolving a fixture because something
-// references it never claims them twice.
+// resolveValues is a fixture's values, settled: the prototype deep-merged
+// under the fixture's data, its $refs to other documents resolved, and then
+// what its values take from one another, in whatever order that takes
+// (settling): same-document $refs, expressions evaluated for this fixture's
+// instance, which read its values and its declared metadata ($metadata),
+// and the identities derived for it, which a $ref or an expression may
+// name. Identities are not claimed, so resolving a fixture because
+// something references it never claims them twice.
 func resolveValues(spec *Spec, fixtureKey string, ctx *ExpansionContext) (*jsonx.Object, error) {
 	fx := spec.Fixtures.Get(fixtureKey)
 	tree := deepMerge(spec.PrototypeFor(fx.Dir), fx.Data)
@@ -29,12 +32,12 @@ func resolveValues(spec *Spec, fixtureKey string, ctx *ExpansionContext) (*jsonx
 	}
 	previous := ctx.eval.scope
 	ctx.eval.scope = &InstanceScope{Discriminator: w, Attributes: map[string]string{}}
-	err := ctx.eval.evaluateTree(tree, w, nil)
-	ctx.eval.scope = previous
-	if err != nil {
-		return nil, err
+	defer func() { ctx.eval.scope = previous }()
+	s := &settling{
+		e: ctx.eval, where: w, dir: fx.Dir, data: tree, meta: declaredMetadata(spec, fx),
+		identities: spec.Identity, derive: func(id Identity) string { return ctx.identities.derive(id, fixtureKey) },
 	}
-	if err := resolveSelfRefs(tree); err != nil {
+	if err := s.run(); err != nil {
 		return nil, err
 	}
 	return tree, nil

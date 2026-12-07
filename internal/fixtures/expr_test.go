@@ -176,8 +176,13 @@ func TestUnknownFunctionAndBadReferences(t *testing.T) {
 	mustErrContain(t, w.generateErr(), "unknown expression function 'nope'", "last4")
 	w.replace(proto, "${ nope(card_number) }", "${ last4(missing_field) }")
 	mustErrContain(t, w.generateErr(), "missing_field", "references no field")
+	// A field that is computed is an argument like any other: it is
+	// computed first, whatever the order they are written in.
 	w.replace(proto, "${ last4(missing_field) }", "${ last4(crm_token) }")
-	mustErrContain(t, w.generateErr(), "chaining is not supported")
+	w.generate()
+	if got := str(at(jsonOf(t, []byte(w.read("kafka/cards/visa-payment.json"))), "last_four")); got != "-CRM" {
+		t.Errorf("the last four of a token that is computed itself: %q", got)
+	}
 }
 
 func TestLifecycleRunsOncePerGenerateAroundActualInvocations(t *testing.T) {
@@ -244,11 +249,22 @@ func TestScopedArgumentErrors(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.expr, func(t *testing.T) {
 			data := newObject("label", tc.expr)
-			mustErrContain(t, scopedEvaluator().evaluateTree(data, "checkout -> fixtures.created", nil), tc.parts...)
+			// Once nothing more settles: until then a field that is not
+			// there may still come.
+			e := scopedEvaluator()
+			e.last = true
+			mustErrContain(t, e.evaluateTree(data, "checkout -> fixtures.created", nil), tc.parts...)
 		})
 	}
+	// What the metadata reads of the data may be computed itself: it is
+	// computed first.
 	payload := newObject("checkoutId", `${ join("a", "b") }`)
 	metadata := newObject("trace", `${ join($data.checkoutId, "created") }`)
-	err := scopedEvaluator().evaluateTree(metadata, "checkout -> metadata", map[string]*jsonx.Object{ScopeData: payload, ScopeMetadata: metadata})
-	mustErrContain(t, err, "chaining is not supported")
+	s := &settling{e: scopedEvaluator(), where: "checkout", data: payload, meta: metadata, whole: true}
+	if err := s.run(); err != nil {
+		t.Fatal(err)
+	}
+	if str(get(metadata, "trace")) != "a|b|created" {
+		t.Errorf("metadata: %s", str(metadata))
+	}
 }

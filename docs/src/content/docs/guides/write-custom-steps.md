@@ -231,7 +231,18 @@ data:
   check: ${ checkDigit(reference) }
 ```
 
-- **The arguments arrive as text:** a literal as written, and a field's name as that field's value. `call.Instance` names the fixture the value is for: derive from it a value that must differ from one fixture to the next, so that it is the same on every run.
+- **The arguments arrive as text** in `call.Args`: a literal as written, and a field's name as that field's value. `call.Instance` names the fixture the value is for: derive from it a value that must differ from one fixture to the next, so that it is the same on every run.
+- **They arrive as values too,** in `call.Values`, one for each of `call.Args`: a string, a number (`int`, or `float64` for one with a fraction), a `bool`, and an object or a list whole, as a `map[string]any` or a `[]any` of such values. In `call.Args` an object or a list is its JSON. Read an object from `call.Values`:
+
+  ```go
+  Apply: func(call *core.FixtureCall) (string, error) {
+  	sorting, ok := call.Values[0].(map[string]any)   // ${ sortContext($metadata.sorting, job_id) }
+  	if !ok {
+  		return "", errors.New("sortContext takes what the fixture's metadata says of the sorting, then the job's id")
+  	}
+  	return `\x` + hex.EncodeToString(encode(sorting, call.Args[1])), nil   // the bytes of a PostgreSQL bytea column
+  },
+  ```
 - **A function is pure unless it says otherwise.** It must give the same value for the same call: `axx fixtures check` calls it again and compares.
 - **A recorded function** (`Recorded: true`, with a `Version`) may ask a running service. Only `axx fixtures generate` calls it, between its `Before` and `After`, which start and stop what it needs. Its results go to `axx-fixtures.pairings.yaml`, and everything else reads them from there ([The recorded results file](/guides/fixture-factories/#the-recorded-results-file)). Change `Version` when the same arguments give another value: generate then records them again.
 - **The name is the project's:** a function named like one of axx's own, or like another pack's, stops the command.

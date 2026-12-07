@@ -89,16 +89,18 @@ type Instance struct {
 // Instance produces one instance of a fixture of spec. Its data is the
 // fixture's values (the prototype for its directory deep-merged under its
 // data: not defaults: or the schema, which its family applies), its metadata
-// the factory's for its directory deep-merged under its own. The data gets
-// its overrides, its $refs to other documents resolved through in.Documents,
-// its expressions evaluated for in.Scope (recorded functions served from the
-// committed pairings only, as check serves them), its same-document $refs,
-// and its identities. The metadata then gets its overrides, its $refs to
-// other documents, its pathless $refs resolved against the finished data
-// (the instance it travels with), and its expressions, which see $data and
-// $metadata. Each identity keeps a value the data gives it and otherwise derives
-// one for the instance: claimed by no one, since the uniqueness of
-// instances is the caller's to keep. Safe for concurrent use.
+// the factory's for its directory deep-merged under its own. Each gets its
+// overrides and its $refs to other documents, resolved through
+// in.Documents. Then what they take from themselves and from one another
+// settles, in whatever order that takes (settling): the data's
+// same-document $refs, the metadata's pathless $refs, which name the data
+// (the instance it travels with), and the expressions of both, evaluated for
+// in.Scope (recorded functions served from the committed pairings only, as
+// check serves them), which read $data and $metadata. Each identity keeps a
+// value the data gives it and otherwise derives one for the instance:
+// claimed by no one, since the uniqueness of instances is the caller's to
+// keep. Values that take from one another in a circle fail, named. Safe for
+// concurrent use.
 func (g *Generator) Instance(spec *Spec, fixtureKey string, in InstanceInput) (*Instance, error) {
 	fx := spec.Fixtures.Get(fixtureKey)
 	if fx == nil {
@@ -121,19 +123,26 @@ func (g *Generator) Instance(spec *Spec, fixtureKey string, in InstanceInput) (*
 	eval := newEvaluator(g.functions, ModeVerify, g.committed)
 	eval.scope = &scope
 
-	// The data first, finished: its $refs to other documents, its expressions, its own $refs,
-	// and its identities.
+	// Each tree's $refs to other documents first: those are the caller's, as
+	// it produced them for this instance.
 	if err := resolveExternalRefs(data, fx.Dir, refs); err != nil {
 		return nil, naming(err, w)
 	}
-	if err := eval.evaluateTree(data, w, nil); err != nil {
+	if err := resolveExternalRefs(meta, fx.Dir, refs); err != nil {
 		return nil, naming(err, w)
 	}
-	if err := resolveSelfRefs(data); err != nil {
+	// Then what the two take from themselves and from one another, in
+	// whatever order that takes: the data's own $refs and expressions, its
+	// identities, the metadata's pathless $refs, which name the data it
+	// travels with (key: {$ref: "#/orderId"}), and its expressions.
+	s := &settling{
+		e: eval, where: w, dir: fx.Dir, data: data, meta: meta, whole: true,
+		identities: spec.Identity, derive: func(id Identity) string { return deriveIdentity(id, scope.Material(id.Path)) },
+	}
+	if err := s.run(); err != nil {
 		return nil, naming(err, w)
 	}
-	// What the fixture leaves out is no value of the instance: an identity
-	// there derives.
+	// What the fixture leaves out is no value of the instance.
 	takeUndefined(data, nil)
 	ids := make(map[string]string, len(spec.Identity))
 	for _, id := range spec.Identity {
@@ -154,19 +163,6 @@ func (g *Generator) Instance(spec *Spec, fixtureKey string, in InstanceInput) (*
 			return nil, naming(err, w)
 		}
 		ids[id.Path] = value
-	}
-
-	// Then the metadata, which travels with that data: its $refs to other documents, then its
-	// pathless $refs, which name this instance's finished data (key: {$ref: "#/orderId"}), and
-	// only then its expressions, so that $metadata.key is the value a $ref brought in.
-	if err := resolveExternalRefs(meta, fx.Dir, refs); err != nil {
-		return nil, naming(err, w)
-	}
-	if err := resolveSelfRefsAgainst(meta, data); err != nil {
-		return nil, naming(err, w)
-	}
-	if err := eval.evaluateTree(meta, w+" -> metadata", map[string]*jsonx.Object{ScopeData: data, ScopeMetadata: meta}); err != nil {
-		return nil, naming(err, w)
 	}
 	takeUndefined(meta, nil)
 	return &Instance{Data: data, Metadata: meta, Identities: ids}, nil
