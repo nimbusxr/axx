@@ -171,10 +171,14 @@ func TestSchemasAgainstConfluentsTools(t *testing.T) {
 			building, _, _ := bytes.Cut(key, []byte("|"))
 			return DefaultPartition(building, partitions)
 		})
-		h.must("a building-scans kafka topic client with the following properties:", []string{"producer.partitioner.class", class})
+		// The topic is there before its client: a topic client reads its
+		// topic from the moment it is there, and this broker makes a topic
+		// someone asks for, with one partition, so a client that came first
+		// would at times make it before the six partitions were asked for.
 		if _, err := kadm.NewClient(adm).CreateTopic(ctx, 6, 1, nil, "building-scans"); err != nil {
 			t.Fatal(err)
 		}
+		h.must("a building-scans kafka topic client with the following properties:", []string{"producer.partitioner.class", class})
 		h.must("a building-scans kafka event")
 		h.must("the building-scans kafka event key is HAM|SHP-4106")
 		h.must("the building-scans kafka event is published")
@@ -195,10 +199,10 @@ func TestSchemasAgainstConfluentsTools(t *testing.T) {
 			building, _, _ := bytes.Cut(key, []byte("|"))
 			return 0, fmt.Errorf("building %s has no pool: the buildings are LEJ, MUC", building)
 		})
-		h.must("a pooled-scans kafka topic client with the following properties:", []string{"producer.partitioner.class", pools})
 		if _, err := kadm.NewClient(adm).CreateTopic(ctx, 6, 1, nil, "pooled-scans"); err != nil {
 			t.Fatal(err)
 		}
+		h.must("a pooled-scans kafka topic client with the following properties:", []string{"producer.partitioner.class", pools})
 		h.must("a pooled-scans kafka event")
 		h.must("the pooled-scans kafka event key is HAM|SHP-4108")
 		h.fails("the pooled-scans kafka event is published",
