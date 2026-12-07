@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/nimbusxr/axx/internal/compat/jsonx"
@@ -97,10 +98,19 @@ func (d datasetFamily) Expand(spec *Spec, baseDir string, ctx *ExpansionContext)
 // once every row has its template, its expressions and the identities
 // derived for it, so that it sees the rows as they are generated; a row it
 // brings has its template already.
+//
+// An expression reads the columns of its own row, and the fixture's
+// declared metadata ($metadata), which is no part of the seed. One that
+// reads a column a $ref into this fixture brings waits for it, and is
+// computed once its row's $refs resolved; no $ref can name what waits.
 func (d datasetFamily) resolveTables(spec *Spec, schema *ddlSchema, key string, ctx *ExpansionContext, unresolved *[]string) (*jsonx.Object, error) {
 	fx := spec.Fixtures.Get(key)
 	templates := spec.PrototypeFor(fx.Dir)
+	declared := declaredMetadata(spec, fx)
 	w := where(spec, key)
+	// What waits for a $ref, by where it is in the fixture: its table, its
+	// row and its column.
+	var waiting [][]string
 	type tableRows struct {
 		raw, name string
 		columns   *ddlTable
@@ -142,8 +152,13 @@ func (d datasetFamily) resolveTables(spec *Spec, schema *ddlSchema, key string, 
 			if !has(rowMap, refKeyword) { // a row of this fixture has its template
 				merged = deepMerge(template, rowMap)
 			}
-			if err := ctx.eval.evaluateTree(merged, at, nil); err != nil {
+			if err := ctx.eval.evaluateTree(merged, at, dataScopes(merged, declared)); err != nil {
 				return nil, err
+			}
+			for _, column := range merged.Keys() {
+				if holdsComputed(get(merged, column)) {
+					waiting = append(waiting, []string{rawTable, itoa(i), column})
+				}
 			}
 			t.rows = append(t.rows, merged)
 		}
@@ -163,6 +178,14 @@ func (d datasetFamily) resolveTables(spec *Spec, schema *ddlSchema, key string, 
 		}
 	}
 	here := func(_, pointer string) (any, error) {
+		// What is computed from a $ref is computed after the $refs: none
+		// names it, or a row or a table that has it.
+		named := pointerSegments(pointer)
+		for _, at := range waiting {
+			if n := min(len(named), len(at)); slices.Equal(named[:n], at[:n]) {
+				return nil, waitsFor(pointer)
+			}
+		}
 		return copyValue(jsonPointer(document, pointer)), nil
 	}
 	resolved := jsonx.NewObject()
@@ -178,6 +201,9 @@ func (d datasetFamily) resolveTables(spec *Spec, schema *ddlSchema, key string, 
 				return nil, genError("%s: its %s brings a value, not a row", at, refKeyword)
 			}
 			t.rows[i] = merged
+			if err := ctx.eval.evaluateWaiting(merged, at, dataScopes(merged, declared)); err != nil {
+				return nil, err
+			}
 			if err := d.applyIdentities(spec, ctx, key, t.name, merged, i, false); err != nil {
 				return nil, err
 			}
@@ -259,6 +285,10 @@ func (datasetFamily) applyIdentities(spec *Spec, ctx *ExpansionContext, key, tab
 		column := id.Path[dot+1:]
 		present := defined(get(row, column))
 		if o, ok := present.(*jsonx.Object); ok && early && has(o, refKeyword) {
+			continue
+		}
+		// One computed from what a $ref brings waits for it too.
+		if early && holdsComputed(present) {
 			continue
 		}
 		var value string

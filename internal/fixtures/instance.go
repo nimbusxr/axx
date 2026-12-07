@@ -93,7 +93,9 @@ type Instance struct {
 // its overrides, its $refs to other documents resolved through in.Documents,
 // its expressions evaluated for in.Scope (recorded functions served from the
 // committed pairings only, as check serves them), its same-document $refs,
-// and its identities. The metadata then gets its overrides, its $refs to
+// the expressions that waited for a value one of those brings, and its
+// identities. An expression of the data reads the metadata as it is
+// declared ($metadata), with its overrides. The metadata then gets its overrides, its $refs to
 // other documents, its pathless $refs resolved against the finished data
 // (the instance it travels with), and its expressions, which see $data and
 // $metadata. Each identity keeps a value the data gives it and otherwise derives
@@ -126,10 +128,16 @@ func (g *Generator) Instance(spec *Spec, fixtureKey string, in InstanceInput) (*
 	if err := resolveExternalRefs(data, fx.Dir, refs); err != nil {
 		return nil, naming(err, w)
 	}
-	if err := eval.evaluateTree(data, w, nil); err != nil {
+	// Its expressions read the metadata as it is declared: that resolves
+	// after the data, which it travels with.
+	scopes := dataScopes(data, meta)
+	if err := eval.evaluateTree(data, w, scopes); err != nil {
 		return nil, naming(err, w)
 	}
 	if err := resolveSelfRefs(data); err != nil {
+		return nil, naming(err, w)
+	}
+	if err := eval.evaluateWaiting(data, w, scopes); err != nil {
 		return nil, naming(err, w)
 	}
 	// What the fixture leaves out is no value of the instance: an identity

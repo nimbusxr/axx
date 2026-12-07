@@ -47,8 +47,23 @@ func resolveSelfRefs(tree *jsonx.Object) error {
 // resolveSelfRefsAgainst replaces every pathless $ref against scope.
 func resolveSelfRefsAgainst(tree *jsonx.Object, scope any) error {
 	return walkRefs(tree, "", func(_, pointer string) (any, error) {
-		return jsonPointer(scope, pointer), nil
+		return settled(jsonPointer(scope, pointer), pointer)
 	}, true)
+}
+
+// settled is a value a $ref into its own document names, unless the value
+// waits for a $ref itself: an expression one of whose arguments a $ref
+// brings is computed after the $refs, so none of them can take it.
+func settled(v any, pointer string) (any, error) {
+	if holdsComputed(v) {
+		return nil, waitsFor(pointer)
+	}
+	return v, nil
+}
+
+// waitsFor says that a $ref names what is computed after it.
+func waitsFor(pointer string) error {
+	return genError("%s #%s names a value that is computed from what a %s brings, which is computed after every %s: name the value it is computed from, and compute where it is needed", refKeyword, pointer, refKeyword, refKeyword)
 }
 
 func walkRefs(node *jsonx.Object, documentDir string, lookup References, self bool) error {
@@ -165,6 +180,19 @@ func normalizeSegments(joined string) string {
 }
 
 // jsonPointer applies a JSON Pointer; nil when it leads nowhere.
+// pointerSegments are the names a JSON Pointer goes through, unescaped;
+// none for the whole document.
+func pointerSegments(pointer string) []string {
+	if pointer == "" || pointer == "/" {
+		return nil
+	}
+	segs := strings.Split(strings.TrimPrefix(pointer, "/"), "/")
+	for i, raw := range segs {
+		segs[i] = strings.ReplaceAll(strings.ReplaceAll(raw, "~1", "/"), "~0", "~")
+	}
+	return segs
+}
+
 func jsonPointer(root any, pointer string) any {
 	if pointer == "" || pointer == "/" {
 		return root

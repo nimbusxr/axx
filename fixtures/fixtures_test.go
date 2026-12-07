@@ -347,6 +347,49 @@ metadata:
 	}
 }
 
+// An instance's data reads its metadata as it is declared: the factory's,
+// under the fixture's own, with the instance's overrides. And a value of the
+// data that is computed from what a $ref into it brings is computed once
+// the $ref resolved.
+func TestAnInstancesDataReadsItsDeclaredMetadata(t *testing.T) {
+	lib := library(t, map[string]string{"orders/routed.fixture.yaml": `factory: orders
+data:
+  customer:
+    name: Grace
+  route: ${ stamp($metadata.topic, $metadata.lane) }
+  buyer:
+    $ref: "#/customer/name"
+  greeting: ${ stamp("dear", buyer) }
+metadata:
+  lane: slow
+`})
+	f := fixture(t, lib, "orders#routed")
+	x := instance(t, lib, f, fixtures.Input{Scope: scope("9")})
+	if got, _ := x.Data.Get("route").(string); got != "orders+slow@9/run-7" {
+		t.Errorf("the route, of the factory's topic and the fixture's lane: %q", got)
+	}
+	if got, _ := x.Data.Get("greeting").(string); got != "dear+Grace@9/run-7" {
+		t.Errorf("the greeting, of what a $ref brought: %q", got)
+	}
+	x = instance(t, lib, f, fixtures.Input{Scope: scope("9"), MetadataOverrides: map[string]any{"lane": "express"}})
+	if got, _ := x.Data.Get("route").(string); got != "orders+express@9/run-7" {
+		t.Errorf("the route, with the instance's own lane: %q", got)
+	}
+	// What the metadata computes, or takes by a $ref, the data cannot read:
+	// the metadata is resolved after it.
+	lib = library(t, map[string]string{"orders/keyed.fixture.yaml": `factory: orders
+data:
+  route: ${ stamp($metadata.key) }
+metadata:
+  key:
+    $ref: "#/orderId"
+`})
+	_, err := lib.Instance(fixture(t, lib, "orders#keyed"), fixtures.Input{Scope: scope("9")})
+	if err == nil || !strings.Contains(err.Error(), "reads a value of the metadata that is a $ref") || !strings.Contains(err.Error(), "fixtures.keyed") {
+		t.Errorf("data that reads what the metadata takes by a $ref: %v", err)
+	}
+}
+
 // An instance has nothing of what its fixture leaves out (undefined): not
 // the prototype's value, nor the factory's metadata.
 func TestAnInstanceLeavesOutWhatItsFixtureDoes(t *testing.T) {

@@ -88,14 +88,21 @@ data:
 
 ## Compute a value
 
-A value that is exactly `${ name(arguments) }` is computed when the fixtures are generated. An argument is a literal in quotes, a number, or the name of a field of the same fixture (in a dataset, a column of the same row). Never write out a hash or an encoding by hand:
+A value that is exactly `${ name(arguments) }` is computed when the fixtures are generated. An argument is a literal in quotes, a number, the name of a field of the same fixture (in a dataset, a column of the same row), or `$metadata.<path>`, a value the fixture keeps beside its data. Never write out a hash or an encoding by hand:
 
 ```yaml
+metadata:
+  api:
+    key: example-test-key          # no column: only its hash is stored
 data:
   shops:
-    api_key_hash: ${ sha256(api_key) }
+    api_key_hash: ${ sha256($metadata.api.key) }
     webhook_auth: ${ base64(shop_id, ":", "s3cret") }
 ```
+
+- `metadata:` holds what a computed value is made of when that is no field or column itself. It is written where `data:` is (the factory, a prototype, a prototype of the fixture's directory, the fixture) and merges the same way, so a fixture says only what differs. A generated file never has it. Put such values there rather than in a column the table does not have, and rather than repeating them in every fixture.
+- An expression reads only what `metadata` says plainly: a metadata value that is itself computed, or a `$ref`, cannot be an argument of a `data` expression.
+- A field that is itself computed cannot be an argument. A field whose value a `$ref` into the same fixture brings (`job_id: {$ref: "#/depots.jobs/0/id"}`) can: the expression is computed once the reference resolved. Use this to say an id once and compute from it. No `$ref` can name a value computed that way.
 
 - axx's own functions: `sha256`, `sha512`, `sha1`, `md5` (lowercase hexadecimal), `base64`, `base64url` (no padding) and `hex`. Each works on its arguments joined together.
 - Any other function is the project's own, added by one of its packs (`FixtureFunctions` in the pack's manifest; the docs guide "Write custom steps" shows one). An unknown function's error lists the ones there are. When the project needs one it lacks, add it to its pack rather than writing computed values by hand.

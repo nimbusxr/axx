@@ -167,7 +167,11 @@ type Instance struct {
 // its overrides, its $refs to other documents resolved through in.Documents,
 // its expressions evaluated for in.Scope, its same-document $refs, and its
 // identities, each keeping the value the data gives it or deriving one for
-// the instance. Then the metadata, which travels with that data: its
+// the instance. An expression of the data reads the data's own values and
+// the metadata as it is declared ($metadata.lane: with its overrides, and
+// nothing of it that is computed or a $ref, as the metadata is finished
+// after the data); one that reads a value a same-document $ref brings is
+// evaluated once that resolved. Then the metadata, which travels with that data: its
 // overrides, its $refs to other documents, its pathless $refs, which name
 // the finished data (key: {$ref: "#/orderId"}), and last its expressions,
 // reading $data and $metadata. Instance claims no identity, so keeping the

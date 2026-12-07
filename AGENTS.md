@@ -28,7 +28,11 @@ the skills instead: `axx skills install`.
   names, deterministically, as `axx fixtures check` resolves them (`internal/fixtures/instance.go`).
   A spec's `${ name(args) }` calls an expression function: axx's own are for hashing and encoding only
   (`internal/fixtures/functions.go`; keep it so), and a project's come from its packs
-  (`core.FixtureFunction`, `Manifest.FixtureFunctions`). A spec's bare `undefined` leaves a field out
+  (`core.FixtureFunction`, `Manifest.FixtureFunctions`). An expression of a fixture's data reads the data's own
+  values and its metadata as it is declared (`$metadata.<path>`: no part of a generated file, and nothing of it that
+  is computed or a `$ref`, as the metadata resolves after the data), in every family and for an instance alike
+  (`dataScopes`); one that reads a value a `$ref` into its own document brings waits for it (`later`,
+  `evaluateWaiting`), and no `$ref` names what waits. A spec's bare `undefined` leaves a field out
   (ADR 0014): it stays in the tree until the fixture's values resolve, then `takeUndefined` takes it
   out and the families fill none of what it names (`removals`).
 - `packs/*`: the step packs (rest, mock, sql, mongo, kafka, logs, files, faults, otel; `web/*`, `aws/*` and

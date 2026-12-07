@@ -136,7 +136,30 @@ data:
     webhook_auth: ${ base64(shop_id, ":", "s3cret") }
 ```
 
-An argument is a literal in quotes, a number, or the name of a field of the same fixture, as a dotted path (`recipient.postcode`). In a dataset, it names a column of the same row. A field that is itself computed cannot be an argument.
+An argument is one of these:
+
+| Argument | What it is |
+| --- | --- |
+| `"text"` or `'text'` | That text. |
+| `42` | That number. |
+| `recipient.postcode` | A field of the same fixture, by its dotted path. In a dataset, a column of the same row. |
+| `$metadata.api.key` | A value the fixture keeps beside its data, for computing only. See [Values that are only for computing](#values-that-are-only-for-computing). |
+
+A field that is itself computed cannot be an argument.
+
+A field whose value a `$ref` into the same fixture brings can be an argument. The value is then computed once the reference is resolved:
+
+```yaml title="seeds/handover.fixture.yaml"
+data:
+  manifests:
+    - shop: fjord-outdoor
+  scans:
+    - manifest_id:
+        $ref: "#/manifests/0/id"            # the manifest's id, said once
+      label: ${ sha256(manifest_id, ":1") }  # computed from the id the reference brought
+```
+
+A `$ref` cannot name a value that is computed this way, because such a value is computed after every reference.
 
 axx has functions for hashing and encoding. Each takes one or more arguments and works on them joined together, one after another:
 
@@ -151,6 +174,36 @@ Anything else is a function of your own, which a pack of the project adds: a che
 
 - **A pure function** depends only on its arguments. axx calls it again on every `axx fixtures generate` and `axx fixtures check`. axx's own functions are pure.
 - **A recorded function** may ask something that runs, such as the service of your local stack that issues label numbers. `axx fixtures generate` calls it once for each set of arguments and keeps the result in a file, which everything else reads.
+
+### Values that are only for computing
+
+Some values are what a computed value is made of, and are no column or field themselves: a key a table stores only the hash of, the parts of a token. A fixture keeps them under `metadata:`, beside `data:`. An expression reads them as `$metadata.` and a dotted path. A generated file never has them.
+
+```yaml title="seeds/shops/shops.prototype.yaml"
+metadata:
+  api:
+    key: example-test-key            # no column: the table keeps only its hash
+data:
+  shops:
+    plan: standard
+    api_key_hash: ${ sha256($metadata.api.key) }
+```
+
+```yaml title="seeds/shops/kestrel.fixture.yaml"
+metadata:
+  api:
+    key: kestrel-test-key            # only what differs
+data:
+  shops:
+    - shop_id: kestrel-books
+```
+
+The seed of `kestrel` has one row, whose `api_key_hash` is the hash of `kestrel-test-key`. It has nothing of `metadata`.
+
+- **`metadata` is written where `data` is,** and merges the same way: the factory's `metadata:`, then the prototype's, then a prototype's in the fixture's own directory, then the fixture's. A fixture says only what differs.
+- **It works in every family,** for a JSON document as for a dataset's rows.
+- **An expression reads what `metadata` says plainly.** A value of `metadata` that is itself computed, or a `$ref`, cannot be read from `data`: axx stops and says so.
+- `axx fixtures check` computes the values again, so a change of `metadata` shows as fixtures to generate again.
 
 ### The recorded results file
 

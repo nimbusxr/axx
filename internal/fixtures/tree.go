@@ -15,9 +15,11 @@ func where(spec *Spec, fixtureKey string) string {
 
 // resolveValues is FixtureTree.resolveValues: the prototype deep-merged
 // under the fixture's data, external references resolved, expressions
-// evaluated for this fixture's instance, then same-document references.
-// Identities are not claimed, so resolving a fixture because something
-// references it never claims them twice.
+// evaluated for this fixture's instance, then same-document references, and
+// then the expressions that waited for a value one of those brings. An
+// expression reads the fixture's values and its declared metadata
+// ($metadata). Identities are not claimed, so resolving a fixture because
+// something references it never claims them twice.
 func resolveValues(spec *Spec, fixtureKey string, ctx *ExpansionContext) (*jsonx.Object, error) {
 	fx := spec.Fixtures.Get(fixtureKey)
 	tree := deepMerge(spec.PrototypeFor(fx.Dir), fx.Data)
@@ -29,12 +31,15 @@ func resolveValues(spec *Spec, fixtureKey string, ctx *ExpansionContext) (*jsonx
 	}
 	previous := ctx.eval.scope
 	ctx.eval.scope = &InstanceScope{Discriminator: w, Attributes: map[string]string{}}
-	err := ctx.eval.evaluateTree(tree, w, nil)
-	ctx.eval.scope = previous
-	if err != nil {
+	defer func() { ctx.eval.scope = previous }()
+	scopes := dataScopes(tree, declaredMetadata(spec, fx))
+	if err := ctx.eval.evaluateTree(tree, w, scopes); err != nil {
 		return nil, err
 	}
 	if err := resolveSelfRefs(tree); err != nil {
+		return nil, naming(err, w)
+	}
+	if err := ctx.eval.evaluateWaiting(tree, w, scopes); err != nil {
 		return nil, err
 	}
 	return tree, nil
