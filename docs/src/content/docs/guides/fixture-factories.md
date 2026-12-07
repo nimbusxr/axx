@@ -145,6 +145,8 @@ An argument is one of these:
 | `recipient.postcode` | A field of the same fixture, by its dotted path. In a dataset, a column of the same row. |
 | `$metadata.api.key` | A value the fixture keeps beside its data, for computing only. See [Values that are only for computing](#values-that-are-only-for-computing). |
 
+A field or a `$metadata` value that is an object or a list can be an argument too, whole. A function of your own gets it as it is, with its lists, numbers and booleans. axx's own functions work on its JSON, written without spaces and with its keys in the order the fixture has them.
+
 The values of a fixture can take from one another in any order. An argument can be a field that is itself computed, a field whose value a `$ref` into the same fixture brings, or an identity derived for the fixture. A `$ref` can name a value that is computed. axx works each value out as soon as what it needs is there:
 
 ```yaml title="seeds/handover.fixture.yaml"
@@ -203,6 +205,23 @@ The seed of `kestrel` has one row, whose `api_key_hash` is the hash of `kestrel-
 - **It works in every family,** for a JSON document as for a dataset's rows.
 - **A value of `metadata` can be computed, or a `$ref`.** A `$ref` with no path before the `#` names the fixture's data, as in `data`: `task: { $ref: "#/tasks/0/id" }` keeps a row's id for the expressions that need it.
 - `axx fixtures check` computes the values again, so a change of `metadata` shows as fixtures to generate again.
+
+A function of your own can take everything it needs as one object. This seed puts a sorting job in a state whose `context` column holds bytes only the service can read. The function builds them from what `metadata` says of the job:
+
+```yaml title="seeds/jobs/jobs.prototype.yaml"
+metadata:
+  sorting:
+    lane: A
+    bays: [7, 9]
+data:
+  depots.job_states:
+    state: SORTING
+    job_id:
+      $ref: "#/depots.jobs/0/id"
+    context: ${ sortContext($metadata.sorting, job_id) }
+```
+
+`sortContext` is given the object and the job's id, and returns the column's value. For a PostgreSQL `bytea` column that is the bytes in hexadecimal after `\x` ([Seed](/guides/seed-and-query-sql/#seed)). [Compute a fixture's value](/guides/write-custom-steps/#compute-a-fixtures-value) shows how to write such a function.
 
 ### The recorded results file
 

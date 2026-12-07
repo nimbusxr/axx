@@ -37,6 +37,16 @@ func DefaultConfig(baseDir string) Config { return fixtures.DefaultConfig(baseDi
 // fails.
 type Function = fixtures.Function
 
+// ValuesFunction is a Function that takes its arguments as values too: an
+// object or a list whole, where the text of one is its JSON. Tree.Value
+// says what the plain Go values of the factory's model are; these are of
+// the model (a *Tree's own), so read them with fixtures.Plain.
+type ValuesFunction = fixtures.ValuesFunction
+
+// Plain is a value a ValuesFunction is given as plain Go values: maps as
+// map[string]any and lists as []any, numbers as Tree.Value has them.
+func Plain(v any) any { return fixtures.PlainValue(v) }
+
 // InstanceScope is the instance an expression produces values for: its
 // Discriminator identifies it, and its Attributes are what the pack offers
 // its own functions (run.id, run.position...).

@@ -3,6 +3,8 @@ package fixtures
 import (
 	"context"
 	"errors"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -176,4 +178,62 @@ func TestAPacksFunctionAxxCannotUse(t *testing.T) {
 	w.opts.Functions = packFunctions(t, core.FixtureFunction{Name: "sha256", Apply: apply})
 	_, err := w.generator()
 	mustErrContain(t, err, "named 'sha256', as one of axx's own is", "base64")
+}
+
+// A function of a pack is given each argument as text and as the value it
+// is: an object or a list whole, with its numbers and booleans as they are,
+// where its text is the value's JSON; a literal as written.
+func TestAPacksFunctionIsGivenItsArgumentsAsValues(t *testing.T) {
+	w := jobsWorkspace(t)
+	w.replace("seeds/jobs.prototype.yaml",
+		`context: ${ base64($metadata.sorting.lane, "/", $metadata.sorting.belt, "/", job_id) }`,
+		`context: ${ sortContext($metadata.sorting, job_id, 3, 0.5, "tail") }`)
+	w.write("seeds/alpha.fixture.yaml", "metadata:\n  sorting:\n    belt: undefined\n    bays: [7, 9]\n    hold:\n      until: Friday\n      urgent: true\n"+
+		"data:\n  depots.jobs:\n    - {}\n  depots.job_states:\n    - {}\n")
+	var calls []core.FixtureCall
+	w.opts.Functions = packFunctions(t, core.FixtureFunction{Name: "sortContext", Apply: func(call *core.FixtureCall) (string, error) {
+		calls = append(calls, *call)
+		return "ctx", nil
+	}})
+	mustContain(t, string(w.expand()["seeds/alpha.yaml"]), "context: ctx")
+	if len(calls) != 1 {
+		t.Fatalf("calls: %+v", calls)
+	}
+	// The text: an object as its JSON, its keys in the fixture's order, and
+	// nothing of what the fixture leaves out.
+	wantText := []string{`{"lane":"A","bays":[7,9],"hold":{"until":"Friday","urgent":true}}`, "JOB-alpha", "3", "0.5", "tail"}
+	if got := calls[0].Args; !slices.Equal(got, wantText) {
+		t.Errorf("the arguments as text:\n%q\nwant\n%q", got, wantText)
+	}
+	wantValues := []any{
+		map[string]any{"lane": "A", "bays": []any{7, 9}, "hold": map[string]any{"until": "Friday", "urgent": true}},
+		"JOB-alpha", 3, 0.5, "tail",
+	}
+	if got := calls[0].Values; !reflect.DeepEqual(got, wantValues) {
+		t.Errorf("the arguments as values:\n%#v\nwant\n%#v", got, wantValues)
+	}
+}
+
+// axx's own functions work on an object's JSON, and a recorded function's
+// results are kept by it.
+func TestAnObjectIsItsJSONToAFunctionThatTakesText(t *testing.T) {
+	w := tokensWorkspace(t, `${ sha256($metadata.label) }`)
+	w.write("tokens/tokens.prototype.yaml", "metadata:\n  label:\n    depot: leipzig\n    bays: [7, 9]\n")
+	if got, want := w.value(), sha256Of(`{"depot":"leipzig","bays":[7,9]}`); got != want {
+		t.Errorf("the hash of an object: %s, want that of its JSON, %s", got, want)
+	}
+	w = tokensWorkspace(t, `${ issue($metadata.label) }`)
+	w.write("tokens/tokens.prototype.yaml", "metadata:\n  label:\n    depot: leipzig\n    bays: [7, 9]\n")
+	called := 0
+	w.opts.Functions = packFunctions(t, core.FixtureFunction{Name: "issue", Recorded: true, Version: "1", Apply: func(call *core.FixtureCall) (string, error) {
+		called++
+		return "tok-" + call.Values[0].(map[string]any)["depot"].(string), nil
+	}})
+	w.generate()
+	mustContain(t, w.read("tokens/one.json"), `"value": "tok-leipzig"`)
+	// The lock is YAML: the JSON is one text in it, its quotes escaped.
+	mustContain(t, w.read(PairingsFile), `"{\"depot\":\"leipzig\",\"bays\":[7,9]}"`, "tok-leipzig")
+	if f := w.check(); len(f) != 0 || called != 1 {
+		t.Fatalf("check: %v, after %d calls", f, called)
+	}
 }

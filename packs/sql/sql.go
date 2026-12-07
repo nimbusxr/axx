@@ -115,6 +115,8 @@ func steps() []core.StepDef {
 				"It is counted from the database's own clock, in its time zone (SQLite has none, so it is the machine's), so it agrees with what the database compares it to, " +
 				"like `SYSDATE` or `now()`, wherever axx runs. A column that holds a moment, like `timestamptz`, holds that very moment.\n" +
 				"- In YAML and JSON, a value that is a list or an object is stored as JSON text.\n" +
+				"- A PostgreSQL `bytea` column takes its bytes in hexadecimal after `\\x`, like `\\x0a1bff00`. " +
+				"In YAML, write it plain or in single quotes: in double quotes YAML reads the backslash itself.\n" +
 				"- A row can set an identity column, whether the database calls it `GENERATED ALWAYS` or `IDENTITY`: the column takes what the row names. " +
 				"PostgreSQL's sequence stays where it was, so give seeded rows ids the service will not reach.\n" +
 				"- A row the database refuses, like one whose key exists already, fails the step, and nothing of the file is written.\n" +

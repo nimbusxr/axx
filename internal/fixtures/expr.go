@@ -36,9 +36,19 @@ type Function interface {
 	Recorded() bool
 	// Apply computes the value. Arguments arrive as strings: literals as
 	// written, references resolved to the referenced field's text, once that
-	// field has its value (it may be computed, or a $ref, itself). scope is
-	// the instance being produced.
+	// field has its value (it may be computed, or a $ref, itself): an object
+	// or a list as its JSON, without spaces, its keys in their order. A
+	// function that wants the values themselves is a ValuesFunction. scope
+	// is the instance being produced.
 	Apply(args []string, scope *InstanceScope) (string, error)
+}
+
+// ValuesFunction is a Function that takes its arguments as values too: an
+// argument that is an object or a list reaches it whole, where its text is
+// the value's JSON. values has one for each of args, of the factory's model
+// (PlainValue gives plain Go values).
+type ValuesFunction interface {
+	ApplyValues(args []string, values []any, scope *InstanceScope) (string, error)
 }
 
 // Lifecycle is implemented by functions that start something for a
@@ -249,23 +259,59 @@ func (e *evaluator) evaluateScalar(v any, tree *jsonx.Object, where string, scop
 	return e.invoke(m[1], args, where)
 }
 
-func (e *evaluator) resolveArgs(raw string, tree *jsonx.Object, where string, scopes map[string]*jsonx.Object) ([]string, error) {
-	var args []string
+// arguments are an expression's arguments: each as text, which is what a
+// recorded result is kept by, and as the value it is.
+type arguments struct {
+	texts  []string
+	values []any
+}
+
+func (a *arguments) add(text string, value any) {
+	a.texts, a.values = append(a.texts, text), append(a.values, value)
+}
+
+// argText is a value as an argument's text: an object or a list its JSON,
+// without spaces and with its keys in their order, anything else as it
+// prints.
+func argText(v any) string {
+	switch v.(type) {
+	case *jsonx.Object, []any:
+		return string(compactJSON(v))
+	}
+	return valueOf(v)
+}
+
+// argValue is a value as a function takes it: a copy, without what the
+// fixture leaves out.
+func argValue(v any) any {
+	c := copyValue(v)
+	takeUndefined(c, nil)
+	return c
+}
+
+func (e *evaluator) resolveArgs(raw string, tree *jsonx.Object, where string, scopes map[string]*jsonx.Object) (*arguments, error) {
+	args := &arguments{}
 	for _, part := range splitArgs(raw) {
 		arg := javaStrip(part)
 		switch {
 		case arg == "":
 			continue
 		case len(arg) >= 2 && (arg[0] == '"' && arg[len(arg)-1] == '"' || arg[0] == '\'' && arg[len(arg)-1] == '\''):
-			args = append(args, arg[1:len(arg)-1])
+			args.add(arg[1:len(arg)-1], arg[1:len(arg)-1])
 		case numericArg.MatchString(arg):
-			args = append(args, arg)
+			// A number as it is written, and as the number it is.
+			var value any = arg
+			if n, err := jsonx.Parse(arg); err == nil {
+				value = n
+			}
+			args.add(arg, value)
 		case strings.HasPrefix(arg, "$"):
 			v, err := e.scoped(arg, where, scopes)
 			if err != nil {
 				return nil, err
 			}
-			args = append(args, valueOf(v))
+			v = argValue(v)
+			args.add(argText(v), v)
 		default:
 			v, err := pathGet(tree, arg)
 			if err != nil {
@@ -274,7 +320,8 @@ func (e *evaluator) resolveArgs(raw string, tree *jsonx.Object, where string, sc
 			if v, err = e.referenced(v, arg, "this fixture", where); err != nil {
 				return nil, err
 			}
-			args = append(args, valueOf(v))
+			v = argValue(v)
+			args.add(argText(v), v)
 		}
 	}
 	return args, nil
@@ -384,7 +431,8 @@ func (e *evaluator) functionNames() []string {
 	return names
 }
 
-func (e *evaluator) invoke(name string, args []string, where string) (string, error) {
+func (e *evaluator) invoke(name string, call *arguments, where string) (string, error) {
+	args := call.texts
 	fn, ok := e.functions[name]
 	if !ok {
 		return "", genError("%s: unknown expression function '%s' (available: %s; a pack of the project adds its own)", where, name, javaListString(e.functionNames()))
@@ -393,7 +441,7 @@ func (e *evaluator) invoke(name string, args []string, where string) (string, er
 		if err := e.ensureStarted(fn, where); err != nil {
 			return "", err
 		}
-		return e.apply(fn, args, where)
+		return e.apply(fn, call, where)
 	}
 	recordedVersion, has := e.committed.recordedVersion(name)
 	versionMatches := has && fn.Version() == recordedVersion
@@ -414,7 +462,7 @@ func (e *evaluator) invoke(name string, args []string, where string) (string, er
 	if err := e.ensureStarted(fn, where); err != nil {
 		return "", err
 	}
-	value, err := e.apply(fn, args, where)
+	value, err := e.apply(fn, call, where)
 	if err != nil {
 		return "", err
 	}
@@ -422,8 +470,14 @@ func (e *evaluator) invoke(name string, args []string, where string) (string, er
 	return value, nil
 }
 
-func (e *evaluator) apply(fn Function, args []string, where string) (string, error) {
-	v, err := fn.Apply(args, e.scope)
+func (e *evaluator) apply(fn Function, call *arguments, where string) (string, error) {
+	var v string
+	var err error
+	if vf, ok := fn.(ValuesFunction); ok {
+		v, err = vf.ApplyValues(call.texts, call.values, e.scope)
+	} else {
+		v, err = fn.Apply(call.texts, e.scope)
+	}
 	if err != nil {
 		return "", genError("%s: expression function '%s' failed: %s", where, fn.Name(), errText(err))
 	}

@@ -43,8 +43,16 @@ type FixtureFunction struct {
 // FixtureCall is one call of a fixture's expression.
 type FixtureCall struct {
 	// Args are the arguments as text: a literal as written, without its
-	// quotes, and a field's name as that field's value.
+	// quotes, and a field's name as that field's value. A value that is an
+	// object or a list is its JSON, without spaces, its keys in the order
+	// the fixture has them.
 	Args []string
+	// Values are the same arguments as the values they are, one for each of
+	// Args: a string, a bool, nil, a number (an int, an int64 beyond its
+	// range, a float64 for one with a fraction), and, whole, an object as a
+	// map[string]any and a list as a []any of such values. A function that
+	// is given an object ($metadata.label, say) reads it here.
+	Values []any
 	// Instance identifies what the value is for: a fixture of a factory,
 	// or a pack's instance of one. A value that must differ from one to
 	// the next derives from it, so that it is the same on every run.

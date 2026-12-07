@@ -46,6 +46,16 @@ parcels.manifest_lines:
 
 Flat XML (`.xml`), JSON (`.json`), Excel (`.xlsx`, one sheet per table) and CSV dataset directories (one `<table>.csv` per table, in the order `table-ordering.txt` lists when there is one) work the same way. The `[null]` and `[UNIX_TIMESTAMP]` placeholders are supported, and so are times counted from now, such as `[DAY,NOW]`, `[DAY,PLUS,1]` or `[HOUR,MINUS,2]` (in `DAY`, `HOUR`, `MIN` or `SEC`). A time counted from now is counted from the database's own clock, in its time zone, so it agrees with what the database compares it to, like `SYSDATE` or `now()`, wherever axx runs. A column with no time zone holds the database's wall-clock time, and one that holds a moment, like `timestamptz`, holds that very moment. SQLite has no clock of its own, so it gets the machine's. Values are escaped, so text containing `'` is safe.
 
+A PostgreSQL `bytea` column takes its bytes in hexadecimal after `\x`, which is how PostgreSQL itself writes bytes as text:
+
+```yaml title="seeds/labels.yaml"
+parcels.labels:
+  - id: "LB-KES-1001"
+    barcode: \x0a1bff00        # four bytes: 0a 1b ff 00
+```
+
+Write the value plain, as here, or in single quotes. In double quotes YAML reads the backslash itself, and the column gets other bytes. This form is PostgreSQL's; the other databases have none yet.
+
 Scenarios share the database and run in parallel, so give every seeded row an id that belongs to one scenario. [Isolate test data](/guides/isolate-test-data/) shows how to enforce that with `axx lint`.
 
 A seed inserts its rows in file order, in one transaction. It never updates or deletes existing rows, so a row whose key already exists fails the step and nothing from that file is written.
