@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.2026120701](https://github.com/nimbusxr/axx/compare/vscode-v0.8.2026120301...vscode-v0.8.2026120701) (2026-12-07)
+
+
+### Bug Fixes
+
+* **deps:** update all non-major dependencies ([#468](https://github.com/nimbusxr/axx/issues/468)) ([ae6de5a](https://github.com/nimbusxr/axx/commit/ae6de5a7007f296c38980389dfc915f3ff19c390))
+
 ## [0.8.2026120301](https://github.com/nimbusxr/axx/compare/vscode-v0.8.2026112301...vscode-v0.8.2026120301) (2026-12-03)
 
 
