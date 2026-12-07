@@ -43,7 +43,7 @@ require (
 	github.com/invopop/jsonschema v0.14.0
 	github.com/iskorotkov/avro/v2 v2.35.0
 	github.com/jackc/pgx/v5 v5.13.0
-	github.com/jacoelho/xsd v0.7.1
+	github.com/jacoelho/xsd v0.7.2
 	github.com/jezek/xgb v1.3.1
 	github.com/ledongthuc/pdf v0.0.0-20261125152515-e8918f005efa
 	github.com/microsoft/go-mssqldb v1.12.0
