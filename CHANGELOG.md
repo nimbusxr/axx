@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.8.10](https://github.com/nimbusxr/axx/compare/v0.8.9...v0.8.10) (2026-12-07)
+
+
+### Features
+
+* **rest:** a request uploads a file in a multipart/form-data form, sent as the media type the scenario gives it ([#471](https://github.com/nimbusxr/axx/issues/471)) ([9db633b](https://github.com/nimbusxr/axx/commit/9db633b9c20fc5ec2a2dc87b29d94f5324826285))
+
+
+### Bug Fixes
+
+* **demo-studio:** the studio reads a file again that an editor changed in the same tick of the file's clock ([#472](https://github.com/nimbusxr/axx/issues/472)) ([88ae1bf](https://github.com/nimbusxr/axx/commit/88ae1bf7efa3b53cc6f7f40c1a1b3f03ff6bd621))
+* **deps:** update all non-major dependencies ([#468](https://github.com/nimbusxr/axx/issues/468)) ([ae6de5a](https://github.com/nimbusxr/axx/commit/ae6de5a7007f296c38980389dfc915f3ff19c390))
+* **mobile-android:** a field that holds a text is filled with another, and holds only that ([#469](https://github.com/nimbusxr/axx/issues/469)) ([0bc6ddc](https://github.com/nimbusxr/axx/commit/0bc6ddc0d4bb50f94c07707d6365defcf0dc4fa4))
+
 ## [0.8.9](https://github.com/nimbusxr/axx/compare/v0.8.8...v0.8.9) (2026-12-06)
 
 
