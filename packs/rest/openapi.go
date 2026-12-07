@@ -21,6 +21,7 @@ import (
 	"github.com/pb33f/libopenapi"
 	validator "github.com/pb33f/libopenapi-validator"
 	vconfig "github.com/pb33f/libopenapi-validator/config"
+	"github.com/pb33f/libopenapi-validator/content"
 	liberrors "github.com/pb33f/libopenapi-validator/errors"
 	"github.com/pb33f/libopenapi/datamodel"
 	"github.com/pb33f/libopenapi/datamodel/high/base"
@@ -176,6 +177,9 @@ func parseSpec(loc string, data []byte) (*spec, error) {
 		vconfig.WithRegexEngine(ecmaRegexp),
 		vconfig.WithRejectUndeclaredRequestBody(),
 		vconfig.WithURLEncodedBodyValidation(),
+		// A form of parts is read as an object of its parts, each by its name,
+		// and held to the schema as a JSON payload is.
+		vconfig.WithBodyDecoder(mimeMultipart, content.MultipartDecoder()),
 	)
 	return &spec{location: loc, model: &model.Model, validator: v}, nil
 }
@@ -243,6 +247,7 @@ func (s *spec) validate(ctx context.Context, ex *Exchange) []Issue {
 	defer s.mu.Unlock()
 	_, reqErrs := s.validator.ValidateHttpRequestSync(req)
 	issues := mapIssues(dirRequest, reqErrs, len(ex.RequestBody) > 0)
+	issues = append(issues, s.partTypes(ex)...)
 	for _, e := range reqErrs {
 		// Without a matching operation there is nothing to check the
 		// response against; the request finding says it all.

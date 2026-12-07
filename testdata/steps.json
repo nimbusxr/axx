@@ -2,7 +2,7 @@
   "description": "The frozen catalog of built-in step text. Step text is public API: every entry must stay defined, verbatim, by its pack.",
   "counts": {
     "parameterType": 22,
-    "step": 979
+    "step": 985
   },
   "entries": [
     {
@@ -6032,6 +6032,42 @@
       "pack": "web-core",
       "keyword": "Then",
       "expression": "within {duration} the page has a script error containing {string}"
+    },
+    {
+      "kind": "step",
+      "pack": "rest",
+      "keyword": "Given",
+      "expression": "the request payload part {word} is a(n) {mimeType} {filepath} resource"
+    },
+    {
+      "kind": "step",
+      "pack": "rest",
+      "keyword": "Given",
+      "expression": "the request payload part {word} is a(n) {mimeType} {filepath} resource for {ordinal} ordered request"
+    },
+    {
+      "kind": "step",
+      "pack": "rest",
+      "keyword": "Given",
+      "expression": "the request payload part {word} is a(n) {mimeType} {filepath} resource for request on {service}"
+    },
+    {
+      "kind": "step",
+      "pack": "rest",
+      "keyword": "Given",
+      "expression": "the request payload part {word} is a(n) {mimeType} {filepath} resource for {ordinal} ordered request on {service}"
+    },
+    {
+      "kind": "step",
+      "pack": "rest",
+      "keyword": "Given",
+      "expression": "the {ordinal} ordered request payload part {word} is a(n) {mimeType} {filepath} resource"
+    },
+    {
+      "kind": "step",
+      "pack": "rest",
+      "keyword": "Given",
+      "expression": "the {ordinal} ordered request payload part {word} is a(n) {mimeType} {filepath} resource on {service}"
     }
   ]
 }

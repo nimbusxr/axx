@@ -256,6 +256,73 @@ paths:
             application/json:
               schema: {$ref: "#/components/schemas/Label"}
         "404": {$ref: "#/components/responses/Problem"}
+  /api/parcels/{reference}/damage-photos:
+    parameters:
+      - $ref: "#/components/parameters/Reference"
+    post:
+      operationId: addDamagePhoto
+      summary: A shop sends a photo of a parcel that arrived damaged
+      description: >-
+        A photo for the claim the shop files, kept with the parcel: a JPEG or a PNG of at most
+        10 MB, sent as a form's file, with a caption if it has one. The service looks at the
+        file itself: one that is not the image it is sent as is refused.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: The photo.
+                caption:
+                  type: string
+                  maxLength: 120
+                  description: What the photo shows.
+                  example: The box's corner, crushed
+            encoding:
+              file:
+                contentType: image/jpeg, image/png
+      responses:
+        "201":
+          description: The photo is kept with the parcel.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/DamagePhoto"}
+        "400": {$ref: "#/components/responses/Problem"}
+        "404": {$ref: "#/components/responses/Problem"}
+        "413": {$ref: "#/components/responses/Problem"}
+        "415": {$ref: "#/components/responses/Problem"}
+  /api/parcels/{reference}/damage-claims:
+    parameters:
+      - $ref: "#/components/parameters/Reference"
+    post:
+      operationId: fileDamageClaim
+      summary: A shop claims for a parcel that arrived damaged
+      description: >-
+        What is damaged, with the photos that show it: each a photo of this parcel, by the id
+        the service gave it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/DamageClaimRequest"}
+            examples:
+              Crushed corner:
+                value:
+                  description: The box's corner is crushed and the mug inside is broken.
+                  photos: [17]
+      responses:
+        "201":
+          description: The claim is filed.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/DamageClaim"}
+        "400": {$ref: "#/components/responses/Problem"}
+        "404": {$ref: "#/components/responses/Problem"}
   /api/courier/callbacks:
     post:
       operationId: courierCallback
@@ -684,6 +751,39 @@ components:
       properties:
         signedBy: {type: string, minLength: 1}
         location: {type: string, description: Where the parcel was delivered; the recipient's city by default.}
+    DamagePhoto:
+      type: object
+      required: [id, reference, name, contentType, size, receivedAt]
+      properties:
+        id: {type: integer, minimum: 1, example: 17}
+        reference: {type: string, example: PX-DMG-3101}
+        name: {type: string, description: The photo's file name., example: crushed-corner.jpg}
+        contentType: {type: string, enum: [image/jpeg, image/png]}
+        size: {type: integer, description: bytes, example: 28750}
+        caption: {type: string, maxLength: 120, example: "The box's corner, crushed"}
+        receivedAt: {type: string, format: date-time}
+    DamageClaimRequest:
+      type: object
+      required: [description, photos]
+      additionalProperties: false
+      properties:
+        description: {type: string, minLength: 1, maxLength: 500}
+        photos:
+          type: array
+          minItems: 1
+          maxItems: 10
+          items: {type: integer, minimum: 1}
+    DamageClaim:
+      type: object
+      required: [id, reference, description, photos, filedAt]
+      properties:
+        id: {type: integer, minimum: 1, example: 4}
+        reference: {type: string, example: PX-DMG-3101}
+        description: {type: string}
+        photos:
+          type: array
+          items: {type: integer}
+        filedAt: {type: string, format: date-time}
     DeliveryDocument:
       type: object
       required: [reference, name, contentType, size]

@@ -10,6 +10,7 @@ import (
 	"mime"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -97,6 +98,7 @@ func execute(sc *core.Scenario, svc *Service, idx int) error {
 	}
 	svc.mu.Lock()
 	method, path, mimeType, payload := req.Method, req.Path, req.MimeType, req.Payload
+	parts := slices.Clone(req.parts)
 	token, signers := req.token, req.signers
 	executed := req.exchange != nil
 	hdr := req.Header().Clone() // the defaults below are the exchange's, not the request's
@@ -113,14 +115,33 @@ func execute(sc *core.Scenario, svc *Service, idx int) error {
 	}
 
 	var body []byte
+	said := ""
 	if payload != nil {
 		text := *payload
-		if mediaTypeOf(mimeType) == core.MimeForm {
+		switch mediaTypeOf(mimeType) {
+		case core.MimeForm:
 			if text, err = jvalue.FormURLEncode(text); err != nil {
 				return fmt.Errorf("could not form-encode the request payload, which must be a JSON object whose properties are the form's fields: %w", err)
 			}
+			body = []byte(text)
+		case mimeMultipart:
+			if len(parts) == 0 && !isObject(text) {
+				// A form written out in a file is sent as it is, with the
+				// Content-Type the scenario gave the request, which names
+				// the file's boundary.
+				body = []byte(text)
+				break
+			}
+			// The parts of a form, and the Content-Type that names the
+			// boundary between them: a server reads the parts by it.
+			var contentType string
+			if body, contentType, said, err = multipartBody(text, parts, hdr.Get("Content-Type")); err != nil {
+				return fmt.Errorf("could not write the request payload as the parts of a form, which must be a JSON object whose properties are the form's parts: %w", err)
+			}
+			hdr.Set("Content-Type", contentType)
+		default:
+			body = []byte(text)
 		}
-		body = []byte(text)
 	}
 	if hdr.Get("Accept") == "" {
 		hdr.Set("Accept", "*/*")
@@ -183,6 +204,7 @@ func execute(sc *core.Scenario, svc *Service, idx int) error {
 		Status: resp.StatusCode, Header: resp.Header, Body: respBody,
 		Duration:       time.Since(start),
 		validationPath: validationPath(target, path),
+		requestParts:   said,
 	}
 
 	// Validate before publishing the exchange, which is then complete; the
@@ -265,7 +287,12 @@ func userAgent() string {
 func logExchange(sc *core.Scenario, ex *Exchange) {
 	sc.Log("%s %s -> %d %s (%s, %d bytes)", ex.Method, ex.URL, ex.Status, http.StatusText(ex.Status),
 		ex.Duration.Round(time.Millisecond), len(ex.Body))
-	if len(ex.RequestBody) > 0 {
+	switch {
+	case ex.requestParts != "":
+		// A form of parts is attached as a person reads it: a file's bytes
+		// between boundaries are nothing to read.
+		sc.Attach("text/plain", []byte(secrets.Mask(sc, ex.requestParts)), "request body")
+	case len(ex.RequestBody) > 0:
 		sc.Attach(attachType(ex.RequestHeader.Get("Content-Type")), ex.RequestBody, "request body")
 	}
 	if len(ex.Body) > 0 {
@@ -289,7 +316,7 @@ func exchanged(sc *core.Scenario, service string, ex *Exchange) {
 	}
 	sc.Exchanged(core.Exchange{
 		Peer: service, Kind: "service", Address: secrets.Mask(sc, address),
-		Sent: shown(sc, ex.Method+" "+path, ex.RequestHeader, ex.RequestBody),
+		Sent: shown(sc, ex.Method+" "+path, ex.RequestHeader, ex.said()),
 		Seen: shown(sc, strings.TrimSpace(fmt.Sprintf("%d %s", ex.Status, http.StatusText(ex.Status))), ex.Header, ex.Body),
 	})
 }
@@ -306,6 +333,15 @@ func shown(sc *core.Scenario, title string, h http.Header, body []byte) *core.Me
 		m.Body = truncated([]byte(secrets.Mask(sc, string(body))))
 	}
 	return m
+}
+
+// said is the request's body as it is shown: as it was sent, or for a form
+// of parts each part in a line.
+func (ex *Exchange) said() []byte {
+	if ex.requestParts != "" {
+		return []byte(ex.requestParts)
+	}
+	return ex.RequestBody
 }
 
 func attachType(ct string) string {
@@ -369,8 +405,8 @@ func (st *ScenarioContext) describe() any {
 	}
 	ex := last.ex
 	req := map[string]any{"method": ex.Method, "url": ex.URL, "headers": flatHeaders(ex.RequestHeader)}
-	if len(ex.RequestBody) > 0 {
-		req["body"] = truncated(ex.RequestBody)
+	if body := ex.said(); len(body) > 0 {
+		req["body"] = truncated(body)
 	}
 	resp := map[string]any{"status": ex.Status, "headers": flatHeaders(ex.Header), "durationMs": ex.Duration.Milliseconds()}
 	if len(ex.Body) > 0 {

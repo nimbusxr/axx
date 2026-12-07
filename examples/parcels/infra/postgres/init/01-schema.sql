@@ -64,15 +64,28 @@ CREATE TABLE parcels.pickups (
     planned_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
--- The photos recipients send from a delivered parcel's tracking page when it arrived damaged,
--- for the claim its shop files (see ../../../app/portal.go).
+-- The photos of parcels that arrived damaged, for the claims their shops file: the ones
+-- recipients send from a delivered parcel's tracking page (see ../../../app/portal.go), and the
+-- ones shops' systems send with a name and a caption (see ../../../app/claims.go).
 CREATE TABLE parcels.damage_photos (
     id           BIGSERIAL PRIMARY KEY,
     reference    VARCHAR(40) NOT NULL,
+    name         VARCHAR(200) NOT NULL DEFAULT '',
     content_type VARCHAR(100) NOT NULL,
     size_bytes   INTEGER NOT NULL,
+    caption      VARCHAR(120) NOT NULL DEFAULT '',
     content      BYTEA NOT NULL,
     received_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- The claims shops file for parcels that arrived damaged, each with the ids of the photos
+-- that show the damage (see ../../../app/claims.go).
+CREATE TABLE parcels.damage_claims (
+    id          BIGSERIAL PRIMARY KEY,
+    reference   VARCHAR(40) NOT NULL,
+    description VARCHAR(500) NOT NULL,
+    photos      JSONB NOT NULL,
+    filed_at    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 -- The parcels recipients send back from a delivered parcel's tracking page: the reason they
