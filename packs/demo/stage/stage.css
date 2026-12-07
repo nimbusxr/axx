@@ -51,9 +51,12 @@ html, body { margin: 0; height: 100%; background: var(--background); color: var(
 #stage .card[data-back="hidden"] { visibility: hidden; }
 .missing { color: var(--muted); font-family: var(--text-font); font-size: 2.2vmin; }
 
-/* The diagram: characters on a grid, each kind of character a color. */
-.surface-diagram .grid { margin: 0; font-family: var(--font); font-size: min(2.05vmin, calc(38vmin / var(--rows, 9) / 1.17), calc(150vmin / var(--cols, 80) / 0.61)); line-height: 1.17; letter-spacing: 0; font-variant-ligatures: none; white-space: pre; color: var(--line); }
-#stage .surface-diagram[data-slot="half"] .grid { font-size: min(1.35vmin, calc(38vmin / var(--rows, 9) / 1.17), calc(78vmin / var(--cols, 80) / 0.61)); }
+/* The diagram: characters on a grid, each kind of character a color. It is
+   as large as its room lets it be: so high, and so wide, which in a video is
+   so much of its height (16 by 9), and in a window less wide than that so
+   much of its width (a show's page is in a window of any shape). */
+.surface-diagram .grid { margin: 0; font-family: var(--font); font-size: min(2.05vmin, calc(38vmin / var(--rows, 9) / 1.17), calc(min(150vmin, 84.4vw) / var(--cols, 80) / 0.61)); line-height: 1.17; letter-spacing: 0; font-variant-ligatures: none; white-space: pre; color: var(--line); }
+#stage .surface-diagram[data-slot="half"] .grid { font-size: min(1.35vmin, calc(38vmin / var(--rows, 9) / 1.17), calc(min(78vmin, 43.9vw) / var(--cols, 80) / 0.61)); }
 #stage .surface[data-slot="half"] { overflow: hidden; }
 .k-line { color: var(--line); }
 .k-key { color: var(--text); }
@@ -94,9 +97,9 @@ html, body { margin: 0; height: 100%; background: var(--background); color: var(
 .c-removed { color: var(--failed); }
 
 /* Two diagrams stand side by side. */
-.maps { display: flex; align-items: center; justify-content: center; gap: calc(8 * 0.61em); font-size: min(2.05vmin, calc(38vmin / var(--rows, 9) / 1.17), calc(150vmin / var(--cols, 80) / 0.61)); }
+.maps { display: flex; align-items: center; justify-content: center; gap: calc(8 * 0.61em); font-size: min(2.05vmin, calc(38vmin / var(--rows, 9) / 1.17), calc(min(150vmin, 84.4vw) / var(--cols, 80) / 0.61)); }
 .maps .grid { font-size: inherit !important; }
-#stage .surface[data-slot="half"] .maps { font-size: min(1.35vmin, calc(38vmin / var(--rows, 9) / 1.17), calc(78vmin / var(--cols, 80) / 0.61)); }
+#stage .surface[data-slot="half"] .maps { font-size: min(1.35vmin, calc(38vmin / var(--rows, 9) / 1.17), calc(min(78vmin, 43.9vw) / var(--cols, 80) / 0.61)); }
 
 /* What went out and what came back, under the diagram. */
 .messages { display: flex; gap: 2vw; width: 100%; max-width: 150vmin; height: 27vmin; margin-top: 2.5vmin; flex: none; }
@@ -246,7 +249,7 @@ html, body { margin: 0; height: 100%; background: var(--background); color: var(
 #stage .surface-phone[data-slot="half"] { flex: 0 0 auto; }
 #stage .surface-phone[data-slot="half"] .screen { width: auto; }
 #stage .surface-diagram[data-slot="half"][data-beside~="phone"] .grid,
-#stage .surface[data-slot="half"][data-beside~="phone"] .maps { font-size: min(1.9vmin, calc(38vmin / var(--rows, 9) / 1.17), calc(118vmin / var(--cols, 80) / 0.61)); }
+#stage .surface[data-slot="half"][data-beside~="phone"] .maps { font-size: min(1.9vmin, calc(38vmin / var(--rows, 9) / 1.17), calc(min(118vmin, 66.4vw) / var(--cols, 80) / 0.61)); }
 #stage .surface[data-slot="half"][data-beside~="phone"] .msg pre { font-size: 1.6vmin; }
 #stage .surface[data-slot="half"][data-beside~="phone"] .msg .title { font-size: 2vmin; }
 
@@ -278,16 +281,16 @@ html, body { margin: 0; height: 100%; background: var(--background); color: var(
 }
 /* On its board a small diagram is drawn larger, as far as its room lets it. */
 #stage[data-look="set"] .surface-diagram .grid, #stage[data-look="layers"] .surface-diagram .grid,
-#stage[data-look="set"] .surface-diagram .maps, #stage[data-look="layers"] .surface-diagram .maps { font-size: min(2.6vmin, calc(39vmin / var(--rows, 9) / 1.17), calc(134vmin / var(--cols, 80) / 0.61)); }
+#stage[data-look="set"] .surface-diagram .maps, #stage[data-look="layers"] .surface-diagram .maps { font-size: min(2.6vmin, calc(39vmin / var(--rows, 9) / 1.17), calc(min(134vmin, 75.4vw) / var(--cols, 80) / 0.61)); }
 #stage[data-look="set"] .surface-diagram[data-slot="half"] .grid, #stage[data-look="layers"] .surface-diagram[data-slot="half"] .grid,
-#stage[data-look="set"] .surface-diagram[data-slot="half"] .maps, #stage[data-look="layers"] .surface-diagram[data-slot="half"] .maps { font-size: min(2.6vmin, calc(39vmin / var(--rows, 9) / 1.17), calc(64vmin / var(--cols, 80) / 0.61)); }
+#stage[data-look="set"] .surface-diagram[data-slot="half"] .maps, #stage[data-look="layers"] .surface-diagram[data-slot="half"] .maps { font-size: min(2.6vmin, calc(39vmin / var(--rows, 9) / 1.17), calc(min(64vmin, 36vw) / var(--cols, 80) / 0.61)); }
 #stage[data-look="set"] .surface-diagram[data-slot="half"][data-beside~="phone"] .grid, #stage[data-look="layers"] .surface-diagram[data-slot="half"][data-beside~="phone"] .grid,
-#stage[data-look="set"] .surface-diagram[data-slot="half"][data-beside~="phone"] .maps, #stage[data-look="layers"] .surface-diagram[data-slot="half"][data-beside~="phone"] .maps { font-size: min(2.6vmin, calc(39vmin / var(--rows, 9) / 1.17), calc(98vmin / var(--cols, 80) / 0.61)); }
+#stage[data-look="set"] .surface-diagram[data-slot="half"][data-beside~="phone"] .maps, #stage[data-look="layers"] .surface-diagram[data-slot="half"][data-beside~="phone"] .maps { font-size: min(2.6vmin, calc(39vmin / var(--rows, 9) / 1.17), calc(min(98vmin, 55.2vw) / var(--cols, 80) / 0.61)); }
 /* A diagram with its window at a side of it ([window right], [window left])
    has the other part of its room and all of its height, and its window is
    drawn larger: it has the room for it. */
 #stage[data-look] .surface-diagram[data-window="side"] .grid,
-#stage[data-look] .surface-diagram[data-window="side"] .maps { font-size: min(2.6vmin, calc(62vmin / var(--rows, 9) / 1.17), calc(74vmin / var(--cols, 80) / 0.61)); }
+#stage[data-look] .surface-diagram[data-window="side"] .maps { font-size: min(2.6vmin, calc(62vmin / var(--rows, 9) / 1.17), calc(min(74vmin, 41.7vw) / var(--cols, 80) / 0.61)); }
 #stage .surface[data-side] > * { zoom: 1.25; }
 /* A window of the run's data (a table, a queue, a log, a trace) that has
    the picture to itself is larger than one that stands with the diagram or
@@ -400,10 +403,11 @@ html, body { margin: 0; height: 100%; background: var(--background); color: var(
 #stage > .forward > .surface { position: absolute; left: 5vw; right: 5vw; top: 5.5vmin; bottom: 5.5vmin; width: auto; height: auto; flex: none; overflow: visible; transform-origin: 50% 50%; }
 #stage > .forward > .surface > .pane { zoom: var(--forward-zoom); width: 100%; max-width: none; height: 100%; max-height: none; margin: 0; }
 /* The diagram, pulled forward, is as large as the picture has room. */
-#stage > .forward > .surface-diagram .maps { font-size: min(4vmin, calc(72vmin / var(--rows, 9) / 1.17), calc(165vmin / var(--cols, 80) / 0.61)); }
+#stage > .forward > .surface { container-type: size; }
+#stage > .forward > .surface-diagram .maps { font-size: min(4vmin, calc(94cqh / var(--rows, 9) / 1.17), calc(97cqw / var(--cols, 80) / 0.61)); }
 /* Without a camera it has what was sent and what came back under it: the
    map leaves them their room, which is more than where it stands. */
-#stage[data-look="flat"] > .forward > .surface-diagram .maps { font-size: min(3.2vmin, calc(42vmin / var(--rows, 9) / 1.17), calc(165vmin / var(--cols, 80) / 0.61)); }
+#stage[data-look="flat"] > .forward > .surface-diagram .maps { font-size: min(3.2vmin, calc((94cqh - 42vmin) / var(--rows, 9) / 1.17), calc(97cqw / var(--cols, 80) / 0.61)); }
 #stage > .forward > .surface-diagram .messages { max-width: none; height: 38vmin; }
 #stage > .forward > .surface-diagram { box-shadow: none !important; }
 #stage[data-look="set"] > .forward > .surface-diagram, #stage[data-look="layers"] > .forward > .surface-diagram { box-shadow: 0 2vmin 6vmin rgba(0, 0, 0, 0.45) !important; }

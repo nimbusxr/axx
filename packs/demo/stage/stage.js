@@ -470,6 +470,22 @@
 		const now = sides.join(' ');
 		if (part.dataset.more !== now) part.dataset.more = now;
 	}
+	// highAs makes a part that scrolls as high as its lines (part._lines),
+	// with what it has round them, where it stands; pulled forward it has
+	// the room its window gives it. It gives back how to read the part's
+	// own lengths.
+	function highAs(part) {
+		const cs = getComputedStyle(part), px = (k) => parseFloat(cs[k]) || 0, lines = part._lines;
+		let high = '';
+		if (!part.closest('[data-forward]') && lines !== undefined && lines !== null) {
+			high = 'calc(' + (typeof lines === 'number' ? lines + 'lh' : lines) + ' + ' + (px('paddingTop') + px('paddingBottom') + px('borderTopWidth') + px('borderBottomWidth')).toFixed(2) + 'px)';
+		}
+		if (part.dataset.high !== high) { part.dataset.high = high; part.style.maxHeight = high; }
+		return px;
+	}
+	// What a part has round its lines is so much of the window: in a window
+	// that changed size, each part is as high as its lines again.
+	addEventListener('resize', () => { for (const part of document.querySelectorAll('#stage [data-scroll]')) highAs(part); });
 	// scrolls says that a part of a window scrolls: a scene calls it when it
 	// has put everything into the part (whole). Where the window stands the
 	// part is as high as so many of its lines (lines: a number, or a CSS
@@ -480,13 +496,8 @@
 	// scrolls it or its scene says so again.
 	S.scrolls = (part, lines, from) => {
 		part.dataset.scroll = '';
-		const cs = getComputedStyle(part), px = (k) => parseFloat(cs[k]) || 0;
-		let high = '';
-		if (!part.closest('[data-forward]') && lines !== undefined && lines !== null) {
-			// Its lines, and what it has round them.
-			high = 'calc(' + (typeof lines === 'number' ? lines + 'lh' : lines) + ' + ' + (px('paddingTop') + px('paddingBottom') + px('borderTopWidth') + px('borderBottomWidth')).toFixed(2) + 'px)';
-		}
-		if (part.dataset.high !== high) { part.dataset.high = high; part.style.maxHeight = high; }
+		part._lines = lines;
+		const px = highAs(part);
 		// A line is kept as which of its parent's it is: a scene may write
 		// its lines anew.
 		part._at = from === 'end' ? { end: true } : from && from.parentElement ? { of: from.parentElement, line: [...from.parentElement.children].indexOf(from), over: px('paddingTop') } : { left: 0, top: 0 };

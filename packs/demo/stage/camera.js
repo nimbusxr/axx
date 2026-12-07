@@ -233,6 +233,12 @@
 	// Where each surface would be laid out for a shot, were it shown the
 	// plain way: measured once for each shot, by laying it out so.
 	const measured = new WeakMap();
+	// A show's page is in a window its presenter moves and makes larger: when
+	// it changes size, every room is measured again. A video's page never does.
+	addEventListener('resize', () => {
+		const host = document.querySelector('#stage .surfaces');
+		if (host) measured.delete(host);
+	});
 	function rects(host, mounted, shot, state) {
 		let cache = measured.get(host);
 		if (!cache) measured.set(host, cache = {});

@@ -3662,3 +3662,93 @@ func TestAFlatLightShowScrollsAndComesForward(t *testing.T) {
 		}
 	}
 }
+
+// A show's page is in a browser's window of any size, which its presenter
+// changes as they go (onto the audience's screen, to the whole of it): the
+// diagram stays on its board, where it stands and pulled forward, in a wide
+// window, a narrow one, and after the window changed.
+func TestAShowsDiagramStaysOnItsBoardInAnyWindow(t *testing.T) {
+	ctx := context.Background()
+	system := "flowchart LR\n  shop([shop]) --> portal --> parcels\n  shop --> parcels\n  parcels --> parcels-db[(parcels-db)]\n  parcels --> address\n  parcels -.-> parcel-events{{parcel-events}} -.-> billing\n  subgraph partners\n    address\n    billing\n  end\n"
+	var st Settings
+	st.Diagrams = Diagrams{Names: []string{"system"}, Files: map[string]string{"system": "system.mmd"}}
+	var err error
+	if st.mermaid, err = mermaidFile(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	script, err := ParseScript("features/hold.demo.feature", []byte(holdFeature), st.known())
+	if err != nil || len(script.Problems) > 0 {
+		t.Fatal(err, script.Problems)
+	}
+	take := longTake()
+	tl := CutWith(take, script, DefaultPace, st.style())
+	live := &Live{Mode: "recorded", Entered: len(tl.Beats), Beats: []string{}}
+	s, err := openStudio(ctx, t.TempDir(), st, &Staged{Take: take, Timeline: tl, Live: live, Diagrams: []Diagram{{Name: "system", Source: system}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.close()
+	var selection Segment
+	for _, seg := range tl.Segments {
+		if seg.Kind == "step" && seg.Step == 3 {
+			selection = seg
+		}
+	}
+	// How far the map goes past its board, at each side, where it stands
+	// and pulled forward: asked for and read in one go, as a show's page
+	// plays in its own time.
+	past := func(pull bool) map[string]float64 {
+		t.Helper()
+		got, err := s.page.Evaluate(`async ([t, pull]) => {
+			window.requestAnimationFrame = () => 0;
+			await new Promise((done) => setTimeout(done, 60));
+			axxStage.view(pull ? { name: 'diagram', m: 1 } : null);
+			axxStage.seek(t);
+			axxStage.seek(t);
+			const board = document.querySelector((pull ? '#stage > .forward' : '#stage .surfaces') + ' > .surface-diagram');
+			const b = board.getBoundingClientRect(), m = board.querySelector('.maps').getBoundingClientRect();
+			const under = pull ? null : document.querySelector('#stage .surfaces > .surface-table .pane');
+			const u = under ? under.getBoundingClientRect() : null;
+			return { left: b.left - m.left, right: m.right - b.right, top: b.top - m.top, bottom: m.bottom - b.bottom, wide: m.width / innerWidth, offLeft: -b.left, offRight: b.right - innerWidth, offBottom: (u ? u.bottom : b.bottom) - innerHeight, overlap: u ? b.bottom - u.top : 0 };
+		}`, []any{selection.End - 0.01, pull})
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := map[string]float64{}
+		for k, v := range got.(map[string]any) {
+			switch n := v.(type) {
+			case int:
+				out[k] = float64(n)
+			case float64:
+				out[k] = n
+			}
+		}
+		return out
+	}
+	for _, size := range [][2]int{{1280, 720}, {1728, 1117}, {1100, 900}, {1280, 720}, {2200, 800}} {
+		if err := s.page.SetViewportSize(size[0], size[1]); err != nil {
+			t.Fatal(err)
+		}
+		for _, pull := range []bool{false, true} {
+			p := past(pull)
+			where := "where it stands"
+			if pull {
+				where = "pulled forward"
+			}
+			for _, side := range []string{"left", "right", "top", "bottom", "offLeft", "offRight", "offBottom", "overlap"} {
+				if p[side] > 1 {
+					t.Errorf("in a window of %d by %d, %s: the map is %.0f past its board's %s (%v)", size[0], size[1], where, p[side], side, p)
+					break
+				}
+			}
+			if pull && p["wide"] < 0.5 {
+				t.Errorf("in a window of %d by %d, pulled forward, the map is %.2f of the window wide", size[0], size[1], p["wide"])
+			}
+			if dir := os.Getenv("AXX_DEMO_SHOTS"); dir != "" {
+				if _, err := s.page.Screenshot(playwright.PageScreenshotOptions{Path: playwright.String(filepath.Join(dir, fmt.Sprintf("window-%dx%d-%v.png", size[0], size[1], pull)))}); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+	}
+}
