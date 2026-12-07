@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.8.11](https://github.com/nimbusxr/axx/compare/v0.8.10...v0.8.11) (2026-12-07)
+
+
+### Features
+
+* **demo:** in a live show a window holds everything it shows and scrolls, and a click pulls a surface forward as large as the picture ([2ccb380](https://github.com/nimbusxr/axx/commit/2ccb3805360ce804dfcc83a20a2baa39becc3ebb))
+
+
+### Bug Fixes
+
+* **demo:** in a show the diagram stays on its board in a browser window of any shape, and after the window changed size ([2ccb380](https://github.com/nimbusxr/axx/commit/2ccb3805360ce804dfcc83a20a2baa39becc3ebb))
+* the REST, JSON-RPC and GraphQL packs keep their connections to a service open, where a long run of scenarios side by side ran out of ports ([#473](https://github.com/nimbusxr/axx/issues/473)) ([df2b64f](https://github.com/nimbusxr/axx/commit/df2b64f3fc21fcd424176cee053b5eabf39bbf2f))
+
 ## [0.8.10](https://github.com/nimbusxr/axx/compare/v0.8.9...v0.8.10) (2026-12-07)
 
 
