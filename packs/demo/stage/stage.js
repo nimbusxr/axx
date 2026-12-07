@@ -15,6 +15,11 @@
 	// the picture's elements as they last were.
 	let touched = 0;
 	let last = null;
+	// The surface the presenter pulled forward, and how far it has come
+	// (view: its name and m, from 0 to 1), and the copy of it that shows
+	// there (pulled).
+	let view = null;
+	let pulled = null;
 
 	const emit = (name, detail) => (handlers[name] || []).forEach((fn) => fn(detail));
 
@@ -155,8 +160,10 @@
 
 	function mount() {
 		const root = document.getElementById('stage');
-		root.innerHTML = '<div class="surfaces"></div><div class="ticker"></div><div class="subtitle"></div><div class="card"></div><div class="mark"></div>';
+		root.innerHTML = '<div class="surfaces"></div><div class="ticker"></div><div class="subtitle"></div><div class="card"></div><div class="mark"></div>' +
+			'<div class="forward" hidden><div class="forward-scrim"></div><b class="forward-back" title="Put it back (Esc)">×</b></div>';
 		mounted = {};
+		pulled = null;
 		lastSegment = -1;
 		const theme = data.theme || {};
 		root.dataset.look = (data.timeline && data.timeline.look) || 'flat';
@@ -178,6 +185,66 @@
 			if (scene.mount) scene.mount(el, state);
 		}
 		return mounted[name];
+	}
+
+	// What a surface draws, in the picture: its one window, where it is one
+	// thing in a room larger than itself.
+	function drawnOf(el) {
+		let node = el;
+		for (let depth = 0; depth < 3; depth++) {
+			const kids = [...node.children].filter((k) => { const r = k.getBoundingClientRect(); return r.width > 0 && r.height > 0; });
+			if (kids.length !== 1) break;
+			node = kids[0];
+		}
+		return node.getBoundingClientRect();
+	}
+	// A surface pulled forward (S.view): the same scene, drawn once more in
+	// a room as large as the picture, over the rest, which is dimmed. It
+	// comes from where the surface stands, and goes back there. The camera
+	// knows nothing of it: where everything stands stays as it is.
+	function forward(root, state) {
+		const layer = root.querySelector(':scope > .forward');
+		const from = view && mounted[view.name];
+		if (!from || from.el.hidden) {
+			if (pulled) { pulled.el.remove(); pulled = null; }
+			layer.hidden = true;
+			return;
+		}
+		if (!pulled || pulled.name !== view.name) {
+			if (pulled) pulled.el.remove();
+			const el = document.createElement('section');
+			el.className = 'surface surface-' + view.name;
+			// What it showed where it stood, it shows here: with another
+			// surface it may have shown something else than by itself.
+			el.dataset.forward = from.el.dataset.with ? 'with' : '';
+			el.dataset.slot = 'solo';
+			layer.appendChild(el);
+			pulled = { name: view.name, el, scene: from.scene, fresh: true };
+			if (pulled.scene.mount) pulled.scene.mount(el, state);
+		}
+		layer.hidden = false;
+		const m = Math.max(0, Math.min(1, view.m)), e = m < 0.5 ? 4 * m * m * m : 1 - Math.pow(-2 * m + 2, 3) / 2;
+		layer.style.setProperty('--come', e.toFixed(3));
+		pulled.el.style.cssText = '';
+		pulled.scene.render(pulled.el, state);
+		if (pulled.fresh) {
+			// What was scrolled where it stood shows from there here too: as
+			// far into what it has.
+			pulled.fresh = false;
+			const here = [...pulled.el.querySelectorAll('[data-scroll]')];
+			[...from.el.querySelectorAll('[data-scroll]')].forEach((was, i) => {
+				const part = here[i];
+				if (!part || !was._at || !was._at.by || was.scrollHeight < 1 || was.scrollWidth < 1) return;
+				part._at = { left: was.scrollLeft / was.scrollWidth * part.scrollWidth, top: was.scrollTop / was.scrollHeight * part.scrollHeight, by: true };
+			});
+		}
+		if (e >= 0.999) return;
+		// On its way it is a picture of itself, as small as where it stood.
+		const a = drawnOf(from.el), b = pulled.el.getBoundingClientRect();
+		if (b.width < 1 || b.height < 1) return;
+		const small = Math.max(0.12, Math.min(1, a.width / b.width, a.height / b.height * 1.6)), k = small + (1 - small) * e;
+		const dx = (a.left + a.width / 2 - b.left - b.width / 2) * (1 - e), dy = (a.top + a.height / 2 - b.top - b.height / 2) * (1 - e);
+		pulled.el.style.cssText = 'transform:translate(' + dx.toFixed(1) + 'px,' + dy.toFixed(1) + 'px) scale(' + k.toFixed(4) + ');opacity:' + Math.min(1, m / 0.55).toFixed(3);
 	}
 
 	// What has to be there before a picture is drawn: the take's pictures of
@@ -212,7 +279,8 @@
 		// card or the subtitles: { mount(el, state), render(el, state) }.
 		scene(name, def) { scenes[name] = def; },
 		// on listens to what the playhead passes: "segment", "step",
-		// "direction" (a project's own directions), "frame".
+		// "direction" (a project's own directions), "frame"; and "scroll",
+		// when someone scrolled a part of a window (its part).
 		on(name, fn) { (handlers[name] = handlers[name] || []).push(fn); },
 		// load takes what the stage plays, and is done when its pictures are in.
 		async load(d) {
@@ -321,6 +389,10 @@
 			const mark = root.querySelector('.mark');
 			mark.textContent = data.mark || '';
 			mark.hidden = !data.mark;
+			forward(root, state);
+			// Each part that scrolls is where it is scrolled to, and says
+			// where it has more than it shows, now that everything stands.
+			for (const part of root.querySelectorAll('[data-scroll]')) { settle(part); more(part); }
 			if (state.segmentIndex !== lastSegment) {
 				const forward = state.segmentIndex > lastSegment;
 				lastSegment = state.segmentIndex;
@@ -347,6 +419,111 @@
 		const named = (scenes[name] || {}).with || [];
 		return [...named, ...Object.keys(scenes).filter((n) => scenes[n].standsWith === name && !named.includes(n))].filter((n) => scenes[n]);
 	};
+
+	// --- Before an audience the presenter looks into the picture: a window
+	// has everything of what it shows, in parts that scroll, and a click
+	// pulls a surface forward, as large as the picture (present.js).
+
+	// view says which surface is pulled forward, by its name, and how far it
+	// has come (m, from 0 to 1); nothing takes it back. The next picture
+	// drawn has it.
+	S.view = (v) => { view = v && v.name && v.m > 0 ? { name: v.name, m: v.m } : null; };
+	// forward reports whether a surface is the one pulled forward: its
+	// scene draws it there as anywhere, in a room as large as the picture.
+	S.forward = (el) => el.dataset.forward !== undefined;
+	// whole reports whether a surface shows everything it has, in parts that
+	// scroll (scrolls), rather than the lines it has room for: in a show
+	// before an audience, where the presenter can scroll it, and pulled
+	// forward. A video shows what its room has, as ever.
+	S.whole = (el) => (!!data && !!data.live) || S.forward(el);
+	// Where a part that scrolls is scrolled to is the stage's to keep
+	// (part._at): where its scene put it (from its start, from one of its
+	// lines, from its end), or where someone scrolled it to. The camera lays
+	// a surface out more than once for a picture, at more than one size, and
+	// a browser moves what is scrolled as its size changes: so the stage puts
+	// each part where it is to be once everything stands, picture after
+	// picture, and takes only what follows someone's hand (a wheel, a
+	// finger, a bar that is dragged) for scrolling.
+	function settle(part) {
+		const at = part._at;
+		if (!at || part.clientHeight === 0) return;
+		let left = at.left || 0, top = at.top || 0;
+		if (at.end) top = part.scrollHeight;
+		else if (at.of) {
+			const line = at.of.children[at.line];
+			top = line ? line.offsetTop - part.offsetTop - part.clientTop - at.over : 0;
+		}
+		left = Math.max(0, Math.min(left, part.scrollWidth - part.clientWidth));
+		top = Math.max(0, Math.min(top, part.scrollHeight - part.clientHeight));
+		if (Math.abs(part.scrollLeft - left) > 1) part.scrollLeft = left;
+		if (Math.abs(part.scrollTop - top) > 1) part.scrollTop = top;
+	}
+	// more marks where a part that scrolls has more than it shows (down,
+	// right, and up: "over" where its scene put it there, with its first
+	// line whole, and "up" once someone scrolled it): the stylesheet fades it
+	// out there.
+	function more(part) {
+		const sides = [];
+		if (part.scrollTop > 1) sides.push(part._at && part._at.by ? 'up' : 'over');
+		if (part.scrollTop + part.clientHeight < part.scrollHeight - 1) sides.push('down');
+		if (part.scrollLeft + part.clientWidth < part.scrollWidth - 1) sides.push('right');
+		const now = sides.join(' ');
+		if (part.dataset.more !== now) part.dataset.more = now;
+	}
+	// scrolls says that a part of a window scrolls: a scene calls it when it
+	// has put everything into the part (whole). Where the window stands the
+	// part is as high as so many of its lines (lines: a number, or a CSS
+	// length), which is what a video shows of it; pulled forward it has the
+	// room its window gives it. It shows from its start, from one of the
+	// lines in it (from: an element, which then is its first line under what
+	// the part has round its lines), or from its end ("end"), until someone
+	// scrolls it or its scene says so again.
+	S.scrolls = (part, lines, from) => {
+		part.dataset.scroll = '';
+		const cs = getComputedStyle(part), px = (k) => parseFloat(cs[k]) || 0;
+		let high = '';
+		if (!part.closest('[data-forward]') && lines !== undefined && lines !== null) {
+			// Its lines, and what it has round them.
+			high = 'calc(' + (typeof lines === 'number' ? lines + 'lh' : lines) + ' + ' + (px('paddingTop') + px('paddingBottom') + px('borderTopWidth') + px('borderBottomWidth')).toFixed(2) + 'px)';
+		}
+		if (part.dataset.high !== high) { part.dataset.high = high; part.style.maxHeight = high; }
+		// A line is kept as which of its parent's it is: a scene may write
+		// its lines anew.
+		part._at = from === 'end' ? { end: true } : from && from.parentElement ? { of: from.parentElement, line: [...from.parentElement.children].indexOf(from), over: px('paddingTop') } : { left: 0, top: 0 };
+	};
+	// scrollTo scrolls a part to a place, as someone's scrolling of it that
+	// nobody is told of: where the show's other page was scrolled to.
+	S.scrollTo = (part, left, top) => {
+		part._at = { left, top, by: true };
+		settle(part);
+	};
+	// scrollBy scrolls a part by so much, as someone's hand does: for what
+	// takes a wheel that is not over the part itself.
+	S.scrollBy = (part, left, top) => {
+		part._hand = performance.now();
+		part.scrollBy(left, top);
+	};
+	// Someone's hand on a part that scrolls: a wheel, a finger, a pointer
+	// that is down (on its bar). What it scrolls in the moments after is
+	// that someone's scrolling, which whoever listens is told ("scroll").
+	// held is the part a pointer went down on, until it is up again: a bar
+	// that is dragged says nothing while it is.
+	let held = null;
+	const handOn = (e) => {
+		const part = e.target instanceof Element && e.target.closest('[data-scroll]');
+		if (part) part._hand = performance.now() + (e.type.startsWith('touch') ? 1200 : 0);
+		if (e.type === 'pointerdown') held = part || null;
+	};
+	for (const kind of ['wheel', 'touchstart', 'touchmove', 'touchend', 'pointerdown']) addEventListener(kind, handOn, { capture: true, passive: true });
+	for (const kind of ['pointerup', 'pointercancel']) addEventListener(kind, () => { if (held) held._hand = performance.now(); held = null; }, { capture: true, passive: true });
+	addEventListener('pointermove', (e) => { if (!e.buttons && held) { held._hand = performance.now(); held = null; } }, { capture: true, passive: true });
+	addEventListener('scroll', (e) => {
+		const part = e.target;
+		if (!(part instanceof Element) || part.dataset.scroll === undefined || part !== held && performance.now() - (part._hand || -1e9) > 400) return;
+		part._at = { left: part.scrollLeft, top: part.scrollTop, by: true };
+		more(part);
+		emit('scroll', { part });
+	}, true);
 
 	// Text made safe for HTML, in an element or in an attribute's quotes.
 	const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');

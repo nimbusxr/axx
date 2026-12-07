@@ -3159,3 +3159,506 @@ axxStage.animation('lean', { place: (m, was) => ({ roll: (m.side === 'left' ? -1
 		t.Errorf("the camera at %v of a picture %v high, the diagram %v", y, h, m["diagram"])
 	}
 }
+
+// A take whose request got a long body back, and whose selection found
+// many rows: more than a window has room for.
+func longTake() *Take {
+	take := holdTake()
+	var events, rows []string
+	for i := 1; i <= 30; i++ {
+		events = append(events, fmt.Sprintf(`{"at":"2026-11-%02dT10:15:00Z","kind":"SCANNED","depot":"depot-%02d","note":"scanned at the gate of depot %d, bay %d, by the evening shift"}`, i, i, i, i*3))
+		rows = append(rows, fmt.Sprintf(`{"parcel_ref":"PX-%d","until":"2026-11-27T18:00:00Z","reason":"Recipient is away","placed_at":"2026-11-%02dT10:15:00Z","placed_by":"shop-%d","depot":"depot-%02d","bay":%d,"released":false}`, i, i, i, i, i*3))
+	}
+	take.Steps[2].Exchanges[0].Seen.Body = `{"reference":"PX-1","status":"AT_DEPOT","events":[` + strings.Join(events, ",") + `],"last":"event-30"}`
+	take.Steps[3].Exchanges[0].Seen = &core.Message{Title: "30 rows", MediaType: "application/json", Body: "[" + strings.Join(rows, ",") + "]"}
+	return take
+}
+
+// Before an audience the presenter looks into the picture: a window has
+// everything of what it shows and scrolls where it stands, as high as in a
+// video; a click on it pulls it forward, as large as the picture, and Esc
+// puts it back, with the show going on; f pulls forward what the step is
+// about, and going on puts it back. The presenter's picture of the show
+// does as the audience's page does.
+func TestAShowsWindowsScrollAndComeForward(t *testing.T) {
+	script, err := ParseScript("features/hold.demo.feature", []byte(holdFeature), Known{})
+	if err != nil || len(script.Problems) > 0 {
+		t.Fatal(err, script.Problems)
+	}
+	sh := newShow(script, Settings{}, []*Take{longTake()}, "Hold a parcel")
+	sh.mu.Lock()
+	sh.playFallback()
+	sh.mu.Unlock()
+	sh.dir, sh.projectDir, sh.ctx = t.TempDir(), t.TempDir(), context.Background()
+	sh.said = &lockedText{}
+	mux, _ := stageMux(sh.projectDir, sh.st, sh.staged, sh)
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	defer sh.end()
+	suite := core.NewSuite(core.SuiteOptions{ProjectDir: sh.projectDir})
+	defer func() { _ = suite.Close(context.Background()) }()
+	page, err := webcore.OwnPage(suite, 1280, 720, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The presenter's picture of the show, in the same browser.
+	mirror, err := page.Context().NewPage()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []struct {
+		page playwright.Page
+		url  string
+	}{{mirror, srv.URL + "/?mirror"}, {page, srv.URL + "/"}} {
+		if _, err := p.page.Goto(p.url); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := p.page.WaitForFunction(`() => window.axxReady === true`, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := page.BringToFront(); err != nil {
+		t.Fatal(err)
+	}
+	shots := os.Getenv("AXX_DEMO_SHOTS")
+	shot := func(name string) {
+		t.Helper()
+		if shots == "" {
+			return
+		}
+		if _, err := page.Screenshot(playwright.PageScreenshotOptions{Path: playwright.String(filepath.Join(shots, name+".png"))}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	say := func(word string) {
+		t.Helper()
+		res, err := http.Post(srv.URL+"/control/"+word, "", nil)
+		if err != nil {
+			t.Fatalf("%s: %v", word, err)
+		}
+		defer func() { _ = res.Body.Close() }()
+		if res.StatusCode >= 300 {
+			t.Fatalf("%s: %s", word, res.Status)
+		}
+	}
+	wait := func(p playwright.Page, what, js string) {
+		t.Helper()
+		if _, err := p.WaitForFunction(js, nil, playwright.PageWaitForFunctionOptions{Timeout: playwright.Float(15000)}); err != nil {
+			state, _ := p.Evaluate(`() => ({ errors: window.__axxErrors, forward: !!document.querySelector('#stage > .forward:not([hidden])'), ticker: (document.querySelector('.ticker') || {}).innerText })`)
+			t.Fatalf("%s: %v (%v)", what, err, state)
+		}
+	}
+	num := func(v any) float64 {
+		switch n := v.(type) {
+		case int:
+			return float64(n)
+		case float64:
+			return n
+		}
+		return -1
+	}
+	// A part of a window that scrolls, where it stands or pulled forward:
+	// how far it is scrolled, how much there is, where it is on the page,
+	// and how many of its lines it shows.
+	part := func(p playwright.Page, sel string) map[string]any {
+		t.Helper()
+		got, err := p.Evaluate(`(sel) => {
+			const el = document.querySelector(sel);
+			if (!el) return null;
+			const r = el.getBoundingClientRect(), lh = parseFloat(getComputedStyle(el).lineHeight);
+			return { top: el.scrollTop, all: el.scrollHeight - el.clientHeight, high: el.clientHeight, lines: el.clientHeight / lh, x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height, text: el.innerText, scrolls: el.dataset.scroll !== undefined, more: el.dataset.more || '' };
+		}`, sel)
+		if err != nil || got == nil {
+			t.Fatalf("%s: %v %v", sel, err, got)
+		}
+		return got.(map[string]any)
+	}
+	const answer = `#stage .surfaces > .surface-api .ap-seen pre`
+	const answerForward = `#stage > .forward > .surface-api .ap-seen pre`
+	const isForward = `() => { const f = document.querySelector('#stage > .forward'); return !f.hidden && getComputedStyle(f).getPropertyValue('--come') === '1.000'; }`
+	const isBack = `() => document.querySelector('#stage > .forward').hidden`
+
+	// The request's beat: what came back is all there, in a part as high as
+	// a video has it, which scrolls.
+	say("forward")
+	wait(page, "what came back shows", `() => { const el = document.querySelector('`+answer+`'); return !!el && el.innerText.includes('"reference"') && getComputedStyle(el).opacity === '1'; }`)
+	shot("1-stands")
+	a := part(page, answer)
+	if a["scrolls"] != true || !strings.Contains(a["text"].(string), `"last": "event-30"`) || num(a["all"]) < 100 || a["more"] != "down right" && a["more"] != "down" {
+		t.Errorf("what came back, where it stands: scrolls %v, more %q, %v to scroll, its end there %v", a["scrolls"], a["more"], a["all"], strings.Contains(a["text"].(string), `"last": "event-30"`))
+	}
+	if lines := num(a["lines"]); lines < 3 || lines > 7 || math.Abs(lines-math.Round(lines)) > 0.05 {
+		t.Errorf("what came back shows %.2f lines where it stands, want the few whole lines a video has", lines)
+	}
+	if err := page.Mouse().Move(num(a["x"]), num(a["y"])); err != nil {
+		t.Fatal(err)
+	}
+	if err := page.Mouse().Wheel(0, 180); err != nil {
+		t.Fatal(err)
+	}
+	wait(page, "the wheel scrolls it", `() => document.querySelector('`+answer+`').scrollTop > 100`)
+	wait(mirror, "the presenter's picture scrolls with it", `() => document.querySelector('`+answer+`').scrollTop > 10`)
+	shot("2-scrolled")
+	if b, m := part(page, answer), part(mirror, answer); math.Abs(num(b["top"])/num(b["all"])-num(m["top"])/num(m["all"])) > 0.03 {
+		t.Errorf("scrolled to %v of %v, and the presenter's picture to %v of %v", b["top"], b["all"], m["top"], m["all"])
+	}
+
+	// A click pulls it forward: the same window, as large as the picture.
+	line := part(page, `#stage .surfaces > .surface-api .ap-line`)
+	if err := page.Mouse().Click(num(line["x"]), num(line["y"])); err != nil {
+		t.Fatal(err)
+	}
+	wait(page, "the click pulls it forward", isForward)
+	wait(mirror, "the presenter's picture pulls it forward", isForward)
+	shot("3-forward")
+	f := part(page, answerForward)
+	if f["scrolls"] != true || num(f["h"]) < 380 || num(f["w"]) < 400 || !strings.Contains(f["text"].(string), `"last": "event-30"`) {
+		t.Errorf("pulled forward, what came back is %v by %v, scrolls %v", f["w"], f["h"], f["scrolls"])
+	}
+	if err := page.Mouse().Move(num(f["x"]), num(f["y"])); err != nil {
+		t.Fatal(err)
+	}
+	if err := page.Mouse().Wheel(0, 400); err != nil {
+		t.Fatal(err)
+	}
+	wait(page, "it scrolls there", `() => document.querySelector('`+answerForward+`').scrollTop > 300`)
+	wait(mirror, "the presenter's picture scrolls with it there", `() => document.querySelector('`+answerForward+`').scrollTop > 10`)
+	shot("4-forward-scrolled")
+
+	// Esc puts it back, and the show goes on.
+	if err := page.Keyboard().Press("Escape"); err != nil {
+		t.Fatal(err)
+	}
+	wait(page, "Esc puts it back", isBack)
+	wait(mirror, "the presenter's picture puts it back", isBack)
+	select {
+	case <-sh.quit:
+		t.Fatal("Esc ended the show, with a window pulled forward")
+	default:
+	}
+	// f pulls forward what the step is about, and going on puts it back.
+	if err := page.Keyboard().Press("f"); err != nil {
+		t.Fatal(err)
+	}
+	wait(page, "f pulls it forward", isForward)
+	if got, _ := page.Evaluate(`() => [...document.querySelectorAll('#stage > .forward > .surface')].map((s) => s.className).join()`); got != "surface surface-api" {
+		t.Errorf("f pulled forward %v, want the API call's window", got)
+	}
+	say("forward")
+	wait(page, "going on puts it back", isBack)
+
+	// The selection's beat: all the rows, which scroll down and across.
+	const rows = `#stage .surfaces > .surface-table .tb-body`
+	wait(page, "the rows show", `() => { const el = document.querySelector('`+rows+`'); return !!el && !el.closest('[hidden]') && el.querySelectorAll('tbody tr').length === 30 && getComputedStyle(el.querySelector('tbody tr:last-child')).opacity === '1'; }`)
+	shot("5-table")
+	if r := part(page, rows); r["scrolls"] != true || num(r["all"]) < 100 || !strings.Contains(r["more"].(string), "down") {
+		t.Errorf("the rows, where they stand: scrolls %v, more %q, %v to scroll", r["scrolls"], r["more"], r["all"])
+	}
+	count := part(page, `#stage .surfaces > .surface-table .tb-ask`)
+	if err := page.Mouse().Click(num(count["x"]), num(count["y"])); err != nil {
+		t.Fatal(err)
+	}
+	wait(page, "the click pulls the table forward", isForward)
+	shot("6-table-forward")
+	if r := part(page, `#stage > .forward > .surface-table .tb-body`); num(r["h"]) < 380 {
+		t.Errorf("pulled forward, the rows are %v high", r["h"])
+	}
+	// The down arrow scrolls it there.
+	if err := page.Keyboard().Press("ArrowDown"); err != nil {
+		t.Fatal(err)
+	}
+	wait(page, "the down arrow scrolls what is forward", `() => document.querySelector('#stage > .forward > .surface-table .tb-body').scrollTop > 30`)
+	// A click beside it puts it back.
+	if err := page.Mouse().Click(12, 300); err != nil {
+		t.Fatal(err)
+	}
+	wait(page, "a click beside it puts it back", isBack)
+	// The diagram comes forward too, larger than where it stands.
+	small := part(page, `#stage .surfaces > .surface-diagram .grid`)
+	if err := page.Mouse().Click(num(small["x"]), num(small["y"])); err != nil {
+		t.Fatal(err)
+	}
+	wait(page, "the click pulls the diagram forward", isForward)
+	shot("7-diagram-forward")
+	if large := part(page, `#stage > .forward > .surface-diagram .grid`); num(large["w"]) < 1.3*num(small["w"]) {
+		t.Errorf("pulled forward, the diagram is %v wide, and %v where it stands", large["w"], small["w"])
+	}
+	if err := page.Keyboard().Press("f"); err != nil {
+		t.Fatal(err)
+	}
+	wait(page, "f puts it back", isBack)
+	for _, p := range []playwright.Page{page, mirror} {
+		if said, _ := p.Evaluate(`() => (window.__axxErrors || []).join('; ')`); said != "" {
+			t.Errorf("the show's page: %v", said)
+		}
+	}
+}
+
+// Before an audience every window has everything of what it shows, and the
+// picture is still the video's: each window is where and as large as a
+// video has it, with the same lines showing, until someone scrolls it. What
+// a window has more than it shows is there to scroll to, and pulled forward
+// it is as large as the picture.
+func TestAShowsPictureIsTheVideosUntilItIsScrolled(t *testing.T) {
+	const feature = `Feature: f
+  Scenario: s
+    # demo: The shop registers a parcel.
+    When a POST request to /api/parcels
+    # demo: The service says so in its log,
+    Then the parcels log has an entry matching 'registered reference=PX-1'
+    # demo: its trace shows where the time went,
+    And the "store parcel" span is a child of the "POST /api/parcels" span
+    # demo: and the depots hear of it.
+    And the parcel-events topic has the events
+    # demo: [show terminal] The whole run is one command.
+    When the axx command is run with "run"
+    # demo: [show editor] And this is its feature file.
+    Then the parcels.feature file in the project folder contains "Feature:"
+`
+	var events, logs, spans, printed, file []string
+	for i := 1; i <= 40; i++ {
+		events = append(events, fmt.Sprintf(`{"at":"2026-11-%02dT10:15:00Z","kind":"SCANNED","depot":"depot-%02d"}`, i%28+1, i))
+		logs = append(logs, fmt.Sprintf("10:00:%02d DEBUG address checked postcode=101%02d attempt=%d", i, i, i))
+		spans = append(spans, fmt.Sprintf(`{"id":"s%d","parent":"a","name":"check %d","service":"parcels-api","start":%d,"duration":2}`, i, i, i))
+		printed = append(printed, fmt.Sprintf("  ✓ scenario %d passed in %d ms", i, 100+i))
+		file = append(file, fmt.Sprintf("    And the response body has reference %d", i))
+	}
+	logs[29] = "10:00:30 INFO parcel registered reference=PX-1 took=18ms"
+	body := `{"reference":"PX-1","events":[` + strings.Join(events, ",") + `],"last":"event-40"}`
+	take := &Take{
+		Version: TakeVersion, Feature: "f.demo.feature", Scenario: "s", Line: 2, Passed: true,
+		Peers: []Peer{{"parcels", "service"}, {"trace", "trace"}, {"parcel-events", "topic"}, {"axx", "command"}, {"project", "folder"}},
+		Steps: []TakeStep{
+			{Keyword: "When", Text: "a POST request to /api/parcels", Line: 4, Pack: "rest", Status: "passed", End: 0.1, Exchanges: []core.Exchange{
+				{Peer: "parcels", Kind: "service", Address: "http://localhost:8080", Sent: &core.Message{Title: "POST /api/parcels", MediaType: "application/json", Body: body}, Seen: &core.Message{Title: "201 Created", MediaType: "application/json", Body: body}},
+			}},
+			{Keyword: "Then", Text: "the parcels log has an entry matching 'registered reference=PX-1'", Line: 6, Pack: "logs", Status: "passed", Start: 0.1, End: 0.2, Exchanges: []core.Exchange{{
+				Peer: "parcels", Kind: "log", Sent: &core.Message{Title: "entry matching registered reference=PX-1"},
+				Seen: &core.Message{Title: logs[29], MediaType: "text/plain", Body: strings.Join(logs, "\n")},
+			}}},
+			{Keyword: "And", Text: `the "store parcel" span is a child of the "POST /api/parcels" span`, Line: 8, Pack: "otel", Status: "passed", Start: 0.2, End: 0.3, Exchanges: []core.Exchange{{
+				Peer: "trace", Kind: "trace", Sent: &core.Message{Title: `"store parcel" is a child of "POST /api/parcels"`},
+				Seen: &core.Message{Title: "store parcel (parcels-api, 8ms)", MediaType: "application/json", Body: `[{"id":"a","name":"POST /api/parcels","service":"parcels-api","status":"OK","start":0,"duration":60},` + strings.Join(spans, ",") + `,{"id":"b","parent":"a","name":"store parcel","service":"parcels-api","start":45,"duration":7.5,"about":true}]`},
+			}}},
+			{Keyword: "And", Text: "the parcel-events topic has the events", Line: 10, Pack: "kafka", Status: "passed", Start: 0.3, End: 0.4, Exchanges: []core.Exchange{
+				{Peer: "parcel-events", Kind: "topic", Seen: &core.Message{Title: "key PX-1, partition 0, offset 6", MediaType: "application/json", Body: body}},
+			}},
+			{Keyword: "When", Text: `the axx command is run with "run"`, Line: 12, Pack: "cli", Status: "passed", Start: 0.4, End: 0.5, Exchanges: []core.Exchange{{
+				Peer: "axx", Kind: "command", Sent: &core.Message{Title: "axx run"},
+				Seen: &core.Message{Title: "exit code 0", MediaType: "text/plain", Body: strings.Join(printed, "\n")},
+			}}},
+			{Keyword: "Then", Text: `the parcels.feature file in the project folder contains "Feature:"`, Line: 14, Pack: "files", Status: "passed", Start: 0.5, End: 0.6, Exchanges: []core.Exchange{{
+				Peer: "project", Kind: "folder", Sent: &core.Message{Title: "read parcels.feature"},
+				Seen: &core.Message{Title: "features/parcels.feature", MediaType: "text/plain", Body: "Feature: Parcels\n\n  Scenario: A shop registers a parcel\n    When a POST request to /api/parcels\n" + strings.Join(file, "\n")},
+			}}},
+		},
+	}
+	script, err := ParseScript("f.demo.feature", []byte(feature), Settings{}.known())
+	if err != nil || len(script.Problems) > 0 {
+		t.Fatal(err, script.Problems)
+	}
+	tl := CutWith(take, script, DefaultPace, Settings{}.style())
+	video, err := openStudio(context.Background(), t.TempDir(), Settings{}, &Staged{Take: take, Timeline: tl})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer video.close()
+	live := &Live{Mode: "recorded", Entered: len(tl.Beats), Beats: []string{}}
+	show, err := openStudio(context.Background(), t.TempDir(), Settings{}, &Staged{Take: take, Timeline: tl, Live: live, Mark: "recorded"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer show.close()
+	// The windows of a moment: where each is, and the lines that show in
+	// it, as far as it is made of lines; in a show, also how much each of
+	// its parts that scroll has to scroll to. A show's page plays in its own
+	// time: the moment is asked for and read in one go.
+	const windows = `([t, pull]) => {
+		axxStage.view(pull ? { name: pull, m: 1 } : null);
+		axxStage.seek(t);
+		const out = {};
+		const from = pull ? '#stage > .forward > .surface' : '#stage .surfaces > .surface';
+		for (const s of document.querySelectorAll(from)) {
+			const pane = s.querySelector('.pane');
+			if (s.hidden || !pane || pane.hidden || getComputedStyle(s).opacity < 0.5 || s.dataset.stands === 'aside') continue;
+			const r = pane.getBoundingClientRect();
+			const within = (el, box) => { const q = el.getBoundingClientRect(), b = box.getBoundingClientRect(); return q.height > 0 && q.top + q.height / 2 > b.top && q.top + q.height / 2 < b.bottom; };
+			const lines = [...pane.querySelectorAll('.lg-line, .tr-span, .ed-line, .t-line')].filter((l) => within(l, l.closest('[data-scroll]') || pane)).map((l) => l.textContent);
+			const plain = pane.querySelector('.term-lines');
+			const parts = [...pane.querySelectorAll('[data-scroll]')].filter((p) => !p.hidden && p.clientHeight > 0);
+			out[[...s.classList].find((c) => c.startsWith('surface-')).slice(8)] = {
+				x: r.left, y: r.top, w: r.width, h: r.height,
+				lines: lines.length || !plain ? lines : plain.textContent.split('\n'),
+				parts: parts.length, more: parts.reduce((sum, p) => sum + p.scrollHeight - p.clientHeight, 0),
+			};
+		}
+		return { windows: out, errors: (window.__axxErrors || []).join('; ') };
+	}`
+	type window struct {
+		X, Y, W, H float64
+		Lines      []string
+		Parts      int
+		More       float64
+	}
+	read := func(s *studio, at float64, pull string) map[string]window {
+		t.Helper()
+		got, err := s.page.Evaluate(windows, []any{at, pull})
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, _ := json.Marshal(got)
+		var out struct {
+			Windows map[string]window `json:"windows"`
+			Errors  string            `json:"errors"`
+		}
+		if err := json.Unmarshal(raw, &out); err != nil {
+			t.Fatal(err)
+		}
+		if out.Errors != "" {
+			t.Fatalf("the stage at %.2f: %s", at, out.Errors)
+		}
+		return out.Windows
+	}
+	// What each step shows, and whether that has more than its room.
+	want := []string{"api", "logs", "trace", "queue", "terminal", "editor"}
+	n := 0
+	for _, seg := range tl.Segments {
+		if seg.Kind != "step" {
+			continue
+		}
+		name := want[seg.Step]
+		at := seg.End - 0.01
+		in, on := read(video, at, "")[name], read(show, at, "")[name]
+		if in.W == 0 || on.W == 0 {
+			t.Fatalf("step %d: the %s window shows in the video (%v) and in the show (%v)", seg.Step, name, in.W > 0, on.W > 0)
+		}
+		n++
+		if math.Abs(in.X-on.X) > 1.5 || math.Abs(in.Y-on.Y) > 1.5 || math.Abs(in.W-on.W) > 1.5 || math.Abs(in.H-on.H) > 1.5 {
+			t.Errorf("the %s window is at %.0f,%.0f and %.0f by %.0f in a video, and at %.0f,%.0f and %.0f by %.0f in a show", name, in.X, in.Y, in.W, in.H, on.X, on.Y, on.W, on.H)
+		}
+		// The lines a video shows are the ones a show shows first: the
+		// last of them, where the window is a terminal, whose lines stand
+		// at its bottom.
+		if len(in.Lines) > 0 {
+			same := len(on.Lines) > 0 && len(on.Lines) <= len(in.Lines)+1
+			for i := 0; same && i < min(len(in.Lines), len(on.Lines)); i++ {
+				a, b := in.Lines[i], on.Lines[i]
+				if name == "terminal" {
+					a, b = in.Lines[len(in.Lines)-1-i], on.Lines[len(on.Lines)-1-i]
+				}
+				same = strings.TrimSpace(a) == strings.TrimSpace(b)
+			}
+			// A terminal's first lines are cut off where they do not all fit.
+			if !same || name != "terminal" && math.Abs(float64(len(in.Lines)-len(on.Lines))) > 1 {
+				t.Errorf("the %s window shows, in a video, %d lines:\n%s\nand in a show %d:\n%s", name, len(in.Lines), strings.Join(in.Lines, "\n"), len(on.Lines), strings.Join(on.Lines, "\n"))
+			}
+		}
+		if in.Parts != 0 || on.Parts == 0 || on.More < 50 {
+			t.Errorf("the %s window: %d parts scroll in a video; in a show %d, with %.0f more than they show", name, in.Parts, on.Parts, on.More)
+		}
+		// Pulled forward it is as large as the picture.
+		if f := read(show, at, name)[name]; f.W < 0.7*1280 || f.H < 0.55*720 || f.Parts == 0 {
+			t.Errorf("pulled forward, the %s window is %.0f by %.0f, with %d parts that scroll", name, f.W, f.H, f.Parts)
+		}
+		if dir := os.Getenv("AXX_DEMO_SHOTS"); dir != "" {
+			// A show's page draws in its own time: for a picture of a moment
+			// it is kept from drawing another.
+			if _, err := show.page.Evaluate(`() => { window.requestAnimationFrame = () => 0; }`); err != nil {
+				t.Fatal(err)
+			}
+			for k, s := range map[string]*studio{"video": video, "show": show} {
+				if _, err := s.page.Evaluate(windows, []any{at, ""}); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := s.page.Screenshot(playwright.PageScreenshotOptions{Path: playwright.String(filepath.Join(dir, fmt.Sprintf("every-%d-%s-%s.png", seg.Step, name, k)))}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if _, err := show.page.Evaluate(windows, []any{at, name}); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := show.page.Screenshot(playwright.PageScreenshotOptions{Path: playwright.String(filepath.Join(dir, fmt.Sprintf("every-%d-%s-forward.png", seg.Step, name)))}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if n != len(want) {
+		t.Errorf("%d of the %d steps showed their window", n, len(want))
+	}
+}
+
+// In a look without a camera, and on a light stage, a show's windows scroll
+// and come forward as in any: what came back under the diagram has all of
+// its body, and a click pulls the diagram forward with it.
+func TestAFlatLightShowScrollsAndComesForward(t *testing.T) {
+	script, err := ParseScript("features/hold.demo.feature", []byte(holdFeature), Known{})
+	if err != nil || len(script.Problems) > 0 {
+		t.Fatal(err, script.Problems)
+	}
+	var st Settings
+	st.Look, st.Theme.Mode = LookFlat, "light"
+	take := longTake()
+	tl := CutWith(take, script, DefaultPace, st.style())
+	live := &Live{Mode: "recorded", Entered: len(tl.Beats), Beats: []string{}}
+	s, err := openStudio(context.Background(), t.TempDir(), st, &Staged{Take: take, Timeline: tl, Theme: st.Theme, Live: live})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.close()
+	var request Segment
+	for _, seg := range tl.Segments {
+		if seg.Kind == "step" && seg.Step == 2 {
+			request = seg
+		}
+	}
+	// The moment the request's answer shows, before the mock's call does:
+	// asked for and read in one go, as a show's page plays in its own time.
+	at := request.Start + (request.End-request.Start)*0.45
+	got, err := s.page.Evaluate(`([t, pull]) => {
+		window.requestAnimationFrame = () => 0;
+		axxStage.view(pull ? { name: 'diagram', m: 1 } : null);
+		axxStage.seek(t);
+		const pre = document.querySelector((pull ? '#stage > .forward' : '#stage .surfaces') + ' .msg.seen.on pre');
+		const forward = document.querySelector('#stage > .forward');
+		return { look: document.getElementById('stage').dataset.look, mode: document.documentElement.dataset.mode, scrolls: !!pre && pre.dataset.scroll !== undefined, whole: !!pre && pre.innerText.includes('"last": "event-30"'), more: pre ? pre.scrollHeight - pre.clientHeight : 0, high: pre ? pre.getBoundingClientRect().height : 0, forward: !forward.hidden, errors: (window.__axxErrors || []).join('; ') };
+	}`, []any{at, false})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := got.(map[string]any)
+	if m["look"] != "flat" || m["mode"] != "light" || m["scrolls"] != true || m["whole"] != true || m["forward"] != false || m["errors"] != "" {
+		t.Fatalf("what came back, under the diagram: %v", m)
+	}
+	if dir := os.Getenv("AXX_DEMO_SHOTS"); dir != "" {
+		if _, err := s.page.Screenshot(playwright.PageScreenshotOptions{Path: playwright.String(filepath.Join(dir, "flat-1-stands.png"))}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err = s.page.Evaluate(`([t]) => {
+		axxStage.view({ name: 'diagram', m: 1 });
+		axxStage.seek(t);
+		const pre = document.querySelector('#stage > .forward .msg.seen.on pre');
+		return { scrolls: !!pre && pre.dataset.scroll !== undefined, high: pre ? pre.getBoundingClientRect().height : 0, forward: !document.querySelector('#stage > .forward').hidden, errors: (window.__axxErrors || []).join('; ') };
+	}`, []any{at})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := got.(map[string]any)
+	high := func(v any) float64 {
+		switch n := v.(type) {
+		case int:
+			return float64(n)
+		case float64:
+			return n
+		}
+		return -1
+	}
+	if f["forward"] != true || f["scrolls"] != true || f["errors"] != "" || high(f["high"]) < high(m["high"]) {
+		t.Errorf("pulled forward, what came back is %v high (%v where it stands): %v", f["high"], m["high"], f)
+	}
+	if dir := os.Getenv("AXX_DEMO_SHOTS"); dir != "" {
+		if _, err := s.page.Screenshot(playwright.PageScreenshotOptions{Path: playwright.String(filepath.Join(dir, "flat-2-forward.png"))}); err != nil {
+			t.Fatal(err)
+		}
+	}
+}

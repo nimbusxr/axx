@@ -107,6 +107,10 @@ html, body { margin: 0; height: 100%; background: var(--background); color: var(
 .msg.sent .title { color: var(--sent); }
 .msg.seen .title { color: var(--seen); }
 .msg.seen.failed .title { color: var(--failed); }
+/* Before an audience a message has all of its body, which scrolls in what
+   the message has left for it. */
+.msg:has(> pre[data-scroll]) { display: flex; flex-direction: column; }
+.msg > pre[data-scroll] { flex: 1 1 auto; min-height: 0; }
 .msg pre { margin: 0.9vmin 0 0; font-family: var(--font); font-size: 1.55vmin; line-height: 1.35; color: var(--text); opacity: 0.85; white-space: pre; overflow: hidden; }
 
 /* The step the picture is of, in the feature's words: at the top, away from
@@ -367,3 +371,42 @@ html, body { margin: 0; height: 100%; background: var(--background); color: var(
 .face-live video, .face-live img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .face-live[data-from="camera"] img, .face-live:not([data-from="camera"]) video { display: none; }
 .face-live:not([data-from]) img:not([src]) { visibility: hidden; }
+/* Before an audience a window has everything of what it shows, in parts
+   that scroll (stage.js, scrolls): no bar, and where a part has more than it
+   shows, below or at its right, it fades out (data-more), so that the
+   picture is the video's until someone scrolls it. Scrolled, it fades out
+   at its top too; where its scene put it past its start, what it has above
+   shows only in the room the part has over its first line (--over: a
+   scene's stylesheet says how much that is). */
+#stage [data-scroll] { overflow: auto; overscroll-behavior: contain; scrollbar-width: none; --more: 2.6vmin;
+	-webkit-mask-image: linear-gradient(to right, #000 calc(100% - var(--more-right, 0px)), transparent 100%), linear-gradient(to bottom, transparent 0, #000 var(--more-up, 0px), #000 calc(100% - var(--more-down, 0px)), transparent 100%);
+	mask-image: linear-gradient(to right, #000 calc(100% - var(--more-right, 0px)), transparent 100%), linear-gradient(to bottom, transparent 0, #000 var(--more-up, 0px), #000 calc(100% - var(--more-down, 0px)), transparent 100%);
+	-webkit-mask-composite: source-in; mask-composite: intersect; }
+#stage .surfaces [data-scroll]::-webkit-scrollbar { display: none; }
+#stage [data-scroll][data-more~="over"] { --more-up: var(--over, 0px); }
+#stage [data-scroll][data-more~="up"] { --more-up: max(var(--over, 0px), 1.8vmin); }
+#stage [data-scroll][data-more~="down"] { --more-down: var(--more); }
+#stage [data-scroll][data-more~="right"] { --more-right: calc(var(--more) * 2); }
+/* A surface the presenter pulled forward (stage.js, forward): the same
+   scene in a room as large as the picture, over the rest, which is dimmed
+   as it comes (--come). A window fills the room, with letters a little
+   larger than where it stood (--forward-zoom), to be read from the back of
+   a room; its parts that scroll have a thin bar. */
+#stage > .forward { position: absolute; inset: 0; z-index: 20; --forward-zoom: 1.2; }
+.forward-scrim { position: absolute; inset: 0; cursor: zoom-out; background: rgba(6, 6, 8, calc(var(--come, 1) * 0.86)); -webkit-backdrop-filter: blur(calc(var(--come, 1) * 1vmin)); backdrop-filter: blur(calc(var(--come, 1) * 1vmin)); }
+:root[data-mode="light"] .forward-scrim { background: color-mix(in srgb, var(--background) calc(var(--come, 1) * 92%), transparent); }
+.forward-back { position: absolute; top: 1.2vmin; right: 1.6vmin; width: 3.2vmin; height: 3.2vmin; display: flex; align-items: center; justify-content: center; border-radius: 50%; font-family: var(--text-font); font-size: 2.2vmin; font-weight: 400; line-height: 1; color: var(--muted); cursor: pointer; opacity: calc(var(--come, 1) * 0.8); }
+.forward-back:hover { color: var(--text); background: color-mix(in srgb, var(--text) 12%, transparent); }
+#stage > .forward > .surface { position: absolute; left: 5vw; right: 5vw; top: 5.5vmin; bottom: 5.5vmin; width: auto; height: auto; flex: none; overflow: visible; transform-origin: 50% 50%; }
+#stage > .forward > .surface > .pane { zoom: var(--forward-zoom); width: 100%; max-width: none; height: 100%; max-height: none; margin: 0; }
+/* The diagram, pulled forward, is as large as the picture has room. */
+#stage > .forward > .surface-diagram .maps { font-size: min(4vmin, calc(72vmin / var(--rows, 9) / 1.17), calc(165vmin / var(--cols, 80) / 0.61)); }
+/* Without a camera it has what was sent and what came back under it: the
+   map leaves them their room, which is more than where it stands. */
+#stage[data-look="flat"] > .forward > .surface-diagram .maps { font-size: min(3.2vmin, calc(42vmin / var(--rows, 9) / 1.17), calc(165vmin / var(--cols, 80) / 0.61)); }
+#stage > .forward > .surface-diagram .messages { max-width: none; height: 38vmin; }
+#stage > .forward > .surface-diagram { box-shadow: none !important; }
+#stage[data-look="set"] > .forward > .surface-diagram, #stage[data-look="layers"] > .forward > .surface-diagram { box-shadow: 0 2vmin 6vmin rgba(0, 0, 0, 0.45) !important; }
+#stage > .forward [data-scroll] { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--muted) 55%, transparent) transparent; }
+/* What a click pulls forward says so under the pointer. */
+body[data-show] #stage .surfaces > .surface > * { cursor: zoom-in; }

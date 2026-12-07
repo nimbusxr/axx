@@ -88,9 +88,11 @@
 				const how = about.sent ? (about.read ? 'published, and found on the ' + s.kind : 'published') : 'found on the ' + s.kind;
 				el.querySelector('.qu-about').innerHTML = '<b>' + escape(about.key) + '</b>' + about.where.map((w) => '<span>' + escape(w) + '</span>').join('') +
 					'<em class="' + (about.read ? 'read' : 'sent') + '">' + escape(how) + '</em>';
-				const body = pretty(about.message, lines, 76);
+				// Before an audience the payload is all there, and scrolls.
+				const whole = axxStage.whole(el), cut = pretty(about.message, lines, 76), body = whole ? pretty(about.message, Infinity, Infinity) : cut;
 				el.querySelector('.qu-body').innerHTML = colour(body, languageOf('', about.message.mediaType, body));
 				el.querySelector('.qu-body').hidden = !body;
+				if (whole && body) axxStage.scrolls(el.querySelector('.qu-body'), cut.split('\n').length);
 			}
 			el.querySelector('.qu-count').classList.toggle('failed', !!about.failed);
 			// A record comes onto the lane from its end, and one that is read

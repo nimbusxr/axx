@@ -69,8 +69,13 @@
 				// than room.
 				const at = found.indexOf(true), from = Math.max(0, Math.min(at - (room - 2), lines.length - room));
 				const colored = seen ? colourLines(lines.join('\n'), 'log') : [];
-				el.querySelector('.lg-lines').innerHTML = lines.slice(from, from + room).map((_, i) =>
-					'<div class="lg-line' + (found[from + i] ? ' found' : '') + '"><i></i><span>' + (colored[from + i] || ' ') + '</span></div>').join('');
+				// Before an audience all of the log's lines are there, and
+				// scroll: it shows the same ones first.
+				const whole = axxStage.whole(el), first = whole ? 0 : from, list = el.querySelector('.lg-lines');
+				list.innerHTML = lines.slice(first, whole ? lines.length : from + room).map((_, i) =>
+					'<div class="lg-line' + (found[first + i] ? ' found' : '') + '"><i></i><span>' + (colored[first + i] || ' ') + '</span></div>').join('');
+				list.dataset.from = String(from - first);
+				if (whole) axxStage.scrolls(list, room, list.children[from] || null);
 				el.querySelector('.lg-count').textContent = seen ? (found.every(Boolean) && lines.length > 1 ? seen.title : 'found') : '';
 			}
 			el.querySelector('.lg-count').classList.toggle('failed', s.failed);
@@ -79,9 +84,11 @@
 			// The window comes as what was searched for does, the log's lines as
 			// they were read, and the entry is marked last.
 			win.style.cssText = s.sentIn < 0.999 ? 'opacity:' + s.sentIn.toFixed(3) + ';transform:translateY(' + ((1 - s.sentIn) * 3.2).toFixed(3) + 'vmin)' : '';
-			const lines = el.querySelectorAll('.lg-line');
+			// The lines that show first come one after another; those above
+			// them are there with the first, and those under them with the last.
+			const lines = el.querySelectorAll('.lg-line'), from = Number(el.querySelector('.lg-lines').dataset.from) || 0, count = Math.min(lines.length - from, room);
 			lines.forEach((line, i) => {
-				const come = clamp(s.seenIn * (lines.length + 2) - i), marked = clamp(s.seenIn * 3 - 2);
+				const come = clamp(s.seenIn * (count + 2) - Math.max(0, Math.min(i - from, count - 1))), marked = clamp(s.seenIn * 3 - 2);
 				line.style.cssText = (come < 0.999 ? 'opacity:' + come.toFixed(3) + ';' : '') + (line.classList.contains('found') ? '--found:' + marked.toFixed(3) : '');
 			});
 		},

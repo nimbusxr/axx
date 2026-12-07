@@ -741,7 +741,9 @@
 		const key = where + '|' + m.title + '|' + (m.body || '').length;
 		if (el.dataset.key === key) return;
 		el.dataset.key = key;
-		const body = pretty(m);
+		// Before an audience it has all of its body, and scrolls.
+		const whole = axxStage.whole(el.closest('.surface')), body = whole ? axxStage.pretty(m, Infinity, Infinity) : pretty(m);
 		el.innerHTML = '<div class="where">' + esc(where) + '</div><div class="title">' + esc(m.title) + '</div>' + (body ? '<pre>' + axxStage.colour(body, axxStage.languageOf('', m.mediaType, body)) + '</pre>' : '');
+		if (whole && body) axxStage.scrolls(el.querySelector('pre'));
 	}
 })();

@@ -21,6 +21,11 @@
 .tb-grid .tb-no { padding-right: 0.4vmin; text-align: right; color: var(--muted); opacity: 0.6; }
 .tb-grid td.tb-null { color: var(--muted); font-style: italic; }
 .tb-grid td.tb-json { color: var(--muted); }
+/* Where the rows scroll (before an audience), the columns' names stay over
+   them, and the rows go under the names whole. */
+.tb-body[data-scroll] .tb-grid th { position: sticky; top: 0; z-index: 1; }
+.tb-body[data-scroll] .tb-grid th.tb-no { opacity: 1; }
+#stage .tb-body[data-scroll][data-more] { --more-up: 0px; }
 /* What is left of the window's width, after the last column. */
 .tb-grid .tb-rest { width: 100%; padding: 0; }
 /* What it was asked for, where the row has it: the color the value has in

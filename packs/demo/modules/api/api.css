@@ -20,6 +20,10 @@
 .ap-pane h6 { margin: 0 0 0.9vmin; font-family: var(--text-font); font-size: 1.4vmin; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
 .ap-pane pre { margin: 0; font-family: var(--font); font-size: 1.7vmin; line-height: 1.4; color: var(--text); white-space: pre; overflow: hidden; -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 5vmin), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 5vmin), transparent); }
 .ap-none { color: var(--muted); font-style: italic; }
+/* Pulled forward, the two sides have the window's height, and each scrolls. */
+.surface-api[data-forward] .ap-panes { flex: 1 1 auto; min-height: 0; }
+.surface-api[data-forward] .ap-pane { display: flex; flex-direction: column; min-height: 0; }
+.surface-api[data-forward] .ap-pane pre { flex: 1 1 auto; min-height: 0; }
 /* With the diagram it stands right under it, as wide as it, and smaller. */
 .surface-api[data-with] { justify-content: flex-start; }
 .surface-api[data-with] .ap { max-width: none; }

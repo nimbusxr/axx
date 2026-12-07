@@ -40,6 +40,9 @@ nothing there. When a step fails, the audience sees nothing of it until you
 say what to do, on the presenter's page or with a key: try the step once more
 (r), play on from the last take (t), with "recorded" in a corner, or start
 again from the top (0). --recorded shows the last take and runs nothing.
+A window of the show holds everything of what it shows: it scrolls where it
+stands, and a click on a surface (or f, for what the step is about) pulls it
+forward, as large as the picture; Esc puts it back.
 
 The video and the take are in .axx/demo, in a folder named after the file.`,
 		MinArgs: 1, MaxArgs: 1,

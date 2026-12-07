@@ -5,6 +5,11 @@
 .term-body { flex: 1; min-height: 0; display: flex; align-items: flex-end; overflow: hidden; }
 .term-lines { width: 100%; margin: 0; padding: 1.8vmin 2.2vmin; font-family: var(--font); font-size: 1.9vmin; line-height: 1.45; color: var(--text); white-space: pre-wrap; word-break: break-all; }
 #stage .surface[data-slot="half"] .term-lines { font-size: 1.45vmin; }
+/* Before an audience it has every line, a line each, and scrolls back: the
+   lines still stand at the bottom of a window they do not fill. */
+.term-body[data-scroll] { flex-direction: column; align-items: stretch; padding: 1.8vmin 0; --over: 1.8vmin; }
+.term-body[data-scroll] .term-lines { margin-top: auto; flex: none; padding-top: 0; padding-bottom: 0; }
+.term-lines .t-line { display: block; min-height: 1lh; }
 .t-prompt { color: var(--mark); font-weight: 600; }
 .t-command { color: var(--text); }
 .t-remark { color: var(--muted); }
@@ -17,3 +22,7 @@
 .term.dense .term-lines { font-size: 1.5vmin; line-height: 1.34; }
 .term.dense { max-height: 72vmin; }
 .t-cursor { display: inline-block; width: 1ch; background: var(--accent); }
+/* Pulled forward, its letters are as large as ever, however long the last
+   thing printed is: it scrolls. */
+.surface-terminal[data-forward] .term.dense .term-lines { font-size: 1.7vmin; line-height: 1.45; }
+.surface-terminal[data-forward] .term-lines { font-size: 1.7vmin; }

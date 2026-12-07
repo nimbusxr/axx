@@ -6,6 +6,13 @@
 .ed-body { flex: 1; min-height: 0; overflow: hidden; padding: 1.4vmin 0; }
 .ed-lines { font-family: var(--font); font-size: min(1.9vmin, calc(60vmin / var(--lines, 24) / 1.5)); line-height: 1.5; color: var(--text); white-space: pre; }
 .ed-line { display: flex; }
+/* Before an audience it has the whole file, and scrolls, down and across: a
+   line is as long as it is. */
+.ed-lines[data-scroll] .ed-line { min-width: max-content; }
+.ed-lines[data-scroll] .ed-code { flex: none; overflow: visible; padding-right: 2vmin; }
+/* Pulled forward, the lines have the window's height. */
+.surface-editor[data-forward] .ed-body { display: flex; flex-direction: column; }
+.surface-editor[data-forward] .ed-lines { flex: 1 1 auto; min-height: 0; }
 .ed-no { flex: none; padding: 0 1.8vmin 0 2vmin; color: var(--muted); opacity: 0.55; text-align: right; user-select: none; }
 .ed-code { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .e-keyword { color: var(--e-keyword); font-weight: 700; }
@@ -21,3 +28,5 @@
 .e-cue-mark { color: var(--mark); font-weight: 600; }
 .e-cue { color: var(--e-cue); }
 .e-direction { color: var(--e-direction); font-weight: 600; }
+/* There its letters are as large as any window's: a long file scrolls. */
+.surface-editor[data-forward] .ed-lines { font-size: 1.7vmin; }

@@ -101,8 +101,15 @@
 				const pages = Math.ceil(lines.length / fits);
 				first = Math.min(lines.length - fits, fits * Math.max(0, Math.min(pages - 1, Math.floor((state.t - since) / page))));
 			}
-			el.querySelector('.ed-lines').innerHTML = lines.slice(first, first + fits).map((html, i) =>
-				'<div class="ed-line"><span class="ed-no">' + String(first + i + 1).padStart(width, ' ') + '</span><span class="ed-code">' + (html || ' ') + '</span></div>').join('');
+			const list = el.querySelector('.ed-lines');
+			const line = (html, n) => '<div class="ed-line"><span class="ed-no">' + String(n + 1).padStart(width, ' ') + '</span><span class="ed-code">' + (html || ' ') + '</span></div>';
+			if (!axxStage.whole(el)) { list.innerHTML = lines.slice(first, first + fits).map((html, i) => line(html, first + i)).join(''); return; }
+			// Before an audience the editor has the whole file, and scrolls: it
+			// shows the lines the video shows each time those are others, and
+			// stays where it is scrolled to until then.
+			const key = name + '|' + file.seen.body.length;
+			if (el._file !== key) { el._file = key; el._first = -1; list.innerHTML = lines.map(line).join(''); }
+			if (el._first !== first) { el._first = first; axxStage.scrolls(list, fits, list.children[first] || null); }
 		},
 	});
 })();

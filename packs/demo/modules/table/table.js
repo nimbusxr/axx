@@ -44,8 +44,9 @@
 		}
 	}
 
-	// A value as a cell shows it, and what it is.
-	function cell(v) {
+	// A value as a cell shows it, and what it is: in so many letters, more
+	// where the table has everything of its rows (whole).
+	function cell(v, most = 40) {
 		if (v === null || v === undefined) return { is: 'null', text: 'null' };
 		if (typeof v === 'number') return { is: 'number', text: String(v) };
 		if (typeof v === 'boolean') return { is: 'bool', text: String(v) };
@@ -53,7 +54,7 @@
 		// What is no text (a picture's bytes) is not shown as one.
 		if (/[\u0000-\u0008\u000e-\u001f�]/.test(text)) return { is: 'null', text: 'bytes' };
 		const line = text.replace(/\s+/g, ' ');
-		return { is: typeof v === 'string' ? 'text' : 'json', text: line.length > 40 ? line.slice(0, 39) + '…' : line };
+		return { is: typeof v === 'string' ? 'text' : 'json', text: line.length > most ? line.slice(0, most - 1) + '…' : line };
 	}
 
 	// What was asked, with the colors of what it is made of, and the columns
@@ -102,14 +103,18 @@
 				const columns = [...new Set(rows.flatMap((r) => Object.keys(r)))];
 				const by = (c) => (ask.by.includes(c) ? ' tb-by' : '');
 				el.querySelector('thead').innerHTML = columns.length ? '<tr><th class="tb-no"></th>' + columns.map((c) => '<th>' + escape(c) + '</th>').join('') + '<th class="tb-rest"></th></tr>' : '';
+				// Before an audience a cell has more of its value, and the rows
+				// scroll, down and across.
+				const whole = axxStage.whole(el);
 				let body = rows.map((r, i) => '<tr><td class="tb-no">' + (i + 1) + '</td>' + columns.map((c) => {
-					const v = cell(r[c]);
+					const v = cell(r[c], whole ? 240 : 40);
 					return '<td class="tb-' + v.is + by(c) + '">' + escape(v.text) + '</td>';
 				}).join('') + '<td class="tb-rest"></td></tr>').join('');
 				// More came back than the take has: it says how many.
 				const all = /^(\d+) /.exec(s.seen ? x.seen.title : '');
 				if (all && Number(all[1]) > rows.length && rows.length) body += '<tr class="tb-more"><td class="tb-no">…</td><td colspan="' + (columns.length + 1) + '">' + (Number(all[1]) - rows.length) + ' more</td></tr>';
 				el.querySelector('tbody').innerHTML = body;
+				if (whole) axxStage.scrolls(el.querySelector('.tb-body'));
 			}
 			const count = el.querySelector('.tb-count');
 			count.textContent = s.seen ? x.seen.title : '';

@@ -80,7 +80,9 @@
 				const all = seen ? spansOf(seen) : [];
 				// The first span the step is about is among those shown.
 				const at = Math.max(0, all.findIndex((sp) => sp.about)), from = Math.max(0, Math.min(at - (room - 2), all.length - room));
-				const spans = all.slice(from, from + room);
+				// Before an audience all of the trace's spans are there, and
+				// scroll: it shows the same ones first.
+				const whole = axxStage.whole(el), spans = whole ? all : all.slice(from, from + room);
 				const end = Math.max(1e-6, ...all.map((sp) => sp.start + sp.duration));
 				el.querySelector('.tr-spans').innerHTML = spans.map((sp) =>
 					'<div class="tr-span' + (sp.about ? ' about' : '') + (sp.status === 'ERROR' ? ' error' : '') + '">' +
@@ -91,7 +93,17 @@
 					((sp.start + sp.duration) / end > 0.82
 						? '<em class="in" style="right:' + (100 - (sp.start + sp.duration) / end * 100).toFixed(3) + '%">' + escape(took(sp.duration)) + '</em>'
 						: '<em style="left:' + ((sp.start + sp.duration) / end * 100).toFixed(3) + '%">' + escape(took(sp.duration)) + '</em>') + '</div></div>').join('') +
-					(all.length > spans.length ? '<div class="tr-more">' + (all.length - spans.length) + ' more</div>' : '');
+					// Where a video says how many more there are, a show, which
+					// has them all, has that line's room under its last span.
+					(all.length > spans.length ? '<div class="tr-more">' + (all.length - spans.length) + ' more</div>' : whole && all.length > room ? '<div class="tr-more">&nbsp;</div>' : '');
+				const list = el.querySelector('.tr-spans');
+				list.dataset.from = String(whole ? from : 0);
+				if (whole) {
+					// As high as a video has it: its spans, and where there are
+					// more, the line that says how many.
+					const more = list.querySelector('.tr-more'), line = more ? more.offsetHeight + (parseFloat(getComputedStyle(more).marginTop) || 0) : 0;
+					axxStage.scrolls(list, 'calc(' + room + ' * 2.6vmin + ' + line.toFixed(2) + 'px)', list.children[from] || null);
+				}
 				el.querySelector('.tr-count').textContent = seen ? (all.length === 1 ? '1 span' : all.length + ' spans') + (all.length ? ', ' + took(end) : '') : '';
 			}
 			el.querySelector('.tr-count').classList.toggle('failed', s.failed);
@@ -101,9 +113,11 @@
 			// from when it began, one span after another, and the one the step
 			// is about is marked last.
 			win.style.cssText = s.sentIn < 0.999 ? 'opacity:' + s.sentIn.toFixed(3) + ';transform:translateY(' + ((1 - s.sentIn) * 3.2).toFixed(3) + 'vmin)' : '';
-			const rows = el.querySelectorAll('.tr-span');
+			// The spans that show first come one after another; those above
+			// them are there with the first, and those under them with the last.
+			const rows = el.querySelectorAll('.tr-span'), from = Number(el.querySelector('.tr-spans').dataset.from) || 0, count = Math.min(rows.length - from, room);
 			rows.forEach((row, i) => {
-				const come = clamp(s.seenIn * (rows.length + 3) - i), marked = clamp(s.seenIn * 3 - 2);
+				const come = clamp(s.seenIn * (count + 3) - Math.max(0, Math.min(i - from, count - 1))), marked = clamp(s.seenIn * 3 - 2);
 				row.style.cssText = '--come:' + come.toFixed(3) + (row.classList.contains('about') ? ';--about:' + marked.toFixed(3) : '');
 			});
 		},

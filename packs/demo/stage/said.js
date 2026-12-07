@@ -26,9 +26,11 @@
 			if (win.dataset.key !== key) {
 				win.dataset.key = key;
 				el.querySelector('.title').textContent = m.title;
-				const body = pretty(m, 12, 60);
+				// Before an audience it has all of its body, and scrolls.
+				const whole = axxStage.whole(el), body = whole ? pretty(m, Infinity, Infinity) : pretty(m, 12, 60);
 				el.querySelector('pre').innerHTML = axxStage.colour(body, axxStage.languageOf('', m.mediaType, body));
 				el.querySelector('pre').hidden = !body;
+				if (whole) axxStage.scrolls(el.querySelector('.said-body'));
 			}
 			const come = which === 'sent' ? now.sentIn : now.seenIn;
 			win.style.cssText = come < 0.999 ? 'opacity:' + come.toFixed(3) + ';transform:translateY(' + ((1 - come) * 3.2).toFixed(3) + 'vmin)' : '';
