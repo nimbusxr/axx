@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.8.12](https://github.com/nimbusxr/axx/compare/v0.8.11...v0.8.12) (2026-12-07)
+
+
+### Features
+
+* **fixtures:** a fixture function is given its arguments as values too (core.FixtureCall.Values), an object or a list whole, and as text an object is its JSON ([352e94e](https://github.com/nimbusxr/axx/commit/352e94ea3fa1282bc23499d140577535f227a1cf))
+* **fixtures:** a fixture's expressions read its metadata ($metadata), in every family, and what its values take from one another settles in any order: only a circular reference fails ([352e94e](https://github.com/nimbusxr/axx/commit/352e94ea3fa1282bc23499d140577535f227a1cf))
+
 ## [0.8.11](https://github.com/nimbusxr/axx/compare/v0.8.10...v0.8.11) (2026-12-07)
 
 
