@@ -98,7 +98,7 @@ func (d *running) begin(ctx context.Context) error {
 		wholeScreen(ctx, s)
 	}
 	d.session, d.caps = s, caps
-	s.Revive = d.revive
+	s.Revive, s.Replaces = d.revive, appium.ReplaceByValue
 	if err := d.grant(ctx); err != nil {
 		_ = d.Stop(true)
 		return err
@@ -171,6 +171,7 @@ func (d *running) startOnAppium(ctx context.Context) (mobilecore.Device, error) 
 		return nil, fmt.Errorf("cannot start the %s app: %w", a.name, err)
 	}
 	xpath1(ctx, s)
+	s.Replaces = appium.ReplaceByCommand
 	d.session = s
 	d.pkg = a.pkg
 	if d.pkg == "" {

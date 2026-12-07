@@ -64,6 +64,10 @@ type Server struct {
 	sessions int
 	elements map[string]string // element ID -> the XPath it was found by
 	typed    map[string]string // XPath -> what was typed
+	// held is, for a field that was emptied, what it held before, while a read of it still finds
+	// that (LateClears): Android's driver reads what a field holds before it types into it.
+	held       map[string]string
+	lateClears int
 	// dropping is how many more times a field typed into loses its keys (DropTyping), all but
 	// the last keeping of them.
 	dropping, keeping int
@@ -316,6 +320,15 @@ func (s *Server) MisdirectTyping(times int) {
 	s.misdirecting = times
 }
 
+// LateClears has the next times a field is emptied show what it held to the read that follows, as
+// an app that applies a change on its next frame does (a Compose field, on its next
+// recomposition): the driver has emptied the field, and reads it before the app has.
+func (s *Server) LateClears(times int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.lateClears = times
+}
+
 // Typed is what was typed into the element an XPath finds.
 func (s *Server) Typed(xpath string) string {
 	s.mu.Lock()
@@ -509,6 +522,24 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		switch script {
+		case "mobile: replaceElementValue":
+			// Appium's command for the UiAutomator2 server's send of keys that replaces.
+			if len(args) > 0 {
+				arg, _ := args[0].(map[string]any)
+				id, _ := arg["elementId"].(string)
+				text, _ := arg["text"].(string)
+				xpath, known := s.elements[id]
+				if !known {
+					fail("no such element", "The element identified by '"+id+"' is not present in the cache or has expired. Try to find it again")
+					return
+				}
+				if slices.Contains(s.app.Ranged, xpath) {
+					fail("invalid element state", "ACTION_SET_PROGRESS has failed on the element 'android.view.accessibility.AccessibilityNodeInfo'")
+					return
+				}
+				delete(s.held, xpath)
+				s.keyboard, s.typed[xpath] = xpath, text
+			}
 		case "mobile: openNotifications":
 			s.openNotifications()
 		case "mobile: hideKeyboard":
@@ -662,6 +693,13 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 			}
 			reply(r)
 		case "clear":
+			if s.lateClears > 0 && s.typed[xpath] != "" {
+				s.lateClears--
+				if s.held == nil {
+					s.held = map[string]string{}
+				}
+				s.held[xpath] = s.typed[xpath]
+			}
 			s.typed[xpath] = ""
 			reply(nil)
 		case "value":
@@ -670,7 +708,22 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			text, _ := body["text"].(string)
+			// The UiAutomator2 server's own: told to replace, it sets the field's text and
+			// reads nothing.
+			if replace, _ := body["replace"].(bool); replace {
+				s.commands = append(s.commands, "fill "+text)
+				delete(s.held, xpath)
+				s.keyboard, s.typed[xpath] = xpath, text
+				reply(nil)
+				return
+			}
 			s.commands = append(s.commands, "type "+text)
+			// Not told to, it reads what the field holds and sets that and the text: what an
+			// app has not emptied yet, it still reads.
+			if was, late := s.held[xpath]; late {
+				delete(s.held, xpath)
+				s.typed[xpath] = was
+			}
 			if s.dropping > 0 {
 				s.dropping--
 				r := []rune(text)
