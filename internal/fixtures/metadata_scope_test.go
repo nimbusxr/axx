@@ -10,7 +10,8 @@ import (
 // A fixture's expressions read its metadata ($metadata), which is no part
 // of what it generates; and what a fixture's values take from one another
 // (a $ref into the fixture, an expression's arguments, the metadata and the
-// data) settles in whatever order that takes. Only a loop does not.
+// data) settles in whatever order that takes. Only a circular reference
+// does not.
 
 // jobsWorkspace is a dataset of a depot's sorting jobs and the state each
 // is in: two tables named with their schema, as a database with several has
@@ -94,7 +95,7 @@ func TestAnExpressionReadsWhatTheMetadataTakesAndComputes(t *testing.T) {
 	}{
 		"nothing there":      {"metadata:\n  sorting:\n    lane: undefined\n", []string{"'$metadata.sorting.lane' references no field in $metadata", "fixtures.alpha depots.job_states[0]"}},
 		"a $ref to nothing":  {"metadata:\n  sorting:\n    lane:\n      $ref: \"#/depots.jobs/3/depot\"\n", []string{"#/depots.jobs/3/depot", "resolved to nothing", "fixtures.alpha -> metadata"}},
-		"computed of itself": {"metadata:\n  sorting:\n    lane: ${ base64($metadata.sorting.lane) }\n", []string{"depots.job_states[0].context cannot be worked out", "a loop"}},
+		"computed of itself": {"metadata:\n  sorting:\n    lane: ${ base64($metadata.sorting.lane) }\n", []string{"depots.job_states[0].context cannot be worked out", "a circular reference"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := jobsWorkspace(t)
@@ -150,17 +151,17 @@ func TestRowsTakeFromOneAnotherInAnyOrder(t *testing.T) {
 	}
 }
 
-// Values that take from one another in a loop have no value to start from:
+// Values that take from one another in a circle have no value to start from:
 // the fixture says which they are.
 func TestValuesThatTakeFromOneAnotherInALoop(t *testing.T) {
 	for name, tc := range map[string]struct {
 		fixture string
 		parts   []string
 	}{
-		"two expressions":      {"data:\n  depots.jobs:\n    - depot: ${ base64(lane) }\n      lane: ${ base64(depot) }\n", []string{"depots.jobs[0].depot, depots.jobs[0].lane cannot be worked out", "a loop"}},
-		"two $refs":            {"data:\n  depots.jobs:\n    - depot:\n        $ref: \"#/depots.jobs/0/lane\"\n      lane:\n        $ref: \"#/depots.jobs/0/depot\"\n", []string{"depots.jobs[0].depot, depots.jobs[0].lane cannot be worked out", "a loop"}},
-		"through the metadata": {"metadata:\n  sorting:\n    lane:\n      $ref: \"#/depots.job_states/0/context\"\ndata:\n  depots.jobs:\n    - {}\n  depots.job_states:\n    - {}\n", []string{"depots.job_states[0].context cannot be worked out", "a loop"}},
-		"a row that is itself": {"data:\n  depots.jobs:\n    - $ref: \"#/depots.jobs/0\"\n", []string{"depots.jobs[0] cannot be worked out", "a loop"}},
+		"two expressions":      {"data:\n  depots.jobs:\n    - depot: ${ base64(lane) }\n      lane: ${ base64(depot) }\n", []string{"depots.jobs[0].depot, depots.jobs[0].lane cannot be worked out", "a circular reference"}},
+		"two $refs":            {"data:\n  depots.jobs:\n    - depot:\n        $ref: \"#/depots.jobs/0/lane\"\n      lane:\n        $ref: \"#/depots.jobs/0/depot\"\n", []string{"depots.jobs[0].depot, depots.jobs[0].lane cannot be worked out", "a circular reference"}},
+		"through the metadata": {"metadata:\n  sorting:\n    lane:\n      $ref: \"#/depots.job_states/0/context\"\ndata:\n  depots.jobs:\n    - {}\n  depots.job_states:\n    - {}\n", []string{"depots.job_states[0].context cannot be worked out", "a circular reference"}},
+		"a row that is itself": {"data:\n  depots.jobs:\n    - $ref: \"#/depots.jobs/0\"\n", []string{"depots.jobs[0] cannot be worked out", "a circular reference"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := jobsWorkspace(t)
@@ -193,7 +194,7 @@ func TestADocumentsExpressionsReadMetadataAndWaitForRefs(t *testing.T) {
 	if got := str(at(jsonOf(t, w.expand()["tokens/one.json"]), "token")); got != base64Of(str(at(jsonOf(t, w.expand()["tokens/one.json"]), "id"))) {
 		t.Errorf("a $ref to a value computed from the fixture's derived id: %s", got)
 	}
-	// Values that take from one another in a loop say which they are.
+	// Values that take from one another in a circle say which they are.
 	w.write("tokens/one.fixture.yaml", "data:\n  id:\n    $ref: \"#/value\"\n  token:\n    $ref: \"#/id\"\n  value: ${ base64(token) }\n")
-	mustErrContain(t, w.expandErr(), "id, token, value cannot be worked out", "a loop", "fixtures.one")
+	mustErrContain(t, w.expandErr(), "id, token, value cannot be worked out", "a circular reference", "fixtures.one")
 }

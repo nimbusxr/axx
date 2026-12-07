@@ -33,7 +33,7 @@ the skills instead: `axx skills install`.
   alike. What a fixture's values take from one another (a `$ref` into its own document, an expression's arguments,
   the metadata and the data, an identity derived for it) settles in whatever order that takes, round after round
   until nothing more does (`internal/fixtures/settle.go`): keep it so, with no order of passes a fixture's author
-  must know. Only a loop fails, and names its values. When fixtures are generated the metadata is worked out only as
+  must know. Only a circular reference fails, and names its values. When fixtures are generated the metadata is worked out only as
   far as the data asks for it (`asking`): nothing else reads it there, and an instance settles it whole. A spec's bare `undefined` leaves a field out
   (ADR 0014): it stays in the tree until the fixture's values resolve, then `takeUndefined` takes it
   out and the families fill none of what it names (`removals`).

@@ -134,7 +134,7 @@ func TestADatasetRowsRefNamesARef(t *testing.T) {
 	w.write("seeds/alpha.fixture.yaml", "data:\n  sessions:\n    - {}\n  events:\n"+
 		"    - id: EV-1\n      session_id:\n        $ref: \"#/events/1/session_id\"\n"+
 		"    - id: EV-2\n      session_id:\n        $ref: \"#/events/0/session_id\"\n")
-	mustErrContain(t, w.expandErr(), "events[0].session_id, events[1].session_id cannot be worked out", "a loop", "fixtures.alpha")
+	mustErrContain(t, w.expandErr(), "events[0].session_id, events[1].session_id cannot be worked out", "a circular reference", "fixtures.alpha")
 }
 
 // Explain follows a row's $refs to the source that sets the value.

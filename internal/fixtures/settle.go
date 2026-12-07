@@ -13,8 +13,8 @@ import (
 // They settle in whatever order that takes: a value is worked out as soon
 // as what it takes from is there, round after round, until a round settles
 // nothing more. What is left then names a value there is none of, which is
-// said, or takes from itself through the others: a loop, which no order
-// resolves.
+// said, or takes from itself through the others: a circular reference, which
+// no order resolves.
 
 // errNotYet is how a lookup says that what a $ref names has not settled, or
 // is not there: the $ref stays as it is for now.
@@ -120,14 +120,14 @@ func unsettledAlong(tree *jsonx.Object, path string) bool {
 }
 
 // loopError says which values never settled: each takes from another of
-// them.
+// them, a circular reference.
 func loopError(where string, names []string) error {
 	const most = 6
 	shown := names
 	if len(shown) > most {
 		shown = append(append([]string(nil), names[:most]...), "and "+itoa(len(names)-most)+" more")
 	}
-	return genError("%s: %s cannot be worked out: each takes its value from another of them, or from one that does (a loop)", where, strings.Join(shown, ", "))
+	return genError("%s: %s cannot be worked out: each takes its value from another of them, or from one that does (a circular reference)", where, strings.Join(shown, ", "))
 }
 
 // settling is one fixture's data and metadata as they settle.
@@ -232,7 +232,8 @@ func (s *settling) run() error {
 func asking(e *evaluator, meta *jsonx.Object, where, dir string, scopes map[string]*jsonx.Object, lookup References) func(string) (any, error) {
 	busy := map[string]bool{}
 	return func(path string) (any, error) {
-		// A value that reads itself, through others, waits for ever: a loop.
+		// A value that reads itself, through others, waits for ever: a
+		// circular reference.
 		if busy[path] {
 			return nil, errWaits
 		}

@@ -158,7 +158,7 @@ data:
       check: ${ sha1(label) }                # computed from what was computed
 ```
 
-Only a loop fails: two values that each need the other have nothing to start from. axx stops and names them.
+Only a circular reference fails: two values that each need the other have nothing to start from. axx stops and names them.
 
 axx has functions for hashing and encoding. Each takes one or more arguments and works on them joined together, one after another:
 

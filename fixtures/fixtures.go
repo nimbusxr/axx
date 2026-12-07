@@ -171,7 +171,7 @@ type Instance struct {
 // the instance, the metadata's pathless $refs, which name the data it
 // travels with (key: {$ref: "#/orderId"}), and the expressions of both,
 // evaluated for in.Scope, which read $data and $metadata. Values that take
-// from one another in a loop fail, named. Instance claims no identity, so
+// from one another in a circle fail, named. Instance claims no identity, so
 // keeping the values of many instances unique is the caller's to do. A
 // failure is an *axxerr.Error naming the fixture.
 func (l *Library) Instance(f *Fixture, in Input) (*Instance, error) {

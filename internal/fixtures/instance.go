@@ -99,7 +99,7 @@ type Instance struct {
 // check serves them), which read $data and $metadata. Each identity keeps a
 // value the data gives it and otherwise derives one for the instance:
 // claimed by no one, since the uniqueness of instances is the caller's to
-// keep. Values that take from one another in a loop fail, named. Safe for
+// keep. Values that take from one another in a circle fail, named. Safe for
 // concurrent use.
 func (g *Generator) Instance(spec *Spec, fixtureKey string, in InstanceInput) (*Instance, error) {
 	fx := spec.Fixtures.Get(fixtureKey)
