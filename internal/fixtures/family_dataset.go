@@ -5,7 +5,7 @@ import (
 	"errors"
 	"io"
 	"path/filepath"
-	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/nimbusxr/axx/internal/compat/jsonx"
@@ -94,34 +94,27 @@ func (d datasetFamily) Expand(spec *Spec, baseDir string, ctx *ExpansionContext)
 //
 // A row, or a column's value, can be a $ref. One to another document
 // resolves first, and a row it brings lies between the template and the
-// row's own columns. One into this fixture ("#/sessions/0/id") resolves
-// once every row has its template, its expressions and the identities
-// derived for it, so that it sees the rows as they are generated; a row it
-// brings has its template already.
+// row's own columns. One into this fixture ("#/sessions/0/id") names a row
+// or a value of the fixture as it is generated; a row it brings has its
+// template already. An expression reads the columns of its own row, and the
+// fixture's declared metadata ($metadata), which is no part of the seed.
 //
-// An expression reads the columns of its own row, and the fixture's
-// declared metadata ($metadata), which is no part of the seed. One that
-// reads a column a $ref into this fixture brings waits for it, and is
-// computed once its row's $refs resolved; no $ref can name what waits.
+// What the rows take from one another settles in whatever order that takes
+// (settle.go): a $ref once what it names is there, an expression once its
+// arguments are, an identity derived for a row as soon as the row has none,
+// so that both may name it. A $ref to a column no row sets, which the
+// factory's defaults: fill, takes that default.
 func (d datasetFamily) resolveTables(spec *Spec, schema *ddlSchema, key string, ctx *ExpansionContext, unresolved *[]string) (*jsonx.Object, error) {
 	fx := spec.Fixtures.Get(key)
 	templates := spec.PrototypeFor(fx.Dir)
 	declared := declaredMetadata(spec, fx)
 	w := where(spec, key)
-	// What waits for a $ref, by where it is in the fixture: its table, its
-	// row and its column.
-	var waiting [][]string
-	type tableRows struct {
-		raw, name string
-		columns   *ddlTable
-		rows      []any // each a *jsonx.Object
-	}
-	var tables []*tableRows
+	var tables []*datasetRows
 	// The fixture as its own $refs see it: the tables by the names it gives
 	// them, their rows the ones being resolved.
 	document := jsonx.NewObject()
 	for _, rawTable := range fx.Data.Keys() {
-		t := &tableRows{raw: rawTable, name: strings.ToLower(rawTable)}
+		t := &datasetRows{raw: rawTable, name: strings.ToLower(rawTable)}
 		if schema != nil {
 			if t.columns = schema.table(t.name); t.columns == nil {
 				return nil, genError("%s: table '%s' not found in DDL (tables: %s)", w, rawTable, schema.tableNames())
@@ -152,14 +145,6 @@ func (d datasetFamily) resolveTables(spec *Spec, schema *ddlSchema, key string, 
 			if !has(rowMap, refKeyword) { // a row of this fixture has its template
 				merged = deepMerge(template, rowMap)
 			}
-			if err := ctx.eval.evaluateTree(merged, at, dataScopes(merged, declared)); err != nil {
-				return nil, err
-			}
-			for _, column := range merged.Keys() {
-				if holdsComputed(get(merged, column)) {
-					waiting = append(waiting, []string{rawTable, itoa(i), column})
-				}
-			}
 			t.rows = append(t.rows, merged)
 		}
 		if t.rows == nil {
@@ -168,45 +153,18 @@ func (d datasetFamily) resolveTables(spec *Spec, schema *ddlSchema, key string, 
 		document.Set(rawTable, t.rows)
 		tables = append(tables, t)
 	}
-	// The identities the rows can have before their own $refs resolve, which
-	// those may name.
-	for _, t := range tables {
-		for i, r := range t.rows {
-			if err := d.applyIdentities(spec, ctx, key, t.name, r.(*jsonx.Object), i, true); err != nil {
-				return nil, err
-			}
-		}
-	}
-	here := func(_, pointer string) (any, error) {
-		// What is computed from a $ref is computed after the $refs: none
-		// names it, or a row or a table that has it.
-		named := pointerSegments(pointer)
-		for _, at := range waiting {
-			if n := min(len(named), len(at)); slices.Equal(named[:n], at[:n]) {
-				return nil, waitsFor(pointer)
-			}
-		}
-		return copyValue(jsonPointer(document, pointer)), nil
+	if err := d.settle(spec, ctx, key, fx.Dir, w, tables, document, declared); err != nil {
+		return nil, err
 	}
 	resolved := jsonx.NewObject()
 	for _, t := range tables {
 		for i := range t.rows {
-			at := w + " " + t.name + "[" + itoa(i) + "]"
-			row, err := resolveRefValue(t.rows[i], "", here, true)
-			if err != nil {
-				return nil, naming(err, at)
-			}
-			merged, ok := row.(*jsonx.Object)
-			if !ok {
-				return nil, genError("%s: its %s brings a value, not a row", at, refKeyword)
-			}
-			t.rows[i] = merged
-			if err := ctx.eval.evaluateWaiting(merged, at, dataScopes(merged, declared)); err != nil {
+			merged := t.rows[i].(*jsonx.Object)
+			if err := d.applyIdentities(spec, ctx, key, t.name, merged, i); err != nil {
 				return nil, err
 			}
-			if err := d.applyIdentities(spec, ctx, key, t.name, merged, i, false); err != nil {
-				return nil, err
-			}
+			var row *jsonx.Object
+			var err error
 			if t.columns == nil {
 				row, err = resolveRowSchemaFree(spec, t.name, merged, key)
 			} else {
@@ -220,6 +178,126 @@ func (d datasetFamily) resolveTables(spec *Spec, schema *ddlSchema, key string, 
 		resolved.Set(t.name, t.rows)
 	}
 	return resolved, nil
+}
+
+// datasetRows are one table's rows as they resolve.
+type datasetRows struct {
+	raw, name string
+	columns   *ddlTable
+	rows      []any // each a *jsonx.Object
+}
+
+// settle settles what a fixture's rows take from one another and from its
+// metadata: round after round, each row's expressions whose arguments are
+// there, the identities of the rows that have none, and the $refs into the
+// fixture whose rows or values have settled.
+func (d datasetFamily) settle(spec *Spec, ctx *ExpansionContext, key, dir, w string, tables []*datasetRows, document, declared *jsonx.Object) error {
+	e := ctx.eval
+	at := func(t *datasetRows, i int) string { return w + " " + t.name + "[" + itoa(i) + "]" }
+	// last: nothing more settles, and what names nothing says so. byDefault:
+	// a column no row sets has the factory's default for whatever names it.
+	last, byDefault := false, false
+	here := func(_, pointer string) (any, error) {
+		v := jsonPointer(document, pointer)
+		if defined(v) == nil && byDefault {
+			v = defaultAt(spec, tables, pointer)
+		}
+		return settledValue(v, last)
+	}
+	// The metadata's pathless $refs name the fixture's tables, and its
+	// expressions read them as $data.
+	e.ask = asking(e, declared, w+" -> metadata", dir, map[string]*jsonx.Object{ScopeData: document, ScopeMetadata: declared}, here)
+	defer func() { e.ask = nil }()
+	left := func() int {
+		n := 0
+		for _, t := range tables {
+			n += unsettledIn(t.rows)
+		}
+		return n
+	}
+	round := func() (bool, error) {
+		before, derived := left(), false
+		for _, t := range tables {
+			for i := range t.rows {
+				row := t.rows[i].(*jsonx.Object)
+				if err := e.evaluateTree(row, at(t, i), dataScopes(row, declared)); err != nil {
+					return false, err
+				}
+				set, err := d.deriveIdentities(spec, ctx, key, t.name, row, i)
+				if err != nil {
+					return false, err
+				}
+				derived = derived || set
+			}
+		}
+		for _, t := range tables {
+			for i := range t.rows {
+				row, err := resolveRefValue(t.rows[i], "", here, true)
+				if err != nil {
+					return false, naming(err, at(t, i))
+				}
+				merged, ok := row.(*jsonx.Object)
+				if !ok {
+					return false, genError("%s: its %s brings a value, not a row", at(t, i), refKeyword)
+				}
+				t.rows[i] = merged
+			}
+		}
+		return derived || left() < before, nil
+	}
+	for {
+		moved, err := round()
+		if err != nil {
+			return err
+		}
+		if left() == 0 && !moved {
+			return nil
+		}
+		if moved {
+			continue
+		}
+		if byDefault {
+			break
+		}
+		byDefault = true
+	}
+	last, e.last = true, true
+	defer func() { e.last = false }()
+	if _, err := round(); err != nil {
+		return err
+	}
+	var names []string
+	for _, t := range tables {
+		for i := range t.rows {
+			names = append(names, unsettledAt(t.rows[i], t.name+"["+itoa(i)+"]")...)
+		}
+	}
+	return loopError(w, names)
+}
+
+// defaultAt is the factory's default for a column a pointer names
+// (/table/row/column), nil when it has none: a dotted table.column default,
+// or, where the table's columns are declared, one by the column's name.
+func defaultAt(spec *Spec, tables []*datasetRows, pointer string) any {
+	segs := pointerSegments(pointer)
+	if len(segs) != 3 {
+		return nil
+	}
+	for _, t := range tables {
+		if t.raw != segs[0] {
+			continue
+		}
+		if i, err := strconv.Atoi(segs[1]); err != nil || i < 0 || i >= len(t.rows) {
+			return nil
+		}
+		if dotted := t.name + "." + segs[2]; spec.Defaults.Has(dotted) {
+			return get(spec.Defaults, dotted)
+		}
+		if t.columns != nil && t.columns.has(strings.ToLower(segs[2])) && spec.Defaults.Has(segs[2]) {
+			return get(spec.Defaults, segs[2])
+		}
+	}
+	return nil
 }
 
 // Referenced is a fixture's tables as the family renders them, for a $ref:
@@ -269,14 +347,46 @@ func orderedTables(schema *ddlSchema, resolved *jsonx.Object) *jsonx.Object {
 	return out
 }
 
-// applyIdentities gives a row its table's identities: the value it has, or
-// one derived for it, claimed. With early, a row that waits for a $ref into
-// its own fixture (the row itself, or the identity's column) is left for
-// later: the call after those resolve.
-func (datasetFamily) applyIdentities(spec *Spec, ctx *ExpansionContext, key, table string, row *jsonx.Object, index int, early bool) error {
-	if early && has(row, refKeyword) {
-		return nil
+// deriveIdentities gives a row the identities it has no value for, as soon
+// as it is known to have none, so that a $ref or an expression may name
+// them, and reports whether it gave any. A row that waits for a $ref (the
+// row itself, or the identity's column), or whose identity is computed, is
+// left for a later round.
+func (datasetFamily) deriveIdentities(spec *Spec, ctx *ExpansionContext, key, table string, row *jsonx.Object, index int) (bool, error) {
+	if has(row, refKeyword) {
+		return false, nil
 	}
+	derived := false
+	for _, id := range spec.Identity {
+		dot := strings.LastIndexByte(id.Path, '.')
+		if dot < 0 || strings.ToLower(id.Path[:dot]) != table {
+			continue
+		}
+		column := id.Path[dot+1:]
+		if defined(get(row, column)) != nil {
+			continue
+		}
+		if id.Derive == "authored" {
+			return false, genError("identity %s is derive: authored but fixtures.%s %s[%d] does not provide a value (%s)", id.Path, key, table, index, spec.SourceName)
+		}
+		row.Set(column, ctx.identities.derive(id, datasetIdentityName(key, index)))
+		derived = true
+	}
+	return derived, nil
+}
+
+// datasetIdentityName is what a row's derived identities are named after:
+// the fixture, and from its second row on the row's number.
+func datasetIdentityName(key string, index int) string {
+	if index > 0 {
+		return key + "-" + itoa(index+1)
+	}
+	return key
+}
+
+// applyIdentities claims a settled row's identities: the value the row
+// has, or one derived for it.
+func (datasetFamily) applyIdentities(spec *Spec, ctx *ExpansionContext, key, table string, row *jsonx.Object, index int) error {
 	for _, id := range spec.Identity {
 		dot := strings.LastIndexByte(id.Path, '.')
 		if dot < 0 || strings.ToLower(id.Path[:dot]) != table {
@@ -284,13 +394,6 @@ func (datasetFamily) applyIdentities(spec *Spec, ctx *ExpansionContext, key, tab
 		}
 		column := id.Path[dot+1:]
 		present := defined(get(row, column))
-		if o, ok := present.(*jsonx.Object); ok && early && has(o, refKeyword) {
-			continue
-		}
-		// One computed from what a $ref brings waits for it too.
-		if early && holdsComputed(present) {
-			continue
-		}
 		var value string
 		switch {
 		case present != nil:
@@ -298,11 +401,7 @@ func (datasetFamily) applyIdentities(spec *Spec, ctx *ExpansionContext, key, tab
 		case id.Derive == "authored":
 			return genError("identity %s is derive: authored but fixtures.%s %s[%d] does not provide a value (%s)", id.Path, key, table, index, spec.SourceName)
 		default:
-			name := key
-			if index > 0 {
-				name = key + "-" + itoa(index+1)
-			}
-			value = ctx.identities.derive(id, name)
+			value = ctx.identities.derive(id, datasetIdentityName(key, index))
 		}
 		if err := ctx.identities.claim(id, value, spec.SourceName, key+" "+table+"["+itoa(index)+"]"); err != nil {
 			return err

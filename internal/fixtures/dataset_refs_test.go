@@ -1,6 +1,7 @@
 package fixtures
 
 import (
+	"strings"
 	"testing"
 )
 
@@ -107,9 +108,6 @@ func TestADatasetRowsRefErrors(t *testing.T) {
 		"no such document":   {event("./nowhere.fixture.yaml#/sessions/0/id"), []string{"./nowhere.fixture.yaml", "seeds/nowhere.fixture.yaml"}},
 		"a row for a column": {event("#/sessions/0"), []string{"session_id", "must be a scalar"}},
 		"a value for a row":  {"data:\n  sessions:\n    - {}\n    - $ref: \"#/sessions/0/id\"\n", []string{"sessions[1]", "brings a value, not a row"}},
-		"a ref to a ref": {"data:\n  sessions:\n    - {}\n  events:\n" +
-			"    - id: EV-1\n      session_id:\n        $ref: \"#/events/1/session_id\"\n" +
-			"    - id: EV-2\n      session_id:\n        $ref: \"#/sessions/0/id\"\n", []string{"session_id", "name the row that sets the value"}},
 		"itself":             {"data:\n  sessions:\n    - id: SES-A\n  events:\n    - id: EV-1\n      session_id:\n        $ref: ./alpha.fixture.yaml#/sessions/0/id\n", []string{"cycle", "seeds/alpha.fixture.yaml"}},
 		"the same row twice": {"data:\n  sessions:\n    - id: SES-A\n    - $ref: \"#/sessions/0\"\n", []string{"identity collision", "SES-A"}},
 	} {
@@ -119,6 +117,24 @@ func TestADatasetRowsRefErrors(t *testing.T) {
 			mustErrContain(t, w.expandErr(), tc.parts...)
 		})
 	}
+}
+
+// A $ref may name a value that is a $ref itself, in a row before it or
+// after it: each resolves once what it names has.
+func TestADatasetRowsRefNamesARef(t *testing.T) {
+	w := sessionsWorkspace(t)
+	w.write("seeds/alpha.fixture.yaml", "data:\n  sessions:\n    - {}\n  events:\n"+
+		"    - id: EV-1\n      session_id:\n        $ref: \"#/events/1/session_id\"\n"+
+		"    - id: EV-2\n      session_id:\n        $ref: \"#/sessions/0/id\"\n"+
+		"    - id: EV-3\n      session_id:\n        $ref: \"#/events/0/session_id\"\n")
+	if got := strings.Count(string(w.expand()["seeds/alpha.yaml"]), "session_id: SES-alpha"); got != 3 {
+		t.Errorf("%d of the three events have the session's id:\n%s", got, w.expand()["seeds/alpha.yaml"])
+	}
+	// Two that name each other have no value to take.
+	w.write("seeds/alpha.fixture.yaml", "data:\n  sessions:\n    - {}\n  events:\n"+
+		"    - id: EV-1\n      session_id:\n        $ref: \"#/events/1/session_id\"\n"+
+		"    - id: EV-2\n      session_id:\n        $ref: \"#/events/0/session_id\"\n")
+	mustErrContain(t, w.expandErr(), "events[0].session_id, events[1].session_id cannot be worked out", "a loop", "fixtures.alpha")
 }
 
 // Explain follows a row's $refs to the source that sets the value.

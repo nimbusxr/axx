@@ -35,7 +35,8 @@ type Function interface {
 	// being re-evaluated at check time.
 	Recorded() bool
 	// Apply computes the value. Arguments arrive as strings: literals as
-	// written, references resolved to the referenced field's text. scope is
+	// written, references resolved to the referenced field's text, once that
+	// field has its value (it may be computed, or a $ref, itself). scope is
 	// the instance being produced.
 	Apply(args []string, scope *InstanceScope) (string, error)
 }
@@ -96,9 +97,12 @@ type evaluator struct {
 	started    []string
 	references References
 	scope      *InstanceScope
-	// last says that nothing resolves after this evaluation: an expression
-	// that would wait fails.
+	// last says that nothing more settles: an argument that names no value
+	// is an error, where before it waited for one.
 	last bool
+	// ask works out a value of the metadata that takes from another, where
+	// the metadata is settled only as far as it is asked for (settling).
+	ask func(path string) (any, error)
 }
 
 func newEvaluator(functions map[string]Function, mode Mode, committed *pairingsLock) *evaluator {
@@ -115,13 +119,9 @@ func isExpression(v any) bool {
 	return ok && expression.MatchString(javaStrip(s))
 }
 
-// later is an expression that waits: one of its arguments is a value a $ref
-// into its own document brings, so it is evaluated once those resolve
-// (evaluateWaiting). It stands in the tree where the expression was.
-type later struct{ expr string }
-
-// errWaits is how an argument says that its value is not there yet.
-var errWaits = errors.New("the argument waits for a $ref")
+// errWaits is how an argument says that its value is not there yet: what
+// it names is computed, or a $ref, that has not settled.
+var errWaits = errors.New("the argument waits for its value")
 
 // holdsRef reports whether a value is, or has in it, a $ref that has not
 // resolved.
@@ -146,12 +146,10 @@ func holdsRef(v any) bool {
 	return false
 }
 
-// holdsComputed reports whether a value is, or has in it, an expression: one
-// as it was written, or one that waits.
+// holdsComputed reports whether a value is, or has in it, an expression that
+// has not been computed.
 func holdsComputed(v any) bool {
 	switch x := v.(type) {
-	case later:
-		return true
 	case string:
 		return isExpression(x)
 	case *jsonx.Object:
@@ -170,10 +168,13 @@ func holdsComputed(v any) bool {
 	return false
 }
 
-// dataScopes are what a fixture's data may read: its own values, and the
+// unsettled reports whether a value still takes from another: it is, or has
+// in it, a $ref or an expression.
+func unsettled(v any) bool { return holdsRef(v) || holdsComputed(v) }
+
+// dataScopes are what a fixture's data reads: its own values, and the
 // metadata declared for it (the factory's, its prototype's and its overlays',
-// under the fixture's own), as it is written. The metadata resolves after
-// the data, so the data reads no value of it that is computed or a $ref.
+// under the fixture's own).
 func dataScopes(tree, declared *jsonx.Object) map[string]*jsonx.Object {
 	if declared == nil {
 		declared = jsonx.NewObject()
@@ -186,29 +187,16 @@ func declaredMetadata(spec *Spec, fx *Fixture) *jsonx.Object {
 	return deepMerge(spec.MetadataFor(fx.Dir), fx.Metadata)
 }
 
-// evaluateTree evaluates every expression scalar in tree, in place, with
-// scopes naming the document's resolved trees. An expression one of whose
-// arguments is a value a $ref brings is left waiting, for evaluateWaiting
-// once the document's $refs resolved.
+// evaluateTree evaluates the expression scalars in tree whose arguments are
+// there, in place, with scopes naming the document's trees. An expression
+// that reads a value that is not there yet (one that is computed, or a
+// $ref, that has not settled, or no value at all) is left as it is written:
+// whoever settles the document evaluates the tree again once more of it is
+// there (settling), and says what never came.
 func (e *evaluator) evaluateTree(tree *jsonx.Object, where string, scopes map[string]*jsonx.Object) error {
 	if scopes == nil {
 		scopes = map[string]*jsonx.Object{ScopeData: tree}
 	}
-	return e.evaluateMap(tree, tree, where, scopes)
-}
-
-// evaluateWaiting evaluates the expressions evaluateTree left waiting, now
-// that the $refs they read resolved. One that reads a $ref still (to a
-// document nothing resolves here) fails.
-func (e *evaluator) evaluateWaiting(tree *jsonx.Object, where string, scopes map[string]*jsonx.Object) error {
-	if !holdsComputed(tree) {
-		return nil
-	}
-	if scopes == nil {
-		scopes = map[string]*jsonx.Object{ScopeData: tree}
-	}
-	e.last = true
-	defer func() { e.last = false }()
 	return e.evaluateMap(tree, tree, where, scopes)
 }
 
@@ -241,15 +229,9 @@ func (e *evaluator) evaluateValue(v any, tree *jsonx.Object, where string, scope
 }
 
 // evaluateScalar evaluates one scalar; non-expressions come back unchanged,
-// and an expression that waits for a $ref comes back waiting.
+// and so does an expression that waits for what it reads.
 func (e *evaluator) evaluateScalar(v any, tree *jsonx.Object, where string, scopes map[string]*jsonx.Object) (any, error) {
 	s, ok := v.(string)
-	if w, waited := v.(later); waited {
-		if !e.last {
-			return v, nil
-		}
-		s, ok = w.expr, true
-	}
 	if !ok {
 		return v, nil
 	}
@@ -258,8 +240,8 @@ func (e *evaluator) evaluateScalar(v any, tree *jsonx.Object, where string, scop
 		return v, nil
 	}
 	args, err := e.resolveArgs(m[2], tree, where, scopes)
-	if errors.Is(err, errWaits) && !e.last {
-		return later{expr: s}, nil
+	if errors.Is(err, errWaits) {
+		return v, nil
 	}
 	if err != nil {
 		return nil, err
@@ -279,7 +261,7 @@ func (e *evaluator) resolveArgs(raw string, tree *jsonx.Object, where string, sc
 		case numericArg.MatchString(arg):
 			args = append(args, arg)
 		case strings.HasPrefix(arg, "$"):
-			v, err := e.scoped(arg, tree, where, scopes)
+			v, err := e.scoped(arg, where, scopes)
 			if err != nil {
 				return nil, err
 			}
@@ -307,8 +289,8 @@ func prefixedScopes(names []string) string {
 }
 
 // scoped is the value of an argument that names a scope ($data.x,
-// $metadata.x), for an expression of the tree that is evaluated.
-func (e *evaluator) scoped(arg string, evaluated *jsonx.Object, where string, scopes map[string]*jsonx.Object) (any, error) {
+// $metadata.x).
+func (e *evaluator) scoped(arg, where string, scopes map[string]*jsonx.Object) (any, error) {
 	scope, path := arg[1:], ""
 	if dot := strings.IndexByte(arg, '.'); dot >= 0 {
 		scope, path = arg[1:dot], arg[dot+1:]
@@ -338,35 +320,30 @@ func (e *evaluator) scoped(arg string, evaluated *jsonx.Object, where string, sc
 	if err != nil {
 		return nil, err
 	}
-	// The metadata resolves after the data: what the data reads of it is
-	// what it says plainly.
-	if scope == ScopeMetadata && tree != evaluated && (holdsRef(v) || holdsComputed(v)) {
-		what := "is computed"
-		if holdsRef(v) {
-			what = "is a " + refKeyword
+	// Where the metadata is settled only as far as it is asked for, a value
+	// of it that takes from another is worked out now.
+	if scope == ScopeMetadata && e.ask != nil && unsettled(v) {
+		if v, err = e.ask(path); err != nil {
+			return nil, err
 		}
-		return nil, genError("%s: expression argument '%s' reads a value of the metadata that %s - the metadata is resolved after the data, so an expression of the data reads only what the metadata says plainly", where, arg, what)
 	}
 	return e.referenced(v, arg, "$"+scope, where)
 }
 
-// referenced returns a referenced value, or fails when nothing is there or it
-// is another expression (no chaining). A value a $ref brings is not there
-// yet: the expression waits for it (errWaits), unless nothing resolves after
-// this evaluation.
+// referenced returns a referenced value. One that is not there yet (it is
+// computed, or a $ref, that has not settled, or there is none) has the
+// expression wait (errWaits): until nothing more settles (last), when a value
+// that never came is an error.
 func (e *evaluator) referenced(v any, arg, in, where string) (any, error) {
 	// What a fixture leaves out (undefined) is not there.
 	if defined(v) == nil {
-		return nil, genError("%s: expression argument '%s' references no field in %s", where, arg, in)
-	}
-	if holdsComputed(v) {
-		return nil, genError("%s: expression argument '%s' references another expression field - chaining is not supported", where, arg)
-	}
-	if holdsRef(v) {
 		if !e.last {
 			return nil, errWaits
 		}
-		return nil, genError("%s: expression argument '%s' is a %s that did not resolve here, so it has no value to compute from", where, arg, refKeyword)
+		return nil, genError("%s: expression argument '%s' references no field in %s", where, arg, in)
+	}
+	if unsettled(v) {
+		return nil, errWaits
 	}
 	return v, nil
 }

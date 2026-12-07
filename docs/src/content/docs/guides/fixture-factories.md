@@ -145,9 +145,7 @@ An argument is one of these:
 | `recipient.postcode` | A field of the same fixture, by its dotted path. In a dataset, a column of the same row. |
 | `$metadata.api.key` | A value the fixture keeps beside its data, for computing only. See [Values that are only for computing](#values-that-are-only-for-computing). |
 
-A field that is itself computed cannot be an argument.
-
-A field whose value a `$ref` into the same fixture brings can be an argument. The value is then computed once the reference is resolved:
+The values of a fixture can take from one another in any order. An argument can be a field that is itself computed, a field whose value a `$ref` into the same fixture brings, or an identity derived for the fixture. A `$ref` can name a value that is computed. axx works each value out as soon as what it needs is there:
 
 ```yaml title="seeds/handover.fixture.yaml"
 data:
@@ -157,9 +155,10 @@ data:
     - manifest_id:
         $ref: "#/manifests/0/id"            # the manifest's id, said once
       label: ${ sha256(manifest_id, ":1") }  # computed from the id the reference brought
+      check: ${ sha1(label) }                # computed from what was computed
 ```
 
-A `$ref` cannot name a value that is computed this way, because such a value is computed after every reference.
+Only a loop fails: two values that each need the other have nothing to start from. axx stops and names them.
 
 axx has functions for hashing and encoding. Each takes one or more arguments and works on them joined together, one after another:
 
@@ -202,7 +201,7 @@ The seed of `kestrel` has one row, whose `api_key_hash` is the hash of `kestrel-
 
 - **`metadata` is written where `data` is,** and merges the same way: the factory's `metadata:`, then the prototype's, then a prototype's in the fixture's own directory, then the fixture's. A fixture says only what differs.
 - **It works in every family,** for a JSON document as for a dataset's rows.
-- **An expression reads what `metadata` says plainly.** A value of `metadata` that is itself computed, or a `$ref`, cannot be read from `data`: axx stops and says so.
+- **A value of `metadata` can be computed, or a `$ref`.** A `$ref` with no path before the `#` names the fixture's data, as in `data`: `task: { $ref: "#/tasks/0/id" }` keeps a row's id for the expressions that need it.
 - `axx fixtures check` computes the values again, so a change of `metadata` shows as fixtures to generate again.
 
 ### The recorded results file

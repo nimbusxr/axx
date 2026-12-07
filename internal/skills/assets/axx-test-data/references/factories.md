@@ -101,8 +101,8 @@ data:
 ```
 
 - `metadata:` holds what a computed value is made of when that is no field or column itself. It is written where `data:` is (the factory, a prototype, a prototype of the fixture's directory, the fixture) and merges the same way, so a fixture says only what differs. A generated file never has it. Put such values there rather than in a column the table does not have, and rather than repeating them in every fixture.
-- An expression reads only what `metadata` says plainly: a metadata value that is itself computed, or a `$ref`, cannot be an argument of a `data` expression.
-- A field that is itself computed cannot be an argument. A field whose value a `$ref` into the same fixture brings (`job_id: {$ref: "#/depots.jobs/0/id"}`) can: the expression is computed once the reference resolved. Use this to say an id once and compute from it. No `$ref` can name a value computed that way.
+- A fixture's values take from one another in any order: an argument can be a field that is itself computed, one a `$ref` into the same fixture brings (`job_id: {$ref: "#/depots.jobs/0/id"}`), or a derived identity, and a `$ref` can name a computed value. A value of `metadata` can be computed or a `$ref` too (a pathless `$ref` there names the fixture's data). Use this to say an id or a secret once and compute everything else from it.
+- Only a loop fails (two values that each need the other): the error names them. Break it by writing one of them out.
 
 - axx's own functions: `sha256`, `sha512`, `sha1`, `md5` (lowercase hexadecimal), `base64`, `base64url` (no padding) and `hex`. Each works on its arguments joined together.
 - Any other function is the project's own, added by one of its packs (`FixtureFunctions` in the pack's manifest; the docs guide "Write custom steps" shows one). An unknown function's error lists the ones there are. When the project needs one it lacks, add it to its pack rather than writing computed values by hand.

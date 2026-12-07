@@ -347,10 +347,9 @@ metadata:
 	}
 }
 
-// An instance's data reads its metadata as it is declared: the factory's,
-// under the fixture's own, with the instance's overrides. And a value of the
-// data that is computed from what a $ref into it brings is computed once
-// the $ref resolved.
+// An instance's data reads its metadata: the factory's, under the fixture's
+// own, with the instance's overrides. What the two take from themselves and
+// from one another settles in whatever order that takes.
 func TestAnInstancesDataReadsItsDeclaredMetadata(t *testing.T) {
 	lib := library(t, map[string]string{"orders/routed.fixture.yaml": `factory: orders
 data:
@@ -375,18 +374,34 @@ metadata:
 	if got, _ := x.Data.Get("route").(string); got != "orders+express@9/run-7" {
 		t.Errorf("the route, with the instance's own lane: %q", got)
 	}
-	// What the metadata computes, or takes by a $ref, the data cannot read:
-	// the metadata is resolved after it.
+	// The data reads what the metadata takes from the data in turn: the
+	// record's key is the order's id, derived for the instance, and the
+	// route is computed from the key.
 	lib = library(t, map[string]string{"orders/keyed.fixture.yaml": `factory: orders
 data:
   route: ${ stamp($metadata.key) }
 metadata:
   key:
     $ref: "#/orderId"
+  routed: ${ stamp($data.route, "seen") }
 `})
-	_, err := lib.Instance(fixture(t, lib, "orders#keyed"), fixtures.Input{Scope: scope("9")})
-	if err == nil || !strings.Contains(err.Error(), "reads a value of the metadata that is a $ref") || !strings.Contains(err.Error(), "fixtures.keyed") {
-		t.Errorf("data that reads what the metadata takes by a $ref: %v", err)
+	x = instance(t, lib, fixture(t, lib, "orders#keyed"), fixtures.Input{Scope: scope("9")})
+	if got, _ := x.Data.Get("route").(string); got != "ORD-9|orderId@9/run-7" {
+		t.Errorf("the route, of the key the metadata took from the data: %q", got)
+	}
+	if got, _ := x.Metadata.Get("routed").(string); got != "ORD-9|orderId@9/run-7+seen@9/run-7" {
+		t.Errorf("the metadata, of the route the data computed from it: %q", got)
+	}
+	// Two that take from one another have no value to start from.
+	lib = library(t, map[string]string{"orders/looped.fixture.yaml": `factory: orders
+data:
+  route: ${ stamp($metadata.key) }
+metadata:
+  key: ${ stamp($data.route) }
+`})
+	_, err := lib.Instance(fixture(t, lib, "orders#looped"), fixtures.Input{Scope: scope("9")})
+	if err == nil || !strings.Contains(err.Error(), "route, metadata.key cannot be worked out") || !strings.Contains(err.Error(), "fixtures.looped") {
+		t.Errorf("data and metadata that take from one another: %v", err)
 	}
 }
 

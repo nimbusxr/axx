@@ -1,13 +1,16 @@
 package fixtures
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"strings"
 	"testing"
 )
 
-// A fixture's expressions read its declared metadata ($metadata), which is
-// no part of what it generates, and wait for a value a $ref into their own
-// fixture brings.
+// A fixture's expressions read its metadata ($metadata), which is no part
+// of what it generates; and what a fixture's values take from one another
+// (a $ref into the fixture, an expression's arguments, the metadata and the
+// data) settles in whatever order that takes. Only a loop does not.
 
 // jobsWorkspace is a dataset of a depot's sorting jobs and the state each
 // is in: two tables named with their schema, as a database with several has
@@ -29,6 +32,12 @@ func jobsWorkspace(t *testing.T) *workspace {
 
 // base64 of the text, as the test's expectations read.
 func base64Of(text string) string { return base64Std([]byte(text)) }
+
+// sha256Of is the text's SHA-256, in lowercase hexadecimal.
+func sha256Of(text string) string {
+	sum := sha256.Sum256([]byte(text))
+	return hex.EncodeToString(sum[:])
+}
 
 // The metadata a row reads is the factory's, under its prototype's for the
 // fixture's directory, under the fixture's own; and the seed has none of it.
@@ -61,16 +70,31 @@ func TestADatasetRowReadsItsFixturesMetadata(t *testing.T) {
 	}
 }
 
-// What the data reads of the metadata is what the metadata says plainly:
-// the metadata is resolved after the data.
-func TestAnExpressionReadsOnlyWhatTheMetadataSaysPlainly(t *testing.T) {
+// What the data reads of the metadata may take from the data in turn, or be
+// computed: each is worked out when what it takes from is there. What is
+// not there says so.
+func TestAnExpressionReadsWhatTheMetadataTakesAndComputes(t *testing.T) {
+	for name, tc := range map[string]struct {
+		metadata, want string
+	}{
+		"a $ref into the data":  {"metadata:\n  sorting:\n    lane:\n      $ref: \"#/depots.jobs/0/depot\"\n", "leipzig/north/JOB-alpha"},
+		"computed":              {"metadata:\n  sorting:\n    lane: ${ base64(\"A\") }\n", base64Of("A") + "/north/JOB-alpha"},
+		"computed from a $ref":  {"metadata:\n  job:\n    $ref: \"#/depots.jobs/0/id\"\n  sorting:\n    lane: ${ base64($metadata.job) }\n", base64Of("JOB-alpha") + "/north/JOB-alpha"},
+		"computed from the row": {"metadata:\n  sorting:\n    lane: ${ base64($metadata.sorting.belt) }\n", base64Of("north") + "/north/JOB-alpha"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := jobsWorkspace(t)
+			w.write("seeds/alpha.fixture.yaml", tc.metadata+"data:\n  depots.jobs:\n    - {}\n  depots.job_states:\n    - {}\n")
+			mustContain(t, string(w.expand()["seeds/alpha.yaml"]), "context: "+base64Of(tc.want))
+		})
+	}
 	for name, tc := range map[string]struct {
 		metadata string
 		parts    []string
 	}{
-		"nothing there": {"metadata:\n  sorting:\n    lane: undefined\n", []string{"'$metadata.sorting.lane' references no field in $metadata", "fixtures.alpha depots.job_states[0]"}},
-		"a $ref":        {"metadata:\n  sorting:\n    lane:\n      $ref: \"#/depots.jobs/0/depot\"\n", []string{"'$metadata.sorting.lane' reads a value of the metadata that is a $ref", "says plainly"}},
-		"computed":      {"metadata:\n  sorting:\n    lane: ${ sha256(\"A\") }\n", []string{"'$metadata.sorting.lane' reads a value of the metadata that is computed", "says plainly"}},
+		"nothing there":      {"metadata:\n  sorting:\n    lane: undefined\n", []string{"'$metadata.sorting.lane' references no field in $metadata", "fixtures.alpha depots.job_states[0]"}},
+		"a $ref to nothing":  {"metadata:\n  sorting:\n    lane:\n      $ref: \"#/depots.jobs/3/depot\"\n", []string{"#/depots.jobs/3/depot", "resolved to nothing", "fixtures.alpha -> metadata"}},
+		"computed of itself": {"metadata:\n  sorting:\n    lane: ${ base64($metadata.sorting.lane) }\n", []string{"depots.job_states[0].context cannot be worked out", "a loop"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := jobsWorkspace(t)
@@ -100,18 +124,48 @@ func TestAnExpressionWaitsForWhatARefBrings(t *testing.T) {
 	}
 }
 
-// No $ref names what is computed from a $ref: it is computed after every
-// $ref, whichever row comes first.
-func TestNoRefNamesWhatWaitsForARef(t *testing.T) {
-	for name, fixture := range map[string]string{
-		"the column":         "data:\n  depots.jobs:\n    - depot:\n        $ref: \"#/depots.job_states/0/context\"\n  depots.job_states:\n    - {}\n",
-		"its row, before it": "data:\n  depots.job_states:\n    - {}\n    - $ref: \"#/depots.job_states/0\"\n  depots.jobs:\n    - {}\n",
-		"its row, after it":  "data:\n  depots.jobs:\n    - {}\n  depots.job_states:\n    - $ref: \"#/depots.job_states/1\"\n    - {}\n",
+// A $ref names what is computed from a $ref, its column or its whole row,
+// whichever row comes first; an expression reads a column that is computed,
+// and one whose value is an identity derived for the row.
+func TestRowsTakeFromOneAnotherInAnyOrder(t *testing.T) {
+	context := "context: " + base64Of("A/north/JOB-alpha")
+	for name, tc := range map[string]struct {
+		fixture string
+		parts   []string
+	}{
+		"a $ref to what is computed":           {"data:\n  depots.jobs:\n    - depot:\n        $ref: \"#/depots.job_states/0/context\"\n  depots.job_states:\n    - {}\n", []string{"depot: " + base64Of("A/north/JOB-alpha"), context}},
+		"its row, before it":                   {"data:\n  depots.job_states:\n    - {}\n    - $ref: \"#/depots.job_states/0\"\n      state: DONE\n  depots.jobs:\n    - {}\n", []string{context, "state: DONE"}},
+		"its row, after it":                    {"data:\n  depots.jobs:\n    - {}\n  depots.job_states:\n    - $ref: \"#/depots.job_states/1\"\n      state: DONE\n    - {}\n", []string{context, "state: DONE"}},
+		"computed from what is computed":       {"data:\n  depots.jobs:\n    - {}\n  depots.job_states:\n    - state: ${ sha256(context) }\n", []string{context, "state: " + sha256Of(base64Of("A/north/JOB-alpha"))}},
+		"computed from a derived identity":     {"data:\n  depots.jobs:\n    - depot: ${ base64(id) }\n  depots.job_states:\n    - {}\n", []string{"depot: " + base64Of("JOB-alpha"), context}},
+		"a $ref to a default no row sets":      {"data:\n  depots.jobs:\n    - depot:\n        $ref: \"#/depots.job_states/0/belt\"\n  depots.job_states:\n    - {}\n", []string{"depot: east", "belt: east"}},
+		"a $ref to a default, in a row before": {"data:\n  depots.job_states:\n    - {}\n  depots.jobs:\n    - depot:\n        $ref: \"#/depots.job_states/0/belt\"\n", []string{"depot: east", "belt: east"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := jobsWorkspace(t)
-			w.write("seeds/alpha.fixture.yaml", fixture)
-			mustErrContain(t, w.expandErr(), "names a value that is computed from what a $ref brings", "fixtures.alpha")
+			w.replace("seeds/jobs.factory.yaml", "metadata:\n", "defaults:\n  depots.job_states.belt: east\nmetadata:\n")
+			w.write("seeds/alpha.fixture.yaml", tc.fixture)
+			mustContain(t, string(w.expand()["seeds/alpha.yaml"]), tc.parts...)
+		})
+	}
+}
+
+// Values that take from one another in a loop have no value to start from:
+// the fixture says which they are.
+func TestValuesThatTakeFromOneAnotherInALoop(t *testing.T) {
+	for name, tc := range map[string]struct {
+		fixture string
+		parts   []string
+	}{
+		"two expressions":      {"data:\n  depots.jobs:\n    - depot: ${ base64(lane) }\n      lane: ${ base64(depot) }\n", []string{"depots.jobs[0].depot, depots.jobs[0].lane cannot be worked out", "a loop"}},
+		"two $refs":            {"data:\n  depots.jobs:\n    - depot:\n        $ref: \"#/depots.jobs/0/lane\"\n      lane:\n        $ref: \"#/depots.jobs/0/depot\"\n", []string{"depots.jobs[0].depot, depots.jobs[0].lane cannot be worked out", "a loop"}},
+		"through the metadata": {"metadata:\n  sorting:\n    lane:\n      $ref: \"#/depots.job_states/0/context\"\ndata:\n  depots.jobs:\n    - {}\n  depots.job_states:\n    - {}\n", []string{"depots.job_states[0].context cannot be worked out", "a loop"}},
+		"a row that is itself": {"data:\n  depots.jobs:\n    - $ref: \"#/depots.jobs/0\"\n", []string{"depots.jobs[0] cannot be worked out", "a loop"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := jobsWorkspace(t)
+			w.write("seeds/alpha.fixture.yaml", tc.fixture)
+			mustErrContain(t, w.expandErr(), append(tc.parts, "fixtures.alpha")...)
 		})
 	}
 }
@@ -133,7 +187,13 @@ func TestADocumentsExpressionsReadMetadataAndWaitForRefs(t *testing.T) {
 	if got := w.value(); got != base64Of("TOK-1") {
 		t.Errorf("a value computed from what a $ref brings: %s", got)
 	}
-	// And no $ref names it.
+	// A value computed from one that is computed, and a $ref to it; and one
+	// computed from the identity derived for the fixture.
+	w.write("tokens/one.fixture.yaml", "data:\n  token:\n    $ref: \"#/value\"\n  value: ${ base64(id) }\n")
+	if got := str(at(jsonOf(t, w.expand()["tokens/one.json"]), "token")); got != base64Of(str(at(jsonOf(t, w.expand()["tokens/one.json"]), "id"))) {
+		t.Errorf("a $ref to a value computed from the fixture's derived id: %s", got)
+	}
+	// Values that take from one another in a loop say which they are.
 	w.write("tokens/one.fixture.yaml", "data:\n  id:\n    $ref: \"#/value\"\n  token:\n    $ref: \"#/id\"\n  value: ${ base64(token) }\n")
-	mustErrContain(t, w.expandErr(), "names a value that is computed from what a $ref brings", "fixtures.one")
+	mustErrContain(t, w.expandErr(), "id, token, value cannot be worked out", "a loop", "fixtures.one")
 }

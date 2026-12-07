@@ -23,7 +23,7 @@ import (
 // The path before '#' is relative to the referring document (a leading '/'
 // means the resource root); the fragment is a JSON Pointer into the target's
 // RESOLVED values. A pointer with no path points into the same document and
-// resolves once the document is otherwise finished.
+// resolves once what it names has settled (settle.go).
 
 // refKeyword is the reference key.
 const refKeyword = "$ref"
@@ -37,33 +37,6 @@ type References func(document, pointer string) (any, error)
 // resolveExternalRefs replaces every $ref pointing at another document.
 func resolveExternalRefs(tree *jsonx.Object, documentDir string, lookup References) error {
 	return walkRefs(tree, documentDir, lookup, false)
-}
-
-// resolveSelfRefs replaces every pathless $ref against the finished tree.
-func resolveSelfRefs(tree *jsonx.Object) error {
-	return resolveSelfRefsAgainst(tree, tree)
-}
-
-// resolveSelfRefsAgainst replaces every pathless $ref against scope.
-func resolveSelfRefsAgainst(tree *jsonx.Object, scope any) error {
-	return walkRefs(tree, "", func(_, pointer string) (any, error) {
-		return settled(jsonPointer(scope, pointer), pointer)
-	}, true)
-}
-
-// settled is a value a $ref into its own document names, unless the value
-// waits for a $ref itself: an expression one of whose arguments a $ref
-// brings is computed after the $refs, so none of them can take it.
-func settled(v any, pointer string) (any, error) {
-	if holdsComputed(v) {
-		return nil, waitsFor(pointer)
-	}
-	return v, nil
-}
-
-// waitsFor says that a $ref names what is computed after it.
-func waitsFor(pointer string) error {
-	return genError("%s #%s names a value that is computed from what a %s brings, which is computed after every %s: name the value it is computed from, and compute where it is needed", refKeyword, pointer, refKeyword, refKeyword)
 }
 
 func walkRefs(node *jsonx.Object, documentDir string, lookup References, self bool) error {
@@ -105,6 +78,10 @@ func resolveRefValue(value any, documentDir string, lookup References, self bool
 			target = normalizeRef(documentDir, path)
 		}
 		referenced, err := lookup(target, pointer)
+		if errors.Is(err, errNotYet) {
+			// What it names has not settled: it stays, for a later round.
+			return x, nil
+		}
 		if nd, ok := errors.AsType[*noDocument](err); ok {
 			return nil, noDocumentError(refText, documentDir, nd)
 		}
