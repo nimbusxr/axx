@@ -89,6 +89,11 @@ func load(s *core.Suite) (*settings, error) {
 			return nil, fmt.Errorf("openapi.levels: %w", err)
 		}
 		tr := http.DefaultTransport.(*http.Transport).Clone()
+		// As many connections stay open to one service as to all: Go keeps
+		// two for a host otherwise, and scenarios that run side by side
+		// against one service then open a new one for nearly every request,
+		// until the machine has no port left to open one from.
+		tr.MaxIdleConnsPerHost = tr.MaxIdleConns
 		// Certificates are verified unless packs.rest.tls.verify is false.
 		verify := c.TLS.Verify == nil || *c.TLS.Verify
 		tr.TLSClientConfig = &tls.Config{InsecureSkipVerify: !verify} //nolint:gosec // only when axx.yaml says so, for a service under test with a certificate of its own

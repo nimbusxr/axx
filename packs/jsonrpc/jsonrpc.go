@@ -119,6 +119,11 @@ func settingsFor(s *core.Suite) (*settings, error) {
 			return nil, fmt.Errorf("packs.jsonrpc.openrpc.levels: %w", err)
 		}
 		tr := http.DefaultTransport.(*http.Transport).Clone()
+		// As many connections stay open to one service as to all: Go keeps
+		// two for a host otherwise, and scenarios that run side by side
+		// against one service then open a new one for nearly every request,
+		// until the machine has no port left to open one from.
+		tr.MaxIdleConnsPerHost = tr.MaxIdleConns
 		s.OnClose(func(context.Context) error {
 			tr.CloseIdleConnections()
 			return nil
