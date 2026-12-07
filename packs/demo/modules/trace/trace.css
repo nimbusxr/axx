@@ -8,6 +8,8 @@
 .surface-trace[data-with] .tr { max-width: none; }
 .tr { width: 100%; max-width: 150vmin; max-height: 100%; }
 .tr-ask { flex: none; margin: 1.1vmin 1.8vmin 0.8vmin; font-family: var(--font); font-size: 1.5vmin; color: var(--accent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Pulled forward, the spans have what is left of the window's height. */
+.surface-trace[data-forward] .tr-spans { flex: 1 1 auto; min-height: 0; }
 /* The spans: a name, and a bar on the trace's time. */
 .tr-spans { flex: none; padding: 0.4vmin 1.8vmin 1.2vmin; border-top: 1px solid var(--rule); font-family: var(--font); font-size: 1.4vmin; }
 .tr-span { display: flex; align-items: center; height: 2.6vmin; opacity: var(--come, 1); }

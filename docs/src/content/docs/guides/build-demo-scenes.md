@@ -165,7 +165,7 @@ An exchange is what a step sent and saw: `peer` (the name the steps use), `kind`
 | Function | What it does |
 | --- | --- |
 | `axxStage.scene(name, scene)` | Registers a scene. |
-| `axxStage.on(event, fn)` | Listens to the demo: `segment`, `step`, `direction` (your own directions, with `name` and `args`), `frame`. |
+| `axxStage.on(event, fn)` | Listens to the demo: `segment`, `step`, `direction` (your own directions, with `name` and `args`), `frame`; and `scroll`, when someone scrolled a part of a window (with its `part`). |
 | `axxStage.acts(step)` | The step's exchanges that sent or saw something. |
 | `axxStage.pretty(message, lines, width)` | A message's body as a few lines to read: JSON laid out, long bodies cut. |
 | `axxStage.escape(text)` | The text, safe to put in HTML. |
@@ -175,9 +175,43 @@ An exchange is what a step sent and saw: `peer` (the name the steps use), `kind`
 | `axxStage.upright()` | Whether the video is an upright one, for a phone: a scene has more room down the page there, and less across. |
 | `axxStage.tall(el)` | Whether a window that stands with a surface has room down the page: under it in an upright video, or at its side where a cue says `[window right]` or `[window left]` (its element then has `data-side`). |
 | `axxStage.lines(el, window, taken, each, least, most)` | How many lines a window has room for in its surface `el`: `taken` is the height of what the window always has, and `each` a line's, both in `vmin`. |
+| `axxStage.whole(el)` | Whether your surface is to show everything it has, in a part that scrolls: in a show before an audience, and where it is pulled forward. See "Before an audience" below. |
+| `axxStage.scrolls(part, lines, from)` | Says that `part`, an element of your window, scrolls. Where the window stands, the part is as high as `lines` of its lines (a number, or a CSS length), which is what a video shows of it. It shows from its start, from one of its lines (`from`, an element in it), or from its end (`'end'`). |
+| `axxStage.forward(el)` | Whether your surface is the one the presenter pulled forward. Its element then has `data-forward`, for your stylesheet. |
 | `axxStage.problems` | What is wrong, as `prepare` found it. |
 
 The colors are the CSS variables `--background`, `--surface`, `--text`, `--muted`, `--rule`, `--line`, `--accent`, `--mark`, `--sent`, `--seen` and `--failed`. The colors of code are `--code-keyword`, `--code-string`, `--code-number`, `--code-value`, `--code-comment`, `--code-name`, `--code-call`, `--code-type`, `--code-sign` and `--code-meta`. The fonts are `--font` (the diagram's, of one width) and `--text-font` (the subtitle's).
+
+## Before an audience
+
+In a show (`axx demo --present`), the presenter can look into the picture: scroll a window where it stands, and click a surface to pull it forward, as large as the picture. Your scene gets both without doing anything: a click pulls it forward, larger.
+
+To let the presenter read what your window has no room for, show everything in a show, in a part that scrolls:
+
+```js
+render(el, state) {
+  const list = el.querySelector('.ledger-lines');
+  const all = entriesOf(state);
+  // Only when the entries are others than the last time.
+  if (list.dataset.key === String(all.length)) return;
+  list.dataset.key = String(all.length);
+  // A video shows the eight lines it has room for. A show has them all.
+  const whole = axxStage.whole(el);
+  list.innerHTML = (whole ? all : all.slice(0, 8)).map(line).join('');
+  if (whole) axxStage.scrolls(list, 8);
+}
+```
+
+1. Ask `axxStage.whole(el)`. It is true in a show and where the surface is pulled forward, and false in a video.
+2. When it is true, put everything into the part, and call `axxStage.scrolls(part, lines)` each time you fill it. Where the window stands, the part stays as high as those lines, so the picture is the video's until someone scrolls. Pulled forward, the part has the room your window gives it.
+3. Call `axxStage.scrolls` only when what the part holds changes, not for every picture: it puts the part back at its start.
+
+Two things to know:
+
+- A surface that is pulled forward is drawn a second time, in an element of its own: the stage calls your `mount` and `render` with that element. Keep what your scene remembers on `el`, not in a variable of the script, so that the two do not share it.
+- That element has `data-forward`, and `data-slot="solo"`. A window with the class `pane` that is the surface's only child fills the room by itself. Give a part that should take the rest of the window's height `flex: 1 1 auto; min-height: 0` under `[data-forward]`.
+
+The stage keeps where each part is scrolled to, and puts it there for every picture. Do not set `scrollTop` yourself.
 
 ## Moves, transitions, looks and languages
 

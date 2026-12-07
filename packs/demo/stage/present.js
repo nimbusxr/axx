@@ -4,6 +4,12 @@
 // clicker work: right, page down, space and enter go on; left and page up go
 // back. On a step that failed: r tries it once more, t plays on from the last
 // take, 0 starts again from the top.
+//
+// The presenter looks into the picture: a window scrolls where it stands,
+// and a click on a surface pulls it forward, as large as the picture, with
+// everything it has (f does so for what the step is about, and up and down
+// scroll it there); a click beside it or Esc puts it back, and so does
+// going on. The presenter's page and the audience's show the same.
 (() => {
 	axxStage.present = (first) => {
 		let data = first, cursor = -1, row = -1, t = 0, around = 0, last = performance.now();
@@ -40,9 +46,13 @@
 			strokeSent = Date.now();
 			fetch('record/strokes?stamp=' + rec.stamp, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify([{ id: k.id, tool: k.tool, points: k.points }]) });
 		};
+		// What is under the pen's layer at a place of the page.
+		const under = (x, y) => document.elementsFromPoint(x, y).find((n) => !pen.contains(n) && !face.contains(n)) || null;
+		let down = null;
 		pen.addEventListener('pointerdown', (e) => {
 			if (!tool()) return;
 			pen.setPointerCapture(e.pointerId);
+			down = { x: e.clientX, y: e.clientY, at: performance.now() };
 			stroke = { id: strokeId(), tool: tool(), points: [where(e)], live: true };
 			drawPen();
 			if (channel) channel.postMessage({ stroke });
@@ -64,11 +74,25 @@
 			if (channel) channel.postMessage({ done });
 			sendStroke(done);
 		};
-		pen.addEventListener('pointerup', lift);
+		pen.addEventListener('pointerup', (e) => {
+			// The pointer only points: a click with it is a click on what it
+			// points at. The pen draws, and a click with it is a dot.
+			const click = stroke && stroke.tool === 'point' && down && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 6 && performance.now() - down.at < 400;
+			lift();
+			if (click) clicked(under(e.clientX, e.clientY));
+		});
 		pen.addEventListener('pointercancel', lift);
+		// The wheel goes through the pen's layer to what scrolls under it.
+		pen.addEventListener('wheel', (e) => {
+			let node = under(e.clientX, e.clientY);
+			node = node && node.closest('[data-scroll]');
+			if (node) axxStage.scrollBy(node, e.deltaX, e.deltaY);
+		}, { passive: true });
 		if (channel) channel.onmessage = (e) => {
 			if (e.data.sending) { heard = Date.now(); return; }
 			if (e.data.facing) return;
+			if (e.data.pulled !== undefined) { if (e.data.pulled) pull(e.data.pulled, true); else putBack(true); return; }
+			if (e.data.scrolled) { scrolledTo(e.data.scrolled); return; }
 			if (e.data.face) {
 				if (face.hidden || face.dataset.from === 'camera') return;
 				const url = URL.createObjectURL(e.data.face);
@@ -82,6 +106,78 @@
 			if (e.data.done) { remote = null; if (e.data.done.tool === 'pen') strokes.push(e.data.done); }
 			drawPen();
 		};
+		// --- Looking into the picture. A surface that is pulled forward
+		// (pulled: its name, since when, and whether it is on its way back)
+		// comes and goes in a quarter of a second of the page's own time: it
+		// is no part of the demo's. The show's other page is told, and does
+		// the same.
+		const PULL = 260;
+		let pulled = null;
+		const pull = (name, told) => {
+			if (pulled && !pulled.back && pulled.name === name) return;
+			pulled = { name, since: performance.now(), back: false };
+			if (!told && channel) channel.postMessage({ pulled: name });
+		};
+		const putBack = (told) => {
+			if (!pulled || pulled.back) return;
+			// From as far as it has come.
+			const m = Math.min(1, (performance.now() - pulled.since) / PULL);
+			pulled = { name: pulled.name, since: performance.now() - (1 - m) * PULL, back: true };
+			if (!told && channel) channel.postMessage({ pulled: '' });
+		};
+		const pulledAt = (now) => {
+			if (!pulled) return null;
+			let m = Math.max(0, Math.min(1, (now - pulled.since) / PULL));
+			if (pulled.back) m = 1 - m;
+			if (pulled.back && m <= 0) { pulled = null; return null; }
+			return { name: pulled.name, m };
+		};
+		const nameOf = (surface) => ([...surface.classList].find((c) => c.startsWith('surface-')) || '').slice(8);
+		// A click: on a surface, where it shows something, it pulls it
+		// forward; beside the one that is forward, it puts it back.
+		const clicked = (target) => {
+			if (!target || !(target instanceof Element)) return;
+			if (target.closest('.forward')) {
+				if (target.closest('.forward-scrim, .forward-back')) putBack();
+				return;
+			}
+			const surface = target.closest('.surfaces > .surface');
+			// Not on the room round what it shows, and not while a text of it is selected.
+			if (!surface || target === surface || String(getSelection())) return;
+			const name = nameOf(surface);
+			if (name && name !== 'card') pull(name);
+		};
+		document.getElementById('stage').addEventListener('click', (e) => clicked(e.target));
+		document.body.dataset.show = 'live';
+		// What the step is about, for the key that pulls it forward: the
+		// window that stands with the surface in front, or that surface.
+		const about = () => {
+			const shown = [...document.querySelectorAll('#stage .surfaces > .surface:not([hidden])')].filter((s) => !s.classList.contains('surface-card') && getComputedStyle(s).opacity !== '0');
+			const front = shown.filter((s) => s.dataset.stands !== 'aside');
+			const pick = front.find((s) => s.dataset.with) || front[0] || shown[0];
+			return pick ? nameOf(pick) : '';
+		};
+		// Where a part of a window is scrolled to goes to the show's other
+		// page as parts of what there is to scroll, as the two are not of
+		// one size: by its surface, whether that is the one pulled forward,
+		// and which of its parts that scroll it is.
+		const partsOf = (name, forward) => {
+			const surface = document.querySelector(forward ? '#stage > .forward > .surface-' + CSS.escape(name) : '#stage .surfaces > .surface-' + CSS.escape(name));
+			return surface ? [...surface.querySelectorAll('[data-scroll]')] : [];
+		};
+		const scrolledTo = (to) => {
+			const part = partsOf(to.name, to.forward)[to.part];
+			if (!part) return;
+			axxStage.scrollTo(part, to.x * (part.scrollWidth - part.clientWidth), to.y * (part.scrollHeight - part.clientHeight));
+		};
+		// Only the presenter's own scrolling: where a scene puts a part by
+		// itself, it does so on every page.
+		axxStage.on('scroll', ({ part }) => {
+			const surface = part.closest('.surface');
+			if (!channel || !surface) return;
+			const forward = surface.dataset.forward !== undefined, of = (at, all) => (all > 0 ? at / all : 0);
+			channel.postMessage({ scrolled: { name: nameOf(surface), forward, part: [...surface.querySelectorAll('[data-scroll]')].indexOf(part), x: of(part.scrollLeft, part.scrollWidth - part.clientWidth), y: of(part.scrollTop, part.scrollHeight - part.clientHeight) } });
+		});
 		// The presenter's face, while it is recorded: in a circle at the
 		// bottom right, where the video has it. From the camera, which this
 		// page asks for as the presenter's page did; where it cannot have it,
@@ -190,6 +286,9 @@
 			// Another beat, or the same one of another row: what was drawn
 			// on the one before goes.
 			if (d.live.cursor !== cursor || d.live.row !== row) {
+				// And what was pulled forward goes back: every page of the
+				// show hears of the beat by itself.
+				putBack(true);
 				cursor = d.live.cursor;
 				row = d.live.row;
 				strokes = [];
@@ -210,6 +309,7 @@
 			t = Math.min(until, t + dt);
 			// The show waits at a beat's end; what is around it goes on.
 			around += dt;
+			axxStage.view(pulledAt(now));
 			axxStage.seek(t, around);
 			// Where the show is, while it is recorded: from the audience's page
 			// while it is seen (one that is hidden draws nothing), and else from
@@ -236,6 +336,18 @@
 			if (['ArrowRight', 'PageDown', ' ', 'Enter'].includes(e.key)) { e.preventDefault(); say('forward'); }
 			if (['ArrowLeft', 'PageUp'].includes(e.key)) { e.preventDefault(); say('back'); }
 			if ((e.key === 'p' || e.key === 'P') && !mirror) asked = openPresenter() || asked;
+			// What the step is about comes forward, and goes back.
+			if (e.key === 'f' || e.key === 'F') { if (pulled && !pulled.back) putBack(); else { const name = about(); if (name) pull(name); } }
+			// Esc puts back what is forward, and with nothing forward ends the show.
+			if (e.key === 'Escape' && pulled && !pulled.back) { putBack(); return; }
+			// Up and down scroll what is forward: the part of it the pointer
+			// is over, or its first that has more than it shows.
+			if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && pulled && !pulled.back) {
+				e.preventDefault();
+				const parts = partsOf(pulled.name, true);
+				const part = parts.find((p) => p.matches(':hover')) || parts.find((p) => p.scrollHeight > p.clientHeight + 1);
+				if (part) axxStage.scrollBy(part, 0, (e.key === 'ArrowDown' ? 1 : -1) * Math.max(40, part.clientHeight * 0.3));
+			}
 			// As a slide show ends: the show is over, for every page of it.
 			if (e.key === 'q' || e.key === 'Q' || e.key === 'Escape') say('quit');
 			if (e.key === 'r') say('retry');

@@ -134,7 +134,7 @@
 			const small = lastBlock > 20;
 			el.querySelector('.term').classList.toggle('dense', small);
 			const rows = small ? 34 : 22;
-			let shown = out.slice(-rows);
+			let shown = out.slice(-rows), first = -1;
 			// What a command printed past a screen shows a page at a time, each
 			// for the pace's page seconds (the cut holds the step for them),
 			// from its first: a terminal paged through, rather than its end.
@@ -144,9 +144,18 @@
 				// screen, never a few lines at the bottom of an empty one.
 				const pages = Math.ceil(lastBlock / rows);
 				const k = Math.max(0, Math.min(pages - 1, Math.floor((state.t - blockAt) / page)));
-				if (k < pages - 1) shown = out.slice(blockFrom + k * rows, blockFrom + (k + 1) * rows);
+				if (k < pages - 1) { first = blockFrom + k * rows; shown = out.slice(first, first + rows); }
 			}
-			el.querySelector('.term-lines').innerHTML = shown.join('\n');
+			const lines = el.querySelector('.term-lines');
+			if (!axxStage.whole(el)) { lines.innerHTML = shown.join('\n'); return; }
+			// Before an audience the terminal has every line, and scrolls back:
+			// it shows its last lines, or the page it is at, each time it has
+			// another line or another page, and stays where it is scrolled to
+			// until then.
+			const html = out.map((l) => '<span class="t-line">' + (l || ' ') + '</span>').join('');
+			if (el._lines !== html) { el._lines = html; lines.innerHTML = html; }
+			const at = out.length + '|' + first;
+			if (el._at !== at) { el._at = at; axxStage.scrolls(el.querySelector('.term-body'), null, first < 0 ? 'end' : lines.children[first]); }
 		},
 	});
 })();

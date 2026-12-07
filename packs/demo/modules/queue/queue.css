@@ -20,6 +20,8 @@
 .qu-cell.read b { color: color-mix(in srgb, var(--qu-read) calc(var(--reads, 1) * 100%), var(--muted)); }
 .qu-cell.about { box-shadow: 0 0 0 0.15vmin color-mix(in srgb, var(--text) 30%, transparent); }
 .qu-end { flex: 1 1 4vmin; min-width: 2vmin; align-self: center; height: 0; border-top: 0.2vmin dashed var(--rule); }
+/* Pulled forward, the payload has what is left of the window's height. */
+.surface-queue[data-forward] .qu-body { flex: 1 1 auto; min-height: 0; }
 /* The record the step is about: its key, where it is, and its payload. */
 .qu-about { flex: none; display: flex; align-items: baseline; gap: 1.2vmin; margin: 0.3vmin 1.8vmin 0; padding-top: 1vmin; border-top: 1px solid var(--rule); font-family: var(--font); font-size: 1.55vmin; white-space: nowrap; overflow: hidden; }
 .qu-about b { font-weight: 600; color: var(--text); }

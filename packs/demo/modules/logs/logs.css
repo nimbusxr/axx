@@ -11,6 +11,10 @@
 .lg-ask { flex: none; margin: 1.1vmin 1.8vmin 0.9vmin; padding: 0.7vmin 1.2vmin; border: 1px solid var(--rule); border-radius: 0.7vmin; background: color-mix(in srgb, var(--background) 45%, var(--surface)); font-family: var(--font); font-size: 1.5vmin; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lg-what { color: var(--muted); }
 .lg-pattern { color: var(--accent); }
+/* Pulled forward, the lines have what is left of the window's height. */
+.surface-logs[data-forward] .lg-lines { flex: 1 1 auto; min-height: 0; }
+/* A line is as wide as the longest, so that its mark goes with it across. */
+.lg-lines[data-scroll] .lg-line { min-width: max-content; }
 /* The log's lines: one that is no entry is quieter, and the entry has a
    mark at its start. */
 .lg-lines { flex: none; padding: 0 0 1.1vmin; font-family: var(--font); font-size: 1.4vmin; line-height: 1.42; white-space: pre; overflow: hidden; -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 6vmin), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 6vmin), transparent); }

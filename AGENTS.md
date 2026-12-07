@@ -268,7 +268,16 @@ the skills instead: `axx skills install`.
   before an audience (`present.go`), which the presenter's page records (`presentrec.go`: the voice and the face from
   that page, where the show was and what was drawn on it from the show's pages, on one clock; its video is the show at
   the presenter's pace, drawn frame by frame, with the face, the pen and the pointer drawn over each frame in Go): the run waits at each beat for the presenter, back shows again and undoes nothing, and a
-  step that failed is asked about (`core.StepFailed`) before the audience sees anything of it. The rows of a Scenario Outline
+  step that failed is asked about (`core.StepFailed`) before the audience sees anything of it. There the presenter looks into
+  the picture: a window has everything of what it shows (`axxStage.whole`), in parts that scroll where it stands, as high
+  as a video has them (`axxStage.scrolls`), and a click pulls a surface forward, its scene drawn once more in a room as
+  large as the picture (`stage.js`, `forward`; the camera knows nothing of it). Keep it so: a show's picture is the video's
+  until someone scrolls it (a test holds every window to that), a video shows what its room has as ever, and where a part
+  is scrolled to is the stage's to keep and put back for every picture (`settle`: the camera lays a surface out at more
+  than one size, and a browser moves what is scrolled as its size changes), never a scene's. A show's page is in a window
+  of any shape, which its presenter changes as they go: the camera measures every room again when it does, and what the
+  stylesheet sizes by the picture's height for a video's 16 by 9 (the diagram) is bound by its width too, or, pulled
+  forward, by its room (a test holds the diagram to its board in several windows). The rows of a Scenario Outline
   play one after another, each with its own beats (`show.arrive`, `show.beats`), as a video has them as chapters. A video's sound is made after its picture, from
   its subtitles with their times (the `.srt` beside it), by a command of the project's (`soundtrack.go`): the pack makes no
   sound and ships no voice, keep it so. The sound is one FLAC track, which `packs/internal/video` encodes itself

@@ -26,6 +26,7 @@
 	kbd { font: 12px ui-monospace, monospace; padding: 1px 5px; border: 1px solid var(--rule); border-radius: 4px; color: var(--muted); }
 	.mirror { position: relative; aspect-ratio: 16 / 9; max-width: 560px; margin-bottom: 14px; border: 1px solid var(--rule); border-radius: 8px; overflow: hidden; background: #000; }
 	.mirror iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+	.look { max-width: 560px; margin: -6px 0 14px; color: var(--muted); font-size: 13px; }
 	.record { border: 1px solid var(--rule); border-radius: 8px; padding: 12px 14px; margin-bottom: 20px; }
 	.record .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 	.record .pill { padding: 5px 12px; border-radius: 999px; font-size: 14px; color: var(--muted); }
@@ -59,6 +60,7 @@
 	<button data-say="quit">End the show <kbd>q</kbd></button>
 </div>
 <div class="mirror" title="The show as the audience sees it: while the pen or the pointer records, draw or point here"><iframe id="mirror" src="./?mirror"></iframe></div>
+<div class="look">A window scrolls. Click one, here or on the show, to pull it forward with everything it has (<kbd>f</kbd> for what the step is about, <kbd>↑</kbd> <kbd>↓</kbd> to scroll it there); <kbd>Esc</kbd> or a click beside it puts it back.</div>
 <div class="record" id="record">
 	<div class="row" id="choose">
 		<button class="pill on" data-take="voice">voice</button>
@@ -286,7 +288,13 @@
 		if (again) again.addEventListener('click', () => make(m.stamp));
 		if (close) close.addEventListener('click', () => { fetch('record/close', { method: 'POST' }).finally(() => window.close()); setTimeout(() => { document.body.innerHTML = '<h1>The show is over</h1><div class="state">You can close this page.</div>'; }, 400); });
 	};
+	// What of the show is pulled forward, as this page's picture of it has it.
+	const pulledForward = () => { try { return !!document.getElementById('mirror').contentDocument.querySelector('#stage > .forward:not([hidden])'); } catch (e) { return false; } };
 	addEventListener('keydown', (e) => {
+		// What pulls a surface of the show forward, and puts it back, is the
+		// show's to do: this page's picture of it is given the key.
+		if (e.key === 'f' || e.key === 'F' || ['Escape', 'ArrowDown', 'ArrowUp'].includes(e.key) && pulledForward()) {
+			e.preventDefault(); document.getElementById('mirror').contentWindow.dispatchEvent(new KeyboardEvent('keydown', { key: e.key })); return; }
 		if (['ArrowRight', 'PageDown', ' ', 'Enter'].includes(e.key)) { e.preventDefault(); say('forward'); }
 		if (['ArrowLeft', 'PageUp'].includes(e.key)) { e.preventDefault(); say('back'); }
 		if (e.key === 'r') say('retry');
@@ -309,7 +317,7 @@
 			over_ = true;
 			document.querySelector('h1').textContent = 'The show is over';
 			document.getElementById('state').textContent = 'Its video is made here.';
-			document.querySelectorAll('.controls, .mirror, #choose, #beats, #failure').forEach((el) => { el.hidden = true; });
+			document.querySelectorAll('.controls, .mirror, .look, #choose, #beats, #failure').forEach((el) => { el.hidden = true; });
 			const poll = async () => {
 				const now = await fetch('record/made').then((r) => r.json()).catch(() => undefined);
 				if (now === undefined) return;
