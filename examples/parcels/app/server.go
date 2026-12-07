@@ -200,6 +200,7 @@ func (s *service) routes() http.Handler {
 	mux.HandleFunc("GET /api/parcels/{reference}/tracking", s.trackingView)
 	mux.HandleFunc("GET /api/parcels/{reference}/events", s.trackingEvents)
 	mux.HandleFunc("GET /api/parcels/{reference}/label", s.label)
+	s.claimRoutes(mux)
 	mux.HandleFunc("POST /api/courier/callbacks", s.courierCallback)
 	mux.HandleFunc("GET /api/shops/{shop}/parcels", s.shopParcels)
 	mux.HandleFunc("POST /oauth/token", s.issueToken)

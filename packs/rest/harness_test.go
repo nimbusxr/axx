@@ -247,6 +247,8 @@ func (a *api) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		default:
 			w.WriteHeader(http.StatusNotFound)
 		}
+	case strings.HasPrefix(r.URL.Path, "/api/parcels/") && strings.HasSuffix(r.URL.Path, "/photos"):
+		respond(w, 201, js, `{"id":"PH-4101"}`)
 	case r.URL.Path == "/api/missions" || r.URL.Path == "/api/secure":
 		respond(w, 200, js, `[]`)
 	case r.URL.Path == "/headers":

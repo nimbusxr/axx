@@ -44,6 +44,7 @@ var knownKeys = []struct{ key, when string }{
 	{"validation.request.body.unexpected", "the request has a body the operation does not declare"},
 	{"validation.request.contentType.notAllowed", "the request Content-Type is not declared for the operation"},
 	{"validation.request.body.schema.{keyword}", "the request body violates a schema keyword (type, required, enum, format, pattern, minimum, maxLength, additionalProperties, oneOf, ...)"},
+	{"validation.request.body.part.contentType.notAllowed", "a part of a `multipart/form-data` request body has a Content-Type that the request body's `encoding` does not give the part's property"},
 	{"validation.request.body.schema.invalidJson", "the request body cannot be parsed"},
 	{"validation.request.body.schema.processingError", "the request body schema cannot be compiled or the body cannot be read"},
 	{"validation.request.parameter.missing", "a required path parameter is missing"},

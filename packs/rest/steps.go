@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/nimbusxr/axx/core"
@@ -133,7 +134,7 @@ func (f family) defs() []core.StepDef {
 		named := run(target{ord: f.nHead, svc: f.nHead + 1})
 		rest := strings.TrimPrefix(f.head, "the ")
 		defs = append(defs, core.StepDef{
-			ID: f.id + ".leading", Keyword: f.keyword, Arg: f.arg, Since: "0.3.0",
+			ID: f.id + ".leading", Keyword: f.keyword, Arg: f.arg, Since: f.leadingSince(),
 			Expr: "the {ordinal} ordered " + rest + "[[ on {service}]]" + f.tail,
 			Also: also("the {ordinal} ordered " + rest + "[[ on {service}]]" + f.tail),
 			Doc: "`" + f.id + "` with its ordinal first, as `the 2nd ordered " + f.noun + " ...` steps say it: " +
@@ -152,6 +153,23 @@ func (f family) defs() []core.StepDef {
 		})
 	}
 	return defs
+}
+
+// leadingSince is the version a family's form with its ordinal first is
+// since: 0.3.0, which brought the form, or the family's own where that is
+// later.
+func (f family) leadingSince() string {
+	const form = "0.3.0"
+	number := func(v string) (n [3]int) {
+		for i, p := range strings.SplitN(v, ".", 3) {
+			n[i], _ = strconv.Atoi(p)
+		}
+		return n
+	}
+	if a, b := number(f.since), number(form); f.since != "" && slices.Compare(a[:], b[:]) > 0 {
+		return f.since
+	}
+	return form
 }
 
 // shifted is the places of arguments one further on.
@@ -389,15 +407,16 @@ func requestSteps() []core.StepDef {
 			doc: "Start the request payload from an empty JSON object, `{}`, for the payload property steps to fill.",
 			details: []string{
 				"It needs no OpenAPI specification.",
-				"The media type is JSON's (`application/json`, `text/json` or any `+json` type) or `application/x-www-form-urlencoded`: " +
-					"another, like `text/plain`, has no empty template, and starts from a file or an example.",
+				"The media type is JSON's (`application/json`, `text/json` or any `+json` type), `application/x-www-form-urlencoded` " +
+					"or `multipart/form-data`: another, like `text/plain`, has no empty template, and starts from a file or an example.",
 				"With `application/x-www-form-urlencoded`, the properties are sent form-encoded, and nested objects and arrays as JSON text.",
+				"With `multipart/form-data`, each property is sent as a part of the form, and the part step adds a file as a part of its own.",
 				"A request takes one payload step.",
 			},
 			example:      "Given a request payload using an application/json empty content template",
 			namedExample: "Given a request payload using an application/json empty content template for request on parcels",
 			run: func(sc *core.Scenario, a core.Args, t target) error {
-				if mt := mediaTypeOf(a.String(0)); !isJSONMediaType(mt) && mt != core.MimeForm {
+				if mt := mediaTypeOf(a.String(0)); !hasProperties(mt) {
 					return fmt.Errorf("an empty content template is an empty JSON object, which %s does not carry: start the payload from a file "+
 						"(the `a request payload using a(n) {mimeType} {filepath} resource` step) or from an example of the OpenAPI specification", a.String(0))
 				}
@@ -432,7 +451,11 @@ func requestSteps() []core.StepDef {
 				"The media type is any: `application/json`, `text/plain`, `application/xml`, `text/csv`, `application/pdf`. " +
 					"The file is sent as it is, byte for byte, whatever the media type.",
 				"A JSON payload can then be changed with the payload property steps. " +
-					"With `application/x-www-form-urlencoded`, the file is a JSON object whose properties are sent form-encoded.",
+					"With `application/x-www-form-urlencoded`, the file is a JSON object whose properties are sent form-encoded, " +
+					"and with `multipart/form-data` one whose properties are sent as the form's parts. " +
+					"A `multipart/form-data` file that is no JSON object is a form written out, and is sent as it is: " +
+					"the request's `Content-Type` header then names the file's boundary.",
+				"A file that is one part of a form, beside others, is the part step's: `the request payload part {word} is a(n) {mimeType} {filepath} resource`.",
 				"It needs no OpenAPI specification.",
 				"A request takes one payload step.",
 			},
@@ -453,6 +476,37 @@ func requestSteps() []core.StepDef {
 			},
 		},
 		{
+			id: "rest.request.payload.part", keyword: "Given", noun: "request", since: "0.8.10",
+			leading: true,
+			head:    "the request payload part {word} is a(n) {mimeType} {filepath} resource", nHead: 3,
+			doc: "Add a file of the project to a `multipart/form-data` request payload, as a part of its own: an upload, as a browser's form sends one.",
+			details: []string{
+				"The part has the name the step gives it, the form's field, like `file`.",
+				"It is sent with the media type the step gives it, whatever the file is and whatever its name ends in: " +
+					"a PNG sent as `image/jpeg` is how a service that reads the file's own bytes is checked.",
+				"Its filename is the file's own name, without its folders: `photos/dented-corner.png` is sent as `dented-corner.png`.",
+				"The file is found like other files steps name: relative to the `resources` directories, or to axx.yaml's directory. It is sent as it is, byte for byte.",
+				"The form's other parts are the payload's properties, which the payload property steps set: `the request payload property caption is \"Dented corner\"`. " +
+					"The parts are sent in the order the steps set them.",
+				"The payload is started first, with `a request payload using a multipart/form-data empty content template`.",
+			},
+			example:      "Given the request payload part file is an image/jpeg photos/dented-corner.jpg resource",
+			namedExample: "Given the request payload part file is an image/jpeg photos/dented-corner.jpg resource for 1st ordered request on parcels",
+			run: func(sc *core.Scenario, a core.Args, t target) error {
+				file, err := sc.ResolvePath(a.String(2))
+				if err != nil {
+					return err
+				}
+				body, err := os.ReadFile(file)
+				if err != nil {
+					return fmt.Errorf("cannot read the part's file %s: %w", a.String(2), err)
+				}
+				return withRequest(sc, a, t, func(r *Request) error {
+					return addPart(r, a.String(0), a.String(1), a.String(2), body)
+				})
+			},
+		},
+		{
 			id: "rest.request.property", keyword: "Given", noun: "request",
 			leading: true,
 			bare:    true,
@@ -467,7 +521,8 @@ func requestSteps() []core.StepDef {
 					"`recipient.name` in a payload without `recipient`. A path through an array (`items[2].sku`) needs the array.",
 				"`null` and `undefined` change a property the payload has.",
 				"The payload is JSON's, whatever its media type says of it (`application/json`, `text/json` or any `+json` type, like " +
-					"`application/merge-patch+json`), or a form's. Another media type's payload, like `text/plain`, is not edited.",
+					"`application/merge-patch+json`), or a form's: `application/x-www-form-urlencoded`, whose properties are its fields, " +
+					"or `multipart/form-data`, whose properties are its parts of text. Another media type's payload, like `text/plain`, is not edited.",
 				"`${env:…}` and `${sys:…}` expand inside the value, which stays text, whatever they expand to.",
 				"A payload step must come first.",
 			},
@@ -607,6 +662,13 @@ func withRequest(sc *core.Scenario, a core.Args, t target, fn func(r *Request) e
 	return fn(r)
 }
 
+// hasProperties reports whether a media type's payload is one the payload
+// property steps fill: JSON, or a form, whose fields or parts its properties
+// are.
+func hasProperties(mediaType string) bool {
+	return isJSONMediaType(mediaType) || mediaType == core.MimeForm || mediaType == mimeMultipart
+}
+
 func setPayload(r *Request, mimeType, payload string) error {
 	if r.MimeType != "" {
 		return errors.New("MIME type already set") //nolint:staticcheck // user-facing message
@@ -662,7 +724,7 @@ func modifyPayload(sc *core.Scenario, a core.Args, t target, fn func(doc any) er
 				" (e.g., 'Given a request payload using a(n) {mimeType} content example'" +
 				" or 'Given a request payload using a(n) {mimeType} empty content template').")
 		}
-		if mt := mediaTypeOf(r.MimeType); !isJSONMediaType(mt) && mt != core.MimeForm {
+		if mt := mediaTypeOf(r.MimeType); !hasProperties(mt) {
 			return fmt.Errorf("Request content type is not supported for payload property validation: %s", r.MimeType) //nolint:staticcheck // user-facing message
 		}
 		doc, err := jsonx.Parse(*r.Payload)

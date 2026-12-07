@@ -176,6 +176,7 @@ type Request struct {
 	Path     string
 	MimeType string      // set by a payload step
 	Payload  *string     // nil until a payload step runs
+	parts    []part      // the files a multipart payload has as parts of its own
 	header   http.Header // the headers it is sent with (Header)
 	exchange *Exchange   // nil until executed
 	token    string      // the token it is authorized with, by name
@@ -194,6 +195,9 @@ type Exchange struct {
 	Duration       time.Duration
 	Issues         []Issue // OpenAPI findings that were not ignored
 	validationPath string
+	// requestParts is a multipart request's body for a person: each part in
+	// a line, a file by its name, its media type and its size.
+	requestParts string
 }
 
 type ScenarioContext struct {

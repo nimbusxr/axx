@@ -102,6 +102,7 @@ Common keys:
 | --- | --- |
 | `validation.request.body` | the request body against the schema |
 | `validation.request.body.schema.<keyword>` | one schema keyword in the request body (`maximum`, `pattern`, `required`, ...) |
+| `validation.request.body.part.contentType.notAllowed` | the media type of a file in a `multipart/form-data` form, against the body's `encoding` |
 | `validation.request.parameter.missing` | required path parameters (query and header parameters have `validation.request.parameter.query.missing` and `validation.request.parameter.header.missing`) |
 | `validation.request.security.missing` | required security schemes |
 | `validation.response.body` | the response body against the schema |
@@ -119,6 +120,31 @@ openapi:
   levels:
     validation.request.security.missing: IGNORE
 ```
+
+## Forms and uploads
+
+A form is checked as a JSON payload is. Its fields are the properties of the request body's schema, whether the form is `application/x-www-form-urlencoded` or `multipart/form-data` ([Upload a file in a form](/guides/send-rest-requests/#upload-a-file-in-a-form)):
+
+```yaml title="openapi.yaml"
+requestBody:
+  required: true
+  content:
+    multipart/form-data:
+      schema:
+        type: object
+        required: [file]
+        properties:
+          file: {type: string, format: binary}
+          caption: {type: string, maxLength: 120}
+      encoding:
+        file:
+          contentType: image/jpeg, image/png
+```
+
+- **A field the schema requires must be there.** A form without `file` is reported as `validation.request.body.schema.required`.
+- **A text field is read as its schema's type.** `copies` of type `integer` takes `2`, and `two` is reported as `validation.request.body.schema.type`.
+- **A file's media type is checked where the document gives one,** in the body's `encoding`. A `file` sent as `application/pdf` here is reported as `validation.request.body.part.contentType.notAllowed`. A part the `encoding` does not name is sent as any media type.
+- **The file's own bytes are not checked.** Whether a file is the image it is sent as is the service's to decide, and the scenario's to check in the response.
 
 ## OpenAPI 3.1 and `nullable`
 

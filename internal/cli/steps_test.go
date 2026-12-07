@@ -343,7 +343,7 @@ func TestCompactLookupsAreShort(t *testing.T) {
 		{args: []string{"--compact", "steps", "show", "rest.execute"}, want: []string{"Send a request", "No cookies are kept"}},
 		{args: []string{"--compact", "schema"}, want: []string{"services:"}, not: []string{`"$schema"`, "--full"}},
 		{args: []string{"--compact", "schema", "--full"}, want: []string{`"$schema"`}},
-		{args: []string{"--compact", "pack", "show", "rest"}, want: []string{"`axx steps --pack rest` lists its 31 steps"}, not: []string{"rest.request.headers"}},
+		{args: []string{"--compact", "pack", "show", "rest"}, want: []string{"`axx steps --pack rest` lists its 32 steps"}, not: []string{"rest.request.headers"}},
 		{args: []string{"--compact", "pack", "show", "sql"}, want: []string{"sql.select.poll", "`axx pack add sql`"}},
 		{args: []string{"--compact", "steps"}, want: []string{"\n  rest.response.status  the[[ {ordinal} ordered]] response status code is {int}"}},
 	} {
