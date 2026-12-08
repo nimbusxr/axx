@@ -51,6 +51,7 @@ Standard library only.
 
 import array
 import base64
+import bisect
 import hashlib
 import json
 import os
@@ -86,18 +87,45 @@ LEAD = 0.3
 GAP = 0.15
 # What is kept of the quiet before and after a line.
 BREATH = 0.12
-# ElevenLabs' times for where a line starts and ends can be a second off, so a
-# line is cut where the voice pauses: below QUIET (16-bit RMS, about -40 dB)
-# for PAUSE seconds or more, measured in steps of STEP.
+# A line is cut from a take where the voice pauses: below QUIET (16-bit RMS,
+# about -40 dB) for PAUSE seconds or more, measured in steps of STEP.
 QUIET = 300
 PAUSE = 0.15
 STEP = 0.02
-# How far either side of where the times put a break its pause is looked for.
-WINDOW = 1.0
+# Which pause ends a line is told by ElevenLabs' times for the take's
+# characters. They say how far apart things are said better than when: from
+# one line's end on they can all be early or late, by a second and never by
+# more than REACH. So the pauses that end the lines are found for all the
+# lines at once (`breaks`), as the ones that cost least by these:
+#
+#   GIVE, SLIP, JUMP  the times are as far off at one line's end as at the
+#                     line's before it, give or take GIVE: SLIP for each
+#                     second of difference past that, and JUMP at most
+#   STOP, NO_STOP     a full stop in a line is a pause too, as long before the
+#                     line's end as the times say: STOP off for one whose
+#                     pause starts just there, NO_STOP on for one with no
+#                     pause within NEAR, and in between by how near it is
+#   COMMA             the same for a comma, which has a pause half the time:
+#                     COMMA off for one whose pause is there
+#   THROUGH, SPOKEN   no pause starts where the times put the line's end: the
+#                     voice goes on into the next line, and the line is cut
+#                     in the gap between two words that is there (quiet for
+#                     GAP seconds, no farther than BETWEEN from where the
+#                     times say). SPOKEN more where there is no gap either:
+#                     the voice is in the middle of a word there, and the cut
+#                     is the quietest moment within AROUND
+REACH = 2.5
+NEAR = 0.3
+GIVE, SLIP, JUMP = 0.15, 2.0, 1.0
+STOP, NO_STOP, COMMA = 0.5, 0.25, 0.15
+THROUGH, SPOKEN = 0.6, 0.5
+GAP, BETWEEN, AROUND = 0.04, 0.25, 0.12
+# How many ways of cutting a take are followed from one line to the next.
+FOLLOWED = 16
 # The fade, in samples, on a line that ends where its take ends, still voiced.
 TAIL = RATE * 6 // 100
 # How lines are cut from a take. Changing how changes every track made.
-CUTTING = ["pauses", QUIET, PAUSE, STEP, WINDOW, TAIL]
+CUTTING = ["marks", QUIET, PAUSE, STEP, REACH, NEAR, GIVE, SLIP, JUMP, STOP, NO_STOP, COMMA, THROUGH, SPOKEN, GAP, BETWEEN, AROUND, TAIL]
 # How words are said, where the spelling misleads the voice.
 SAY = {
     r"\baxx\b": "acks",
@@ -195,42 +223,21 @@ def clips_of(answer: dict, texts: list) -> list:
     if len(starts) != len(script):
         sys.exit("soundtrack: ElevenLabs timed a different text than it was sent; try another model")
 
-    # Where each line is said by the times. They are a guide and no more: a
-    # paragraph break is timed shorter than the voice pauses for it, so from
-    # the first break on they run early, by as much as a second.
-    spans, at = [], 0
+    # Where each line is in the script: its first character and its last.
+    lines, at = [], 0
     for text in texts:
-        spans.append((starts[at], ends[at + len(text) - 1]))
+        lines.append((at, at + len(text) - 1))
         at += len(text) + 2
     length = len(sound) / RATE
     quiet = pauses(sound)
-
-    # The cut between two lines is in the pause the voice makes between them:
-    # the longest pause near where the times put the break, once they are
-    # moved on by how far off they were at the break before. Where there is no
-    # pause near, the times are all there is.
-    cuts, off = [], 0.0
-    for index in range(len(spans) - 1):
-        timed = (spans[index][1] + spans[index + 1][0]) / 2
-        near = timed + off
-        found = [
-            (stop - start, start, stop)
-            for start, stop in quiet
-            if stop > near - WINDOW and start < near + WINDOW and start > (cuts[-1][1] if cuts else 0.0)
-        ]
-        if found:
-            _, start, stop = max(found)
-            cuts.append((start, stop))
-            off = (start + stop) / 2 - timed
-        else:
-            cuts.append((near, near))
+    cuts = breaks(sound, quiet, script, ends, lines)
 
     # Each line runs from the end of the pause before it to the start of the
     # one after it, with a breath of the quiet on either side.
     first = quiet[0][1] if quiet and quiet[0][0] == 0.0 else 0.0
     last = quiet[-1][0] if quiet and quiet[-1][1] >= length - STEP else length
     clips = []
-    for index in range(len(spans)):
+    for index in range(len(lines)):
         start = cuts[index - 1][1] if index else first
         stop = cuts[index][0] if index < len(cuts) else last
         middle_before = (cuts[index - 1][0] + cuts[index - 1][1]) / 2 if index else 0.0
@@ -239,10 +246,120 @@ def clips_of(answer: dict, texts: list) -> list:
         fade(clip, RATE // 100)
         # ElevenLabs often ends a take on the last sound of its last word, still
         # voiced: that line is let down gently, so it does not stop with a click.
-        if index == len(spans) - 1 and stop >= length - STEP:
+        if index == len(lines) - 1 and stop >= length - STEP:
             fade_out(clip, TAIL)
         clips.append(clip)
     return clips
+
+
+def breaks(sound: array.array, quiet: list, script: str, ends: list, lines: list) -> list:
+    """Where a take is cut between its lines: for each two, the pause between them, (start, stop).
+
+    `quiet` is the take's pauses, `ends` the voice's time for the end of each
+    character of `script`, and `lines` the first and last character of each
+    line. Where the voice makes no pause between two lines the cut is one
+    moment, twice.
+
+    The longest pause near where the times put a line's end is not the line's:
+    a line that ends at a comma is followed by a short pause, and a full stop a
+    second before it by a longer one. And a cut is not looked for from where
+    the cut before it was found, as one wrong cut then puts every cut after it
+    wrong. All the cuts are found at once.
+    """
+    begins = [start for start, _ in quiet]
+    gaps = pauses(sound, GAP)
+
+    def paused(at: float) -> float:
+        """How near to `at` a pause starts: 1 for just there, down to 0 for NEAR away or more."""
+        index = bisect.bisect_left(begins, at)
+        return max([0.0] + [1 - abs(begin - at) / NEAR for begin in begins[max(0, index - 1) : index + 1]])
+
+    def said(first: int, last: int) -> float:
+        """When the voice has said the characters from `first` to `last`, by the times.
+
+        That is the end of the last letter among them. The time of a full
+        stop or a comma after it often has the pause that follows in it.
+        """
+        while last > first and not script[last].isalnum():
+            last -= 1
+        return ends[last]
+
+    # The full stops and commas inside each line: (when the times say, a full stop).
+    marks = [
+        [(said(first, at), script[at] in ".?!") for at in range(first, last) if script[at] in ".?!,;:" and script[at + 1] == " "]
+        for first, last in lines
+    ]
+
+    def marked(line: int, off: float) -> float:
+        """What the line's own marks say of its times being `off`: the less, the likelier."""
+        cost = 0.0
+        for at, stop in marks[line]:
+            there = paused(at + off)
+            cost -= (STOP if stop else COMMA) * there
+            if stop:
+                cost += NO_STOP * (1 - there)
+        return cost
+
+    # A way of cutting the take so far: what it costs, how far off the times
+    # are at its last cut, where that cut starts and stops, and which way of
+    # cutting the lines before it goes on from.
+    ways = [(0.0, 0.0, 0.0, 0.0, 0)]
+    told = []
+    for index in range(len(lines) - 1):
+        end = said(*lines[index])
+        found = {}
+        # The line ends in a pause.
+        for start, stop in quiet:
+            off = start - end
+            if abs(off) > REACH:
+                continue
+            least = None
+            for back, (cost, was, _, before, _) in enumerate(ways):
+                if start <= before:
+                    continue
+                cost += min(JUMP, SLIP * max(0.0, abs(off - was) - GIVE))
+                if least is None or cost < least[0]:
+                    least = (cost, back)
+            if least:
+                found["pause", start] = (least[0] + marked(index, off), off, start, stop, least[1])
+        # No pause starts where the times put the line's end.
+        for back, (cost, was, _, before, _) in enumerate(ways):
+            at = end + was
+            near = [(max(start - at, at - stop, 0.0), start, stop) for start, stop in gaps if start > before]
+            apart, start, stop = min(near, default=(BETWEEN + 1, at, at))
+            if apart > BETWEEN:
+                # The voice is speaking there.
+                cost += SPOKEN
+                start = stop = max(quietest(sound, at), before)
+            elif stop - start < PAUSE - 1e-6:
+                # A gap between two words is cut in its middle; a pause is cut whole.
+                start = stop = (start + stop) / 2
+            way = (cost + THROUGH + marked(index, was), was, start, stop, back)
+            if ("through", start, was) not in found or way < found["through", start, was]:
+                found["through", start, was] = way
+        ways = sorted(found.values())[:FOLLOWED]
+        told.append(ways)
+
+    # The way that cost least over the whole take, read back from its last cut.
+    cuts, back = [], 0
+    for ways in reversed(told):
+        _, _, start, stop, back = ways[back]
+        cuts.append((start, stop))
+    return cuts[::-1]
+
+
+def quietest(sound: array.array, at: float) -> float:
+    """The quietest moment within AROUND of `at`: where a cut in no pause is heard least."""
+    least, where = None, at
+    moment = max(0.0, at - AROUND)
+    while moment <= at + AROUND:
+        chunk = sound[round(moment * RATE) : round((moment + STEP) * RATE)]
+        if chunk:
+            level = sum(s * s for s in chunk) / len(chunk)
+            if least is None or level < least:
+                least, where = level, moment + STEP / 2
+        moment += STEP / 2
+    return where
 
 
 def loud(sound: array.array, at: float) -> bool:
@@ -251,19 +368,19 @@ def loud(sound: array.array, at: float) -> bool:
     return bool(chunk) and (sum(s * s for s in chunk) / len(chunk)) ** 0.5 > QUIET
 
 
-def pauses(sound: array.array) -> list:
-    """Every stretch of at least PAUSE seconds where the voice is quiet: (start, stop)."""
+def pauses(sound: array.array, least: float = PAUSE) -> list:
+    """Every stretch of at least `least` seconds where the voice is quiet: (start, stop)."""
     found, began, at = [], None, 0.0
     length = len(sound) / RATE
     while at < length:
         if loud(sound, at):
-            if began is not None and at - began >= PAUSE:
+            if began is not None and at - began >= least - 1e-6:
                 found.append((began, at))
             began = None
         elif began is None:
             began = at
         at += STEP
-    if began is not None and length - began >= PAUSE:
+    if began is not None and length - began >= least - 1e-6:
         found.append((began, length))
     return found
 
