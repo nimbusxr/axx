@@ -1590,6 +1590,11 @@ jobs:
       - if: matrix.showcase && needs.changes.outputs.tests == 'true'
         working-directory: examples/parcels/showcase
         run: axx run --format progress --format junit:build/axx/junit.xml --format html:build/axx/report.html
+      # The showcase's soundtrack command cuts one reading of a narration into its lines. Its
+      # tests make their takes up and ask ElevenLabs for nothing.
+      - if: matrix.showcase && needs.changes.outputs.tests == 'true'
+        working-directory: examples/parcels/showcase
+        run: python3 demo/soundtrack_test.py
       # The parcel-support service's transcriber and photo check on their other engines, each
       # with a stub of its engine's format (the example's profiles).
       - if: matrix.engines && needs.changes.outputs.tests == 'true'
