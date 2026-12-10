@@ -168,6 +168,8 @@ For an agent whose sandbox keeps it from Docker, [`axx host`](/guides/run-from-a
 - **VS Code:** turn on `axx.host.start` in your user settings, and the host starts when a workspace folder whose `axx.yaml` declares services opens. A workspace's own settings can't turn it on, because an agent can write them. **axx: Start axx host** and **axx: Stop axx host** start and stop it by hand.
 - **IntelliJ IDEA:** check **Start the axx host when an axx project opens** in *Settings | Tools | axx*. It's an IDE setting, kept outside the project, so an agent can't turn it on. *Tools | Start axx Host* and *Tools | Stop axx Host* start and stop it by hand, and a right click on the host in the status bar has **Restart axx Host**.
 
+In IntelliJ IDEA, the host and the runs the plugin starts have the project's JDK (*File | Project Structure | Project | SDK*) as `JAVA_HOME`, with its `bin` first on `PATH`, so a service that runs on Java gets the project's Java. Otherwise they would have the Java of the environment IntelliJ read from your shell when it started, which can be another one. A project without a JDK keeps that environment.
+
 The plugin stops the host when the project closes. Stopping it stops the services of a run in progress and cleans up.
 
 While the host runs:

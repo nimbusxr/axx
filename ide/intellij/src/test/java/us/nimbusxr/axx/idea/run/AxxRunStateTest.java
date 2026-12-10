@@ -18,6 +18,14 @@ import com.intellij.execution.runners.ProgramRunner;
 import com.intellij.icons.AllIcons;
 import com.intellij.openapi.application.WriteAction;
 import com.intellij.openapi.project.Project;
+import com.intellij.openapi.projectRoots.AdditionalDataConfigurable;
+import com.intellij.openapi.projectRoots.ProjectJdkTable;
+import com.intellij.openapi.projectRoots.Sdk;
+import com.intellij.openapi.projectRoots.SdkAdditionalData;
+import com.intellij.openapi.projectRoots.SdkModel;
+import com.intellij.openapi.projectRoots.SdkModificator;
+import com.intellij.openapi.projectRoots.SdkType;
+import com.intellij.openapi.roots.ProjectRootManager;
 import com.intellij.openapi.vfs.LocalFileSystem;
 import com.intellij.openapi.vfs.VfsUtilCore;
 import com.intellij.testFramework.HeavyPlatformTestCase;
@@ -159,6 +167,74 @@ public class AxxRunStateTest extends HeavyPlatformTestCase {
 
     public void testTellsAxxThatTheIdeRunsIt() throws Exception {
         assertEquals("intellij", commandLine(environment(false)).getEnvironment().get("AXX_IDE"));
+    }
+
+    /**
+     * A run has the project's JDK, as the IDE has it, and not the Java of the IDE's own
+     * environment: a service it starts that needs the project's Java gets it. Without a JDK, the
+     * environment is the IDE's.
+     */
+    public void testARunHasTheProjectsJdk() throws Exception {
+        assertNull(commandLine(environment(false)).getEnvironment().get("JAVA_HOME"));
+        Path home = Files.createDirectories(Files.createTempDirectory("jdk").resolve("Home"));
+        Files.createDirectories(home.resolve("bin"));
+        Sdk sdk = ProjectJdkTable.getInstance().createSdk("Test JDK 21", new JavaNamedSdkType());
+        SdkModificator modificator = sdk.getSdkModificator();
+        modificator.setHomePath(home.toString());
+        WriteAction.run(
+                () -> {
+                    modificator.commitChanges();
+                    // The project names its SDK, which the table has.
+                    ProjectJdkTable.getInstance().addJdk(sdk, getTestRootDisposable());
+                    ProjectRootManager.getInstance(getProject()).setProjectSdk(sdk);
+                });
+        try {
+            GeneralCommandLine command = commandLine(environment(false));
+            assertEquals(home.toString(), command.getEnvironment().get("JAVA_HOME"));
+            assertTrue(
+                    command.getEnvironment()
+                            .get("PATH")
+                            .startsWith(home.resolve("bin") + java.io.File.pathSeparator));
+        } finally {
+            WriteAction.run(() -> ProjectRootManager.getInstance(getProject()).setProjectSdk(null));
+        }
+    }
+
+    /** An SDK type named as the IDE's Java SDK type is, which this platform plugin cannot load. */
+    private static final class JavaNamedSdkType extends SdkType {
+        JavaNamedSdkType() {
+            super("JavaSDK");
+        }
+
+        @Override
+        public String suggestHomePath() {
+            return null;
+        }
+
+        @Override
+        public boolean isValidSdkHome(@NotNull String path) {
+            return true;
+        }
+
+        @Override
+        public @NotNull String suggestSdkName(String currentSdkName, @NotNull String sdkHome) {
+            return "Test JDK";
+        }
+
+        @Override
+        public AdditionalDataConfigurable createAdditionalDataConfigurable(
+                @NotNull SdkModel sdkModel, @NotNull SdkModificator sdkModificator) {
+            return null;
+        }
+
+        @Override
+        public @NotNull String getPresentableName() {
+            return "Test JDK";
+        }
+
+        @Override
+        public void saveAdditionalData(
+                @NotNull SdkAdditionalData additionalData, @NotNull Element additional) {}
     }
 
     public void testWatchRunsWatchTheBrowsers() throws Exception {
