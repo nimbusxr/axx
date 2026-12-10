@@ -9,27 +9,27 @@ import (
 	"github.com/nimbusxr/axx/internal/match"
 )
 
-// The local packs check. axx-packs.yaml lists under local the packs people
+// The dev packs check. axx-packs.yaml lists under dev the packs people
 // use on their own machines (a demo, a tool), which CI leaves out: a test
 // with a step of one passes on a person's machine and fails in CI, where the
 // step is undefined. It is told here, on the machine that has the pack,
 // before CI finds it.
 
-// LocalPacksRuleID is the id of the builtin local packs check.
-const LocalPacksRuleID = "local-pack-steps"
+// DevPacksRuleID is the id of the builtin dev packs check.
+const DevPacksRuleID = "dev-pack-steps"
 
-// CheckLocalPacks reports each step of a pack that only the local list of
-// axx-packs.yaml brings (match.Registry.LocalOnly). Findings are errors, as
+// CheckDevPacks reports each step of a pack that only the dev list of
+// axx-packs.yaml brings (match.Registry.DevOnly). Findings are errors, as
 // the rounds check's are: `axx lint` fails on them unless lint.config.mode or
 // --mode says warn. workDir is what reported paths are relative to.
-func CheckLocalPacks(reg *match.Registry, pickles []*feature.Pickle, workDir string) RuleResult {
+func CheckDevPacks(reg *match.Registry, pickles []*feature.Pickle, workDir string) RuleResult {
 	if workDir == "" {
 		workDir, _ = os.Getwd()
 	}
 	rr := RuleResult{
-		Name:        "Steps of local packs",
-		ID:          LocalPacksRuleID,
-		Description: "A test's steps come from the packs every machine has: CI leaves out the packs axx-packs.yaml lists under local.",
+		Name:        "Steps of dev packs",
+		ID:          DevPacksRuleID,
+		Description: "A test's steps come from the packs every machine has: CI leaves out the packs axx-packs.yaml lists under dev.",
 		Type:        "builtin",
 		Mode:        ModeError,
 		Findings:    []Finding{},
@@ -40,7 +40,7 @@ func CheckLocalPacks(reg *match.Registry, pickles []*feature.Pickle, workDir str
 		files[p.Doc.Path] = true
 		for _, ps := range p.Steps {
 			ms := reg.Match(ps.Text)
-			if len(ms) != 1 || !reg.LocalOnly(ms[0].Def().Pack) {
+			if len(ms) != 1 || !reg.DevOnly(ms[0].Def().Pack) {
 				continue
 			}
 			src := p.StepSource(ps)
@@ -53,8 +53,8 @@ func CheckLocalPacks(reg *match.Registry, pickles []*feature.Pickle, workDir str
 			seen[once] = true
 			pack := ms[0].Def().Pack
 			rr.Findings = append(rr.Findings, Finding{
-				Code: CodeLocalPackStep, Severity: SeverityError, Locations: []Location{l},
-				Message: fmt.Sprintf("this is %s of the %s pack, which axx-packs.yaml lists under local: CI leaves it out, so this test fails there. "+
+				Code: CodeDevPackStep, Severity: SeverityError, Locations: []Location{l},
+				Message: fmt.Sprintf("this is %s of the %s pack, which axx-packs.yaml lists under dev: CI leaves it out, so this test fails there. "+
 					"List the pack under packs, for every machine (`axx pack add` moves it there), or use a step of a pack every machine has", ms[0].Def().Step.ID, pack),
 			})
 		}

@@ -11,10 +11,10 @@ import (
 	"github.com/nimbusxr/axx/internal/match"
 )
 
-// A test's step of a pack only the local list brings fails in CI, which
+// A test's step of a pack only the dev list brings fails in CI, which
 // leaves the pack out: an error at the step, once for a Background's; the
 // steps of the other packs are fine.
-func TestAStepOfALocalPackIsAnError(t *testing.T) {
+func TestAStepOfADevPackIsAnError(t *testing.T) {
 	reg := match.NewRegistry()
 	for _, m := range []core.Manifest{
 		{Name: "rest", Steps: []core.StepDef{{ID: "rest.get", Keyword: "When", Expr: "the parcel {word} is asked for"}}},
@@ -38,17 +38,17 @@ func TestAStepOfALocalPackIsAnError(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rr := CheckLocalPacks(reg, pickles, ""); len(rr.Findings) != 0 {
-		t.Fatalf("no local pack, and findings: %+v", rr.Findings)
+	if rr := CheckDevPacks(reg, pickles, ""); len(rr.Findings) != 0 {
+		t.Fatalf("no dev pack, and findings: %+v", rr.Findings)
 	}
-	reg.SetLocalOnly([]string{"studio"})
-	rr := CheckLocalPacks(reg, pickles, "")
+	reg.SetDevOnly([]string{"studio"})
+	rr := CheckDevPacks(reg, pickles, "")
 	if rr.Mode != ModeError || len(rr.Findings) != 1 {
 		t.Fatalf("findings: %+v", rr)
 	}
 	f := rr.Findings[0]
-	if f.Code != CodeLocalPackStep || f.Severity != SeverityError || f.Locations[0].Line != 3 ||
-		!strings.Contains(f.Message, "studio.opens of the studio pack, which axx-packs.yaml lists under local") {
+	if f.Code != CodeDevPackStep || f.Severity != SeverityError || f.Locations[0].Line != 3 ||
+		!strings.Contains(f.Message, "studio.opens of the studio pack, which axx-packs.yaml lists under dev") {
 		t.Errorf("finding: %+v", f)
 	}
 }

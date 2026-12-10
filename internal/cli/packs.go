@@ -199,10 +199,10 @@ func missingPacks(dir string) ([]packset.Entry, bool) {
 }
 
 // keptPins are the modules a build pinned, and the pins of the lock it left
-// alone where this machine leaves local packs out: a build in CI pins
+// alone where this machine leaves dev packs out: a build in CI pins
 // nothing of a pack it did not build, and unpins nothing of one either.
 func keptPins(dir string, built, had []packset.LockedModule) []packset.LockedModule {
-	if out, _ := packset.LocalLeftOut(); !out {
+	if out, _ := packset.DevLeftOut(); !out {
 		return built
 	}
 	f, found, err := packset.Load(dir)

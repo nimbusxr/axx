@@ -103,7 +103,7 @@ func packCommand(app *App, pack string, experimental bool, c core.Command) *cobr
 		if cerr == nil && cfg.File != "" {
 			call.ProjectDir = cfg.Dir
 			// An axx built with the pack still leaves it out where the
-			// project lists it under local and this machine is CI.
+			// project lists it under dev and this machine is CI.
 			if left, why := leftOutPacks(cfg.Dir); slices.Contains(left, pack) {
 				return axxerr.New("AXX-E0001", exitcode.Usage, "invalid usage: the %s pack is left out here", pack).
 					WithHint("%s", leftOutWhy(cmd.CommandPath(), pack, why))

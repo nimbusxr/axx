@@ -112,7 +112,7 @@ func Run(ctx context.Context, app *App, args []string) int {
 var unknownCommand = regexp.MustCompile(`^unknown command "([^"]*)" for `)
 
 // leftOutCommand is the hint for a command of a pack axx-packs.yaml lists
-// under local, where this machine leaves it out (`axx demo` in CI): what
+// under dev, where this machine leaves it out (`axx demo` in CI): what
 // the command is of, and why it is not here. "" for any other error.
 func leftOutCommand(configPath string, c *cobra.Command, err error) string {
 	m := unknownCommand.FindStringSubmatch(err.Error())
@@ -138,8 +138,8 @@ func leftOutCommand(configPath string, c *cobra.Command, err error) string {
 	return ""
 }
 
-// leftOutPacks are the packs of the local list of the project in dir that
-// this machine leaves out, and why (packset.LocalLeftOut).
+// leftOutPacks are the packs of the dev list of the project in dir that
+// this machine leaves out, and why (packset.DevLeftOut).
 func leftOutPacks(dir string) ([]string, string) {
 	f, found, err := packset.Load(dir)
 	if err != nil || !found {
@@ -150,15 +150,15 @@ func leftOutPacks(dir string) ([]string, string) {
 	for _, e := range leftOut {
 		out = append(out, e.Key())
 	}
-	_, why := packset.LocalLeftOut()
+	_, why := packset.DevLeftOut()
 	return out, why
 }
 
-// leftOutWhy says that a command is of a pack of the local list, which this
+// leftOutWhy says that a command is of a pack of the dev list, which this
 // machine leaves out, and how to have it.
 func leftOutWhy(command, pack, why string) string {
-	return fmt.Sprintf("`%s` is a command of the %s pack, which %s lists under local, for people's machines: it is left out here because %s. "+
-		"To have it here, list the pack under packs (`axx pack add %s`), or set %s=true", command, pack, packset.FileName, why, pack, packset.EnvLocalPacks)
+	return fmt.Sprintf("`%s` is a command of the %s pack, which %s lists under dev, for people's machines: it is left out here because %s. "+
+		"To have it here, list the pack under packs (`axx pack add %s`), or set %s=true", command, pack, packset.FileName, why, pack, packset.EnvDevPacks)
 }
 
 // usageHint is the hint of a usage error: for a word that is not one of

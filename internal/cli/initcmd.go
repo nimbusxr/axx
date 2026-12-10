@@ -312,7 +312,7 @@ never writes your home directory: for Codex, whose servers usually live in
 			// never added (an agent or a person decides).
 			have := []string{"rest"}
 			if f, ok, err := packset.Load(wd); err == nil && ok {
-				have = slices.Concat(f.Packs, f.Local, f.Own)
+				have = slices.Concat(f.Packs, f.Dev, f.Own)
 			}
 			suggested := suggestPacks(wd, have)
 			result := map[string]any{"dryRun": dryRun, "files": plan, "detected": data, "suggestedPacks": suggested}

@@ -117,7 +117,7 @@ axx lint: 12 rules, 70 files: 1 error, 0 warnings
 A new seed file reused a reference that `seeds/manifest-kestrel.yaml` already inserts. The rules from `axx-lint.generated.yaml` run too, and so do the built-in checks of the features. They catch:
 
 - a second When or a second Then in a scenario: one that does something and checks it, then does something else and checks that, is several scenarios in one (write one per behavior, with what an earlier round did as Given steps), and And adds to a When or a Then;
-- a step of a pack `axx-packs.yaml` lists under `local`, which CI leaves out, so the test would fail there ([Keep packs you use only on your machine out of CI](/guides/use-packs/#keep-packs-you-use-only-on-your-machine-out-of-ci));
+- a step of a pack `axx-packs.yaml` lists under `dev`, which CI leaves out, so the test would fail there ([Keep packs you use only on your machine out of CI](/guides/use-packs/#keep-packs-you-use-only-on-your-machine-out-of-ci));
 - a REST, SQL, MongoDB or Kafka step that comes before the scenario registers a service of its pack;
 - SQL selections and triggers, and REST requests, addressed by ordinals they cannot have (a `3rd ordered` request after only one, or a second request added without its ordinal);
 - a step without an ordinal that checks the first selection while a later one goes unchecked (`the selection has 1 row` after a second retrieval);

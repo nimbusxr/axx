@@ -18,7 +18,7 @@ type Suggestion struct {
 	// use: the text is right, and `axx pack add <Pack>` defines it.
 	Pack string `json:"pack,omitempty"`
 	// LeftOut says why this machine leaves Pack out, when axx-packs.yaml
-	// lists it under local (packset.LocalLeftOut).
+	// lists it under dev (packset.DevLeftOut).
 	LeftOut string `json:"leftOut,omitempty"`
 }
 
@@ -29,7 +29,7 @@ func (s Suggestion) Missing() string {
 	case s.Pack == "":
 		return ""
 	case s.LeftOut != "":
-		return fmt.Sprintf("this is %s of the %s pack, which axx-packs.yaml lists under local, for people's machines: it is left out here because %s. "+
+		return fmt.Sprintf("this is %s of the %s pack, which axx-packs.yaml lists under dev, for people's machines: it is left out here because %s. "+
 			"A test's step needs its pack under packs, everywhere (`axx pack add %s` moves it there)", s.ID, s.Pack, s.LeftOut, s.Pack)
 	}
 	return fmt.Sprintf("this is %s of the %s pack, which this project does not use: `axx pack add %s`", s.ID, s.Pack, s.Pack)

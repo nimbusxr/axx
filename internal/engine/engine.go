@@ -143,7 +143,7 @@ func selectPacks(entries []packset.Entry, compiled map[string]core.Pack) ([]Name
 
 // projectSelection is the packs the project's axx-packs.yaml lists, beside
 // cfg's axx.yaml, that this machine uses (nil without one), and those of
-// its local list it leaves out (packset.File.Used).
+// its dev list it leaves out (packset.File.Used).
 func projectSelection(cfg *config.Config) (used, leftOut []packset.Entry, err error) {
 	if cfg.Dir == "" {
 		return nil, nil, nil
@@ -176,12 +176,12 @@ func ProjectPacks(cfg *config.Config) ([]NamedPack, error) {
 	return selectPacks(sel, Compiled())
 }
 
-// localOnly are the packs of loaded that only the local list brings: not
+// devOnly are the packs of loaded that only the dev list brings: not
 // the shared packs nor a pack one of them builds on.
-func localOnly(sel []packset.Entry, loaded []NamedPack, compiled map[string]core.Pack) []string {
+func devOnly(sel []packset.Entry, loaded []NamedPack, compiled map[string]core.Pack) []string {
 	var shared []packset.Entry
 	for _, e := range sel {
-		if !e.LocalOnly {
+		if !e.DevOnly {
 			shared = append(shared, e)
 		}
 	}
@@ -276,7 +276,7 @@ func New(opts Options) (*Engine, error) {
 		if packs, err = selectPacks(sel, comp); err != nil {
 			return nil, err
 		}
-		only = localOnly(sel, packs, comp)
+		only = devOnly(sel, packs, comp)
 	}
 	e := &Engine{Config: cfg, Registry: match.NewRegistry(), Logger: logger, Declared: declared}
 	e.resolver = cfg.Resolver(e.toldProperty, os.LookupEnv)
@@ -286,13 +286,13 @@ func New(opts Options) (*Engine, error) {
 		loaded[i] = p.Name
 	}
 	e.Registry.SetElsewhere(packref.Finder(loaded))
-	e.Registry.SetLocalOnly(only)
+	e.Registry.SetDevOnly(only)
 	if len(leftOut) > 0 {
 		names := make([]string, len(leftOut))
 		for i, l := range leftOut {
 			names[i] = l.Key()
 		}
-		_, why := packset.LocalLeftOut()
+		_, why := packset.DevLeftOut()
 		e.Registry.SetLeftOut(names, why)
 	}
 

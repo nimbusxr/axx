@@ -12,10 +12,10 @@
 // project lists.
 //
 // The file has two lists: packs, which every machine has, CI's included, and
-// local, the packs people use on their own machines (a demo, a tool), which CI
-// leaves out (LocalLeftOut). A person's own axx-packs.local.yaml, kept out of
-// version control, adds packs of theirs to local. The steps of the tests never
-// come from a local pack: CI would not have them (lint's local-pack-steps).
+// dev, the packs people use on their own machines (a demo, a tool), which CI
+// leaves out (DevLeftOut). A person's own axx-packs.local.yaml, kept out of
+// version control, adds packs of theirs to dev. The steps of the tests never
+// come from a dev pack: CI would not have them (lint's dev-pack-steps).
 package packset
 
 import (
@@ -36,22 +36,22 @@ const (
 	FileName = "axx-packs.yaml"
 	LockName = "axx-packs.lock"
 	// OwnName is a person's own list of packs for their machine, kept out
-	// of version control as axx.local.yaml is: local packs, every one.
+	// of version control as axx.local.yaml is: dev packs, every one.
 	OwnName = "axx-packs.local.yaml"
 )
 
-// EnvLocalPacks says whether this machine has the local packs: false leaves
+// EnvDevPacks says whether this machine has the dev packs: false leaves
 // them out (a CI server that sets no CI variable), true keeps them (a job
 // that sets CI and needs them). Without it, they are left out where CI is set.
-const EnvLocalPacks = "AXX_LOCAL_PACKS"
+const EnvDevPacks = "AXX_DEV_PACKS"
 
-// LocalLeftOut reports whether this machine leaves out the packs listed
-// under local, and why, as a reason ("CI is set"): AXX_LOCAL_PACKS says so,
+// DevLeftOut reports whether this machine leaves out the packs listed
+// under dev, and why, as a reason ("CI is set"): AXX_DEV_PACKS says so,
 // or CI is set, as GitHub Actions, GitLab CI, CircleCI, Buildkite and most
 // others set it.
-func LocalLeftOut() (bool, string) {
-	if v, err := strconv.ParseBool(os.Getenv(EnvLocalPacks)); err == nil {
-		return !v, EnvLocalPacks + "=" + os.Getenv(EnvLocalPacks)
+func DevLeftOut() (bool, string) {
+	if v, err := strconv.ParseBool(os.Getenv(EnvDevPacks)); err == nil {
+		return !v, EnvDevPacks + "=" + os.Getenv(EnvDevPacks)
 	}
 	if v := os.Getenv("CI"); v != "" {
 		if b, err := strconv.ParseBool(v); err != nil || b {
@@ -91,9 +91,9 @@ type Entry struct {
 	Path    string // Local: the path as written (slash-separated, relative to the file)
 	Module  string // Module: the package import path
 	Version string // Module: the requested version ("" = latest)
-	// LocalOnly is an entry of the local list, or of a person's own
+	// DevOnly is an entry of the dev list, or of a person's own
 	// axx-packs.local.yaml: for people's machines, left out in CI.
-	LocalOnly bool
+	DevOnly bool
 }
 
 // Key identifies the entry independently of its version: the name, the
@@ -136,20 +136,20 @@ func Parse(raw string) (Entry, error) {
 type File struct {
 	// Packs are on every machine, CI's included.
 	Packs []string `yaml:"packs"`
-	// Local are on people's machines only: CI leaves them out.
-	Local []string `yaml:"local,omitempty"`
-	// Own are the packs of a person's own axx-packs.local.yaml, local packs
+	// Dev are on people's machines only: CI leaves them out.
+	Dev []string `yaml:"dev,omitempty"`
+	// Own are the packs of a person's own axx-packs.local.yaml, dev packs
 	// too; never written into axx-packs.yaml.
 	Own []string `yaml:"-"`
 }
 
-// Entries parses every entry: the packs, then the local ones, then a
+// Entries parses every entry: the packs, then the dev ones, then a
 // person's own. A pack listed twice in axx-packs.yaml is an error; one a
 // person's own file lists again is theirs already, and counts once.
 func (f *File) Entries() ([]Entry, error) {
 	seen := map[string]bool{}
-	out := make([]Entry, 0, len(f.Packs)+len(f.Local)+len(f.Own))
-	for i, list := range [][]string{f.Packs, f.Local, f.Own} {
+	out := make([]Entry, 0, len(f.Packs)+len(f.Dev)+len(f.Own))
+	for i, list := range [][]string{f.Packs, f.Dev, f.Own} {
 		file := FileName
 		if i == 2 {
 			file = OwnName
@@ -166,7 +166,7 @@ func (f *File) Entries() ([]Entry, error) {
 				return nil, fmt.Errorf("%s: pack %s is listed twice", file, e.Key())
 			}
 			seen[e.Key()] = true
-			e.LocalOnly = i > 0
+			e.DevOnly = i > 0
 			out = append(out, e)
 		}
 	}
@@ -174,15 +174,15 @@ func (f *File) Entries() ([]Entry, error) {
 }
 
 // Used are the entries this machine builds axx with: every one, but the
-// local ones where LocalLeftOut says so. leftOut are those it leaves out.
+// dev ones where DevLeftOut says so. leftOut are those it leaves out.
 func (f *File) Used() (used, leftOut []Entry, err error) {
 	entries, err := f.Entries()
 	if err != nil {
 		return nil, nil, err
 	}
-	out, _ := LocalLeftOut()
+	out, _ := DevLeftOut()
 	for _, e := range entries {
-		if e.LocalOnly && out {
+		if e.DevOnly && out {
 			leftOut = append(leftOut, e)
 			continue
 		}
@@ -212,7 +212,7 @@ func Load(dir string) (f *File, found bool, err error) {
 		if err := yaml.Unmarshal(own, &o); err != nil {
 			return nil, true, fmt.Errorf("%s: %w", OwnName, err)
 		}
-		f.Own = slices.Concat(o.Packs, o.Local)
+		f.Own = slices.Concat(o.Packs, o.Dev)
 	case !errors.Is(err, fs.ErrNotExist):
 		return nil, true, err
 	}
@@ -225,7 +225,7 @@ func Load(dir string) (f *File, found bool, err error) {
 const fileHeader = "# The packs this project uses. Manage it with `axx pack add|remove`.\n" +
 	"# axx's packs by name (`axx pack list`), others by path (./steps) or Go module (host/path@version).\n"
 
-const localHeader = "# On people's machines only, left out in CI (`axx pack add --local`): the tests' steps never come from these.\n"
+const devHeader = "# On people's machines only, left out in CI (`axx pack add --dev`): the tests' steps never come from these.\n"
 
 // String is the file's content: what a person's own file adds is not in it.
 func (f *File) String() string {
@@ -235,10 +235,10 @@ func (f *File) String() string {
 	for _, p := range f.Packs {
 		fmt.Fprintf(&b, "  - %s\n", p)
 	}
-	if len(f.Local) > 0 {
-		b.WriteString(localHeader)
-		b.WriteString("local:\n")
-		for _, p := range f.Local {
+	if len(f.Dev) > 0 {
+		b.WriteString(devHeader)
+		b.WriteString("dev:\n")
+		for _, p := range f.Dev {
 			fmt.Fprintf(&b, "  - %s\n", p)
 		}
 	}
@@ -252,14 +252,14 @@ func (f *File) Save(dir string) error {
 
 // Add appends entries to the packs not already present (by Key); a module
 // entry with a new version replaces the old one in place, and one of the
-// local list moves to the packs. It reports what changed.
+// dev list moves to the packs. It reports what changed.
 func (f *File) Add(raws ...string) (added []string, err error) {
-	return f.add(&f.Packs, &f.Local, raws)
+	return f.add(&f.Packs, &f.Dev, raws)
 }
 
-// AddLocal is Add for the local list: an entry of the packs moves to it.
-func (f *File) AddLocal(raws ...string) (added []string, err error) {
-	return f.add(&f.Local, &f.Packs, raws)
+// AddDev is Add for the dev list: an entry of the packs moves to it.
+func (f *File) AddDev(raws ...string) (added []string, err error) {
+	return f.add(&f.Dev, &f.Packs, raws)
 }
 
 func (f *File) add(to, other *[]string, raws []string) (added []string, err error) {
@@ -302,7 +302,7 @@ func (f *File) Remove(raws ...string) (removed []string, err error) {
 			return removed, err
 		}
 		removed = append(removed, remove(&f.Packs, e.Key())...)
-		removed = append(removed, remove(&f.Local, e.Key())...)
+		removed = append(removed, remove(&f.Dev, e.Key())...)
 	}
 	return removed, nil
 }
