@@ -90,6 +90,35 @@ type Registry struct {
 	elsewhere Elsewhere
 	// checks are the checks the packs make of the project's features.
 	checks []PackCheck
+	// localOnly are the loaded packs only the local list of axx-packs.yaml
+	// brings, which CI leaves out (SetLocalOnly).
+	localOnly map[string]bool
+	// leftOut are the packs of the local list this machine leaves out, and
+	// why (SetLeftOut).
+	leftOut map[string]bool
+	leftWhy string
+}
+
+// SetLocalOnly says which of the packs loaded only the local list of
+// axx-packs.yaml brings: CI leaves them out, so a test's step of one fails
+// there (lint's local-pack-steps).
+func (r *Registry) SetLocalOnly(packs []string) {
+	r.localOnly = map[string]bool{}
+	for _, p := range packs {
+		r.localOnly[p] = true
+	}
+}
+
+// LocalOnly reports whether pack is loaded only for the local list.
+func (r *Registry) LocalOnly(pack string) bool { return r.localOnly[pack] }
+
+// SetLeftOut says which packs of the local list this machine leaves out,
+// and why: an undefined step of one says so (Suggestion.LeftOut).
+func (r *Registry) SetLeftOut(packs []string, why string) {
+	r.leftOut, r.leftWhy = map[string]bool{}, why
+	for _, p := range packs {
+		r.leftOut[p] = true
+	}
 }
 
 // PackCheck is a check a pack makes of the project's features

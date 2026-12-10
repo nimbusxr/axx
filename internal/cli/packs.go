@@ -168,6 +168,7 @@ func (a *App) prepareProjectPacks(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	res.Lock.Modules = keptPins(dir, res.Lock.Modules, lock.Modules)
 	if len(res.Lock.Modules) > 0 && !slices.Equal(res.Lock.Modules, lock.Modules) {
 		res.Lock.Axx = info.Version
 		if err := res.Lock.Save(dir); err != nil {
@@ -178,15 +179,16 @@ func (a *App) prepareProjectPacks(ctx context.Context) error {
 	return reexec(res.Binary)
 }
 
-// missingPacks returns the packs the project in dir lists, and whether this
-// axx lacks any of them. A missing or broken axx-packs.yaml lacks nothing:
-// the engine reports a broken one with its code.
+// missingPacks returns the packs the project in dir lists that this machine
+// uses (packset.File.Used), and whether this axx lacks any of them. A
+// missing or broken axx-packs.yaml lacks nothing: the engine reports a
+// broken one with its code.
 func missingPacks(dir string) ([]packset.Entry, bool) {
 	f, found, err := packset.Load(dir)
 	if err != nil || !found {
 		return nil, false
 	}
-	entries, _ := f.Entries()
+	entries, _, _ := f.Used()
 	compiled := engine.Compiled()
 	for _, e := range packset.WithRequired(entries) {
 		if _, ok := compiled[e.Key()]; !ok {
@@ -194,6 +196,30 @@ func missingPacks(dir string) ([]packset.Entry, bool) {
 		}
 	}
 	return entries, false
+}
+
+// keptPins are the modules a build pinned, and the pins of the lock it left
+// alone where this machine leaves local packs out: a build in CI pins
+// nothing of a pack it did not build, and unpins nothing of one either.
+func keptPins(dir string, built, had []packset.LockedModule) []packset.LockedModule {
+	if out, _ := packset.LocalLeftOut(); !out {
+		return built
+	}
+	f, found, err := packset.Load(dir)
+	if err != nil || !found {
+		return built
+	}
+	if _, leftOut, _ := f.Used(); len(leftOut) == 0 {
+		return built
+	}
+	out := slices.Clone(built)
+	for _, m := range had {
+		if !slices.ContainsFunc(out, func(b packset.LockedModule) bool { return b.Path == m.Path }) {
+			out = append(out, m)
+		}
+	}
+	slices.SortFunc(out, func(a, b packset.LockedModule) int { return strings.Compare(a.Path, b.Path) })
+	return out
 }
 
 // reexec replaces this process with the project's build bin.

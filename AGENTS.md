@@ -480,7 +480,8 @@ the skills instead: `axx skills install`.
   new operation never names a program or a file outside the project. The platform packs' tests run again
   through a host in the tests' process (`AXX_TEST_HOSTED`, `cloudtest.AgainHosted`).
 - `internal/packbuild`, `internal/gotool`: axx builds itself with the packs a project lists in
-  `axx-packs.yaml`, using a Go toolchain it downloads itself, as the go command downloads one (`golang.org/toolchain`
+  `axx-packs.yaml` (but those of its `local` list where CI is set, `packset.LocalLeftOut`: a test's step never comes from one, lint's
+  `local-pack-steps`), using a Go toolchain it downloads itself, as the go command downloads one (`golang.org/toolchain`
   through GOPROXY, checked against Go's checksum database, which GOSUMDB=off does not skip), so an organization's Go proxy serves it.
   A build is found by a key made of what it is built from (`buildKey`: the release, the packs and their versions, what a
   custom pack's Go files hold), and of nothing of the machine: no time of a file, no place of a folder, nothing of the copy of axx

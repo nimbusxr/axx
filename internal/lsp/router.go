@@ -501,11 +501,12 @@ func (r *router) projectOf(uri string) string {
 }
 
 // stepsComeFrom reports whether a project's steps come from a file: its
-// configuration, its axx-packs.yaml, or the Go code of a pack of its own.
+// configuration, its axx-packs.yaml (and a person's own
+// axx-packs.local.yaml), or the Go code of a pack of its own.
 func stepsComeFrom(dir, path string) bool {
 	if filepath.Dir(path) == dir {
 		name := filepath.Base(path)
-		if isConfigFile(name) || name == "axx.local.yaml" || name == packset.FileName {
+		if isConfigFile(name) || name == "axx.local.yaml" || name == packset.FileName || name == packset.OwnName {
 			return true
 		}
 	}

@@ -73,3 +73,88 @@ func TestFileRoundTrip(t *testing.T) {
 		t.Fatalf("lock %+v %v", m, err)
 	}
 }
+
+// The local list is on people's machines and left out where CI is set, or
+// where AXX_LOCAL_PACKS says false; a person's own axx-packs.local.yaml adds
+// local packs; adding a pack to the other list moves it.
+func TestLocalPacksAreLeftOutInCI(t *testing.T) {
+	dir := t.TempDir()
+	f := &File{}
+	if _, err := f.Add("rest", "demo"); err != nil {
+		t.Fatal(err)
+	}
+	if added, _ := f.AddLocal("demo", "./tools"); strings.Join(added, ",") != "demo,./tools" ||
+		strings.Join(f.Packs, ",") != "rest" || strings.Join(f.Local, ",") != "demo,./tools" {
+		t.Fatalf("added %v: packs %v, local %v", added, f.Packs, f.Local)
+	}
+	if err := f.Save(dir); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(dir, FileName)); !strings.Contains(string(b), "local:\n  - demo\n  - ./tools\n") {
+		t.Fatalf("the file:\n%s", b)
+	}
+	if err := os.WriteFile(filepath.Join(dir, OwnName), []byte("packs: [demo-studio, rest]\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	g, _, err := Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keys := func(es []Entry) string {
+		var out []string
+		for _, e := range es {
+			k := e.Key()
+			if e.LocalOnly {
+				k += "*"
+			}
+			out = append(out, k)
+		}
+		return strings.Join(out, ",")
+	}
+	for _, c := range []struct{ ci, local, used, out string }{
+		{"", "", "rest,demo*,./tools*,demo-studio*", ""},
+		{"true", "", "rest", "demo*,./tools*,demo-studio*"},
+		{"false", "", "rest,demo*,./tools*,demo-studio*", ""},
+		{"true", "true", "rest,demo*,./tools*,demo-studio*", ""},
+		{"", "false", "rest", "demo*,./tools*,demo-studio*"},
+	} {
+		t.Setenv("CI", c.ci)
+		t.Setenv(EnvLocalPacks, c.local)
+		used, out, err := g.Used()
+		if err != nil || keys(used) != c.used || keys(out) != c.out {
+			t.Errorf("CI=%q %s=%q: used %s, left out %s, %v", c.ci, EnvLocalPacks, c.local, keys(used), keys(out), err)
+		}
+	}
+	// What a person's own file lists is never written into axx-packs.yaml.
+	if err := g.Save(dir); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(dir, FileName)); strings.Contains(string(b), "demo-studio") {
+		t.Fatalf("a person's own pack in the project's file:\n%s", b)
+	}
+	if removed, _ := g.Remove("demo", "rest"); strings.Join(removed, ",") != "demo,rest" {
+		t.Fatalf("removed %v", removed)
+	}
+	if err := os.WriteFile(filepath.Join(dir, FileName), []byte("packs: [rest]\nlocal: [rest]\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := Load(dir); err == nil || !strings.Contains(err.Error(), "listed twice") {
+		t.Fatalf("a pack in both lists: %v", err)
+	}
+}
+
+// A pack only a local one builds on is local too; one a pack of the packs
+// builds on is everywhere.
+func TestWhatALocalPackBuildsOnIsLocal(t *testing.T) {
+	f := &File{Packs: []string{"web-screenshots"}, Local: []string{"demo-studio"}}
+	entries, err := f.Entries()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range WithRequired(entries) {
+		want := e.Key() == "demo-studio" || e.Key() == "demo"
+		if e.LocalOnly != want {
+			t.Errorf("%s: local %v", e.Key(), e.LocalOnly)
+		}
+	}
+}

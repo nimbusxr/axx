@@ -47,6 +47,35 @@ axx: ready in 31s
 
 This happens once for each list of packs and version of Axx. Later runs start immediately. The first time, Axx downloads what it needs, so it takes longer. In CI, keep Axx's cache between runs ([Run in CI](/guides/run-in-ci/#keep-axxs-cache)).
 
+## Keep packs you use only on your machine out of CI
+
+Some packs are for people, not for the tests: the [demo](/references/packs/demo/) pack makes videos of scenarios, and a team may have a pack of its own with tools for writing tests. CI does not need them, and building them there costs time. List them under `local`, and CI leaves them out:
+
+1. Add the pack with `--local`:
+
+   ```console
+   $ axx pack add --local demo
+   added demo under local: on people's machines, left out in CI
+   ```
+
+2. Commit `axx-packs.yaml`. It now has two lists:
+
+   ```yaml title="axx-packs.yaml"
+   packs:          # on every machine, CI's included
+     - rest
+     - sql
+   local:          # on people's machines only
+     - demo
+   ```
+
+3. Run your tests as before. On your machine, Axx has every pack of both lists. In CI, it leaves out the local ones, so it builds itself with fewer packs, and `axx pack list` marks them `left out here`.
+
+Axx tells CI from your machine by the `CI` environment variable, which GitHub Actions, GitLab CI, CircleCI, Buildkite and most other CI services set. Where your CI service does not set it (Jenkins, Azure Pipelines), set `AXX_LOCAL_PACKS=false` in the job. To have the local packs in a CI job anyway, set `AXX_LOCAL_PACKS=true`.
+
+The tests' steps must come from the packs every machine has: in CI, a step of a local pack is undefined, and the test fails there. Axx tells you on your machine first. `axx lint` fails on a step of a local pack ([`AXX-E0842`](/references/error-codes/#axx-e0842)), and `axx validate` and `axx run` warn about it. To use such a step in a test, move its pack to `packs` with `axx pack add <pack>`, without `--local`.
+
+A pack only you use can go in `axx-packs.local.yaml`, beside `axx-packs.yaml`, in the same form. Its packs are local packs too. Keep it out of version control, as you would `axx.local.yaml`.
+
 ## Add your own packs
 
 Your own packs are listed the same way, by path or by Go module:

@@ -142,34 +142,67 @@ func selectPacks(entries []packset.Entry, compiled map[string]core.Pack) ([]Name
 }
 
 // projectSelection is the packs the project's axx-packs.yaml lists, beside
-// cfg's axx.yaml: nil without one.
-func projectSelection(cfg *config.Config) ([]packset.Entry, error) {
+// cfg's axx.yaml, that this machine uses (nil without one), and those of
+// its local list it leaves out (packset.File.Used).
+func projectSelection(cfg *config.Config) (used, leftOut []packset.Entry, err error) {
 	if cfg.Dir == "" {
-		return nil, nil
+		return nil, nil, nil
 	}
 	f, found, err := packset.Load(cfg.Dir)
 	if err != nil {
-		return nil, axxerr.Wrap(err, CodeUnknownPack, exitcode.Usage, "cannot read %s", packset.FileName)
+		return nil, nil, axxerr.Wrap(err, CodeUnknownPack, exitcode.Usage, "cannot read %s", packset.FileName)
 	}
 	if !found {
-		return nil, nil
+		return nil, nil, nil
 	}
-	sel, err := f.Entries()
+	used, leftOut, err = f.Used()
 	if err != nil {
-		return nil, axxerr.Wrap(err, CodeUnknownPack, exitcode.Usage, "invalid %s", packset.FileName)
+		return nil, nil, axxerr.Wrap(err, CodeUnknownPack, exitcode.Usage, "invalid %s", packset.FileName)
 	}
-	return sel, nil
+	if used == nil {
+		used = []packset.Entry{}
+	}
+	return used, leftOut, nil
 }
 
 // ProjectPacks returns core and the packs of the project cfg is the
 // configuration of, compiled into this axx, in the order they load: what a
 // run of it loads, without loading them.
 func ProjectPacks(cfg *config.Config) ([]NamedPack, error) {
-	sel, err := projectSelection(cfg)
+	sel, _, err := projectSelection(cfg)
 	if err != nil {
 		return nil, err
 	}
 	return selectPacks(sel, Compiled())
+}
+
+// localOnly are the packs of loaded that only the local list brings: not
+// the shared packs nor a pack one of them builds on.
+func localOnly(sel []packset.Entry, loaded []NamedPack, compiled map[string]core.Pack) []string {
+	var shared []packset.Entry
+	for _, e := range sel {
+		if !e.LocalOnly {
+			shared = append(shared, e)
+		}
+	}
+	if len(shared) == len(sel) {
+		return nil
+	}
+	everywhere, err := selectPacks(shared, compiled)
+	if err != nil {
+		return nil
+	}
+	have := map[string]bool{}
+	for _, p := range everywhere {
+		have[p.Name] = true
+	}
+	var out []string
+	for _, p := range loaded {
+		if !have[p.Name] {
+			out = append(out, p.Name)
+		}
+	}
+	return out
 }
 
 // Engine is an assembled axx environment.
@@ -224,11 +257,13 @@ func New(opts Options) (*Engine, error) {
 	}
 	packs := opts.Packs
 	declared := packs != nil
+	var only []string
+	var leftOut []packset.Entry
 	if packs == nil {
 		sel := opts.Selection
 		if sel == nil {
 			var err error
-			if sel, err = projectSelection(cfg); err != nil {
+			if sel, leftOut, err = projectSelection(cfg); err != nil {
 				return nil, err
 			}
 		}
@@ -241,6 +276,7 @@ func New(opts Options) (*Engine, error) {
 		if packs, err = selectPacks(sel, comp); err != nil {
 			return nil, err
 		}
+		only = localOnly(sel, packs, comp)
 	}
 	e := &Engine{Config: cfg, Registry: match.NewRegistry(), Logger: logger, Declared: declared}
 	e.resolver = cfg.Resolver(e.toldProperty, os.LookupEnv)
@@ -250,6 +286,15 @@ func New(opts Options) (*Engine, error) {
 		loaded[i] = p.Name
 	}
 	e.Registry.SetElsewhere(packref.Finder(loaded))
+	e.Registry.SetLocalOnly(only)
+	if len(leftOut) > 0 {
+		names := make([]string, len(leftOut))
+		for i, l := range leftOut {
+			names[i] = l.Key()
+		}
+		_, why := packset.LocalLeftOut()
+		e.Registry.SetLeftOut(names, why)
+	}
 
 	manifests := make([]core.Manifest, len(packs))
 	for i, p := range packs {

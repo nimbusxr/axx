@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 
 	"github.com/spf13/cobra"
@@ -80,9 +81,6 @@ func packCommand(app *App, pack string, experimental bool, c core.Command) *cobr
 	}
 	cmd.Args = wrapArgs(argsBetween(c.MinArgs, c.MaxArgs))
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
-		if experimental {
-			app.noteExperimental([]string{pack})
-		}
 		flags := make(map[string]string, len(values))
 		for name, v := range values {
 			flags[name] = v()
@@ -104,6 +102,15 @@ func packCommand(app *App, pack string, experimental bool, c core.Command) *cobr
 		cfg, cerr := app.loadConfig(cf)
 		if cerr == nil && cfg.File != "" {
 			call.ProjectDir = cfg.Dir
+			// An axx built with the pack still leaves it out where the
+			// project lists it under local and this machine is CI.
+			if left, why := leftOutPacks(cfg.Dir); slices.Contains(left, pack) {
+				return axxerr.New("AXX-E0001", exitcode.Usage, "invalid usage: the %s pack is left out here", pack).
+					WithHint("%s", leftOutWhy(cmd.CommandPath(), pack, why))
+			}
+		}
+		if experimental {
+			app.noteExperimental([]string{pack})
 		}
 		call.Settings = func(v any) error {
 			if cerr != nil {

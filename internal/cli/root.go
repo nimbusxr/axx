@@ -16,8 +16,11 @@ import (
 	"github.com/spf13/pflag"
 
 	"github.com/nimbusxr/axx/internal/axxerr"
+	"github.com/nimbusxr/axx/internal/config"
 	"github.com/nimbusxr/axx/internal/exitcode"
 	"github.com/nimbusxr/axx/internal/host"
+	"github.com/nimbusxr/axx/internal/packref"
+	"github.com/nimbusxr/axx/internal/packset"
 )
 
 // Identity is the canonical one-liner used everywhere axx describes itself.
@@ -96,13 +99,67 @@ func Run(ctx context.Context, app *App, args []string) int {
 	}
 	var ae *axxerr.Error
 	if !errors.As(err, &ae) && (isUsage || !app.started) {
-		err = axxerr.Wrap(err, "AXX-E0001", exitcode.Usage, "invalid usage").WithHint("%s", usageHint(found, app.command, err))
+		hint := usageHint(found, app.command, err)
+		if left := leftOutCommand(app.Config, found, err); left != "" {
+			hint = left
+		}
+		err = axxerr.Wrap(err, "AXX-E0001", exitcode.Usage, "invalid usage").WithHint("%s", hint)
 	}
 	return int(app.reportError(err))
 }
 
 // unknownCommand reads the word of cobra's "unknown command" error.
 var unknownCommand = regexp.MustCompile(`^unknown command "([^"]*)" for `)
+
+// leftOutCommand is the hint for a command of a pack axx-packs.yaml lists
+// under local, where this machine leaves it out (`axx demo` in CI): what
+// the command is of, and why it is not here. "" for any other error.
+func leftOutCommand(configPath string, c *cobra.Command, err error) string {
+	m := unknownCommand.FindStringSubmatch(err.Error())
+	if c == nil || c.HasParent() || m == nil {
+		return ""
+	}
+	dir, derr := config.ProjectDir(configPath)
+	if derr != nil {
+		return ""
+	}
+	left, why := leftOutPacks(dir)
+	for _, name := range left {
+		p, ok := packref.Lookup(name)
+		if !ok {
+			continue
+		}
+		for _, cmd := range p.Commands {
+			if cmd.Name == m[1] {
+				return leftOutWhy("axx "+m[1], name, why)
+			}
+		}
+	}
+	return ""
+}
+
+// leftOutPacks are the packs of the local list of the project in dir that
+// this machine leaves out, and why (packset.LocalLeftOut).
+func leftOutPacks(dir string) ([]string, string) {
+	f, found, err := packset.Load(dir)
+	if err != nil || !found {
+		return nil, ""
+	}
+	_, leftOut, _ := f.Used()
+	var out []string
+	for _, e := range leftOut {
+		out = append(out, e.Key())
+	}
+	_, why := packset.LocalLeftOut()
+	return out, why
+}
+
+// leftOutWhy says that a command is of a pack of the local list, which this
+// machine leaves out, and how to have it.
+func leftOutWhy(command, pack, why string) string {
+	return fmt.Sprintf("`%s` is a command of the %s pack, which %s lists under local, for people's machines: it is left out here because %s. "+
+		"To have it here, list the pack under packs (`axx pack add %s`), or set %s=true", command, pack, packset.FileName, why, pack, packset.EnvLocalPacks)
+}
 
 // usageHint is the hint of a usage error: for a word that is not one of
 // the command's subcommands, the closest one and what the command does

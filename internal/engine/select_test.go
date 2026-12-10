@@ -83,3 +83,47 @@ func TestCompiledPacksOrder(t *testing.T) {
 		t.Fatalf("compiled packs: %v", got)
 	}
 }
+
+// The packs of the local list load on people's machines, marked as local
+// only unless a pack of the packs builds on one; where CI is set they are
+// left out, and a step of one says why it is undefined.
+func TestLocalPacksLoadOnPeoplesMachinesOnly(t *testing.T) {
+	dir := t.TempDir()
+	write := func(s string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, "axx-packs.yaml"), []byte(s), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	opts := Options{Config: &config.Config{Dir: dir}, Compiled: all.Packs()}
+	write("packs: [rest, aws-s3]\nlocal: [sql, aws-core]\n")
+	t.Setenv("CI", "")
+	t.Setenv("AXX_LOCAL_PACKS", "")
+	e, err := New(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !e.Registry.LocalOnly("sql") || e.Registry.LocalOnly("rest") || e.Registry.LocalOnly("aws-core") {
+		t.Errorf("local only: sql %v, rest %v, aws-core (aws-s3 builds on it) %v",
+			e.Registry.LocalOnly("sql"), e.Registry.LocalOnly("rest"), e.Registry.LocalOnly("aws-core"))
+	}
+	if len(e.Registry.Match("the selection has 1 row")) != 1 {
+		t.Error("a local pack's steps are not loaded on a person's machine")
+	}
+	t.Setenv("CI", "true")
+	if e, err = New(opts); err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, p := range e.Packs {
+		names = append(names, p.Name)
+	}
+	if strings.Join(names, ",") != "core,rest,aws-core,aws-s3" {
+		t.Errorf("in CI: %v", names)
+	}
+	sug := e.Registry.Suggest("the selection has 1 row", 3)
+	if len(sug) == 0 || sug[0].Pack != "sql" || !strings.Contains(sug[0].LeftOut, "CI") ||
+		!strings.Contains(sug[0].Missing(), "lists under local") {
+		t.Errorf("a left-out pack's step: %+v %q", sug, sug[0].Missing())
+	}
+}

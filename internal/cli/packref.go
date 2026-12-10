@@ -124,7 +124,7 @@ func (a *App) referenceEngine(cfg *config.Config) (*engine.Engine, error) {
 	if err != nil || !found {
 		return nil, a.notPrepared
 	}
-	entries, err := f.Entries()
+	entries, _, err := f.Used()
 	if err != nil {
 		return nil, a.notPrepared
 	}

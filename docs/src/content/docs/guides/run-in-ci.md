@@ -113,6 +113,8 @@ Axx's cache is the folder `~/.cache/axx` on Linux (`~/Library/Caches/axx` on mac
 | `go` | The Go toolchain, the packs' modules and what Go compiled | With it, preparing again takes seconds: after a pack of your own changed, or after a change to the list of packs. |
 | `versions` | The Axx release the project's `axx.yaml` names | Its download, about 12 MB. |
 
+Axx leaves out the packs `axx-packs.yaml` lists under `local` in CI, which it tells by the `CI` environment variable. Most CI services set it; in Jenkins and Azure Pipelines, set `AXX_LOCAL_PACKS=false` in the job ([Keep packs you use only on your machine out of CI](/guides/use-packs/#keep-packs-you-use-only-on-your-machine-out-of-ci)).
+
 ### In GitHub Actions
 
 The workflow `axx init` writes has this step. In a workflow of your own, add it after `setup-axx`, before the first `axx` command:

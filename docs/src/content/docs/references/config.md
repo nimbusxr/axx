@@ -171,6 +171,15 @@ packs:
   - sql
   - ./steps                             # a pack in this repository (a Go package)
   - github.com/team/axx-grpc@v1.2.0     # a pack from a Go module; the version is optional
+local:                                  # on people's machines only, left out in CI
+  - demo
 ```
 
-`axx-packs.lock` pins the versions of module packs; commit both files. [Choose packs](/guides/use-packs/) shows the commands.
+| Key | What it lists |
+| --- | --- |
+| `packs` | The packs every machine has, CI's included. |
+| `local` | The packs people use on their own machines, which CI leaves out: where the `CI` environment variable is set, or `AXX_LOCAL_PACKS=false`. `AXX_LOCAL_PACKS=true` keeps them. A test's step must not come from one ([`AXX-E0842`](/references/error-codes/#axx-e0842)). `axx pack add --local` adds to it. |
+
+`axx-packs.local.yaml`, beside it, lists a person's own packs in the same form: local packs, every one. Keep it out of version control.
+
+`axx-packs.lock` pins the versions of module packs, the local ones included; commit it with `axx-packs.yaml`. [Choose packs](/guides/use-packs/) shows the commands.
