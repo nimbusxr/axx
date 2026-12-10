@@ -170,6 +170,8 @@ For an agent whose sandbox keeps it from Docker, [`axx host`](/guides/run-from-a
 
 For [auto-mode](/guides/run-from-a-sandbox/#auto-mode), where the host approves by itself the changes that can't reach your machine and asks about the rest, turn on `axx.host.auto` in VS Code's user settings, or check **Auto-mode** in IntelliJ IDEA's *Settings | Tools | axx*. Each change it approves shows in a notification, with **Show Diff**.
 
+In IntelliJ IDEA, the host and the runs the plugin starts have the project's JDK (*File | Project Structure | Project | SDK*) as `JAVA_HOME`, with its `bin` first on `PATH`, so a service that runs on Java gets the project's Java. Otherwise they would have the Java of the environment IntelliJ read from your shell when it started, which can be another one. A project without a JDK keeps that environment.
+
 The plugin stops the host when the project closes. Stopping it stops the services of a run in progress and cleans up.
 
 While the host runs:

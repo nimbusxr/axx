@@ -34,6 +34,7 @@ import org.jetbrains.annotations.Nullable;
 import us.nimbusxr.axx.idea.AxxBinary;
 import us.nimbusxr.axx.idea.AxxSettings;
 import us.nimbusxr.axx.idea.ConfigFinder;
+import us.nimbusxr.axx.idea.ProjectJdk;
 import us.nimbusxr.axx.idea.run.HostRunConsole;
 
 import java.nio.charset.StandardCharsets;
@@ -150,21 +151,27 @@ public final class AxxHost implements Disposable {
         }
         Path dir = config.getParent();
         Process process;
+        Path jdk;
         try {
             Path axx = AxxBinary.find(Path.of(base), "start the axx host");
-            GeneralCommandLine line = new GeneralCommandLine(axx.toString(), "host", "--ide");
+            GeneralCommandLine line =
+                    new GeneralCommandLine(axx.toString(), "host", "--ide")
+                            .withWorkingDirectory(dir)
+                            .withCharset(StandardCharsets.UTF_8);
             if (AxxSettings.getInstance().isAutoHost()) {
                 line.addParameter("--auto");
             }
-            process =
-                    line.withWorkingDirectory(dir)
-                            .withCharset(StandardCharsets.UTF_8)
-                            .createProcess();
+            // The services it starts have the project's Java, not the IDE's.
+            jdk = ProjectJdk.apply(project, line);
+            process = line.createProcess();
         } catch (ExecutionException e) {
             notify(e.getMessage(), NotificationType.ERROR);
             return;
         }
-        LOG.info("axx host: started in " + dir);
+        LOG.info(
+                "axx host: started in "
+                        + dir
+                        + (jdk != null ? ", with the project's JDK, " + jdk : ""));
         Session session = new Session(dir, quiet);
         session.process = new HostProcess(process, session);
         synchronized (lock) {

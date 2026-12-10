@@ -26,6 +26,7 @@ import org.jetbrains.annotations.Nullable;
 import us.nimbusxr.axx.idea.AxxBinary;
 import us.nimbusxr.axx.idea.AxxProfiles;
 import us.nimbusxr.axx.idea.AxxSettings;
+import us.nimbusxr.axx.idea.ProjectJdk;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
@@ -98,11 +99,15 @@ final class AxxRunState implements RunProfileState {
                                 ? AxxSettings.getInstance().getWatchSlowdownMillis()
                                 : null,
                         pauseAt);
-        return new GeneralCommandLine(executable.toString())
-                .withParameters(args)
-                .withEnvironment(IDE_VARIABLE, "intellij")
-                .withWorkingDirectory(workingDirectory)
-                .withCharset(StandardCharsets.UTF_8);
+        GeneralCommandLine line =
+                new GeneralCommandLine(executable.toString())
+                        .withParameters(args)
+                        .withEnvironment(IDE_VARIABLE, "intellij")
+                        .withWorkingDirectory(workingDirectory)
+                        .withCharset(StandardCharsets.UTF_8);
+        // The services a run starts itself have the project's Java, not the IDE's.
+        ProjectJdk.apply(configuration.getProject(), line);
+        return line;
     }
 
     /** The platform's Run with Coverage executor's id (CoverageExecutor, an optional module). */
