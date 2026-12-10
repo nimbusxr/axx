@@ -4,6 +4,8 @@ import (
 	"context"
 	"strings"
 	"testing"
+
+	"github.com/nimbusxr/axx/core"
 )
 
 // definitionOf is a definition of parts, as Define gives one.
@@ -144,5 +146,68 @@ func TestAHostInAutoModeApprovesWhatCannotReachTheMachine(t *testing.T) {
 	qs := f.approver.asked()
 	if len(qs) != 1 || !strings.Contains(qs[0].Proposed.Auto, "services.api.env changed, and api runs on this machine") {
 		t.Fatalf("questions: %d, %+v", len(qs), qs)
+	}
+}
+
+// A host started with --dangerously-allow-all asks nothing: a changed
+// definition of a service on this machine, and an app a pack starts, start
+// without a question, each told once. Nothing is kept as approved: a host
+// started without it asks about what changed since the person approved.
+func TestAHostThatAllowsAllAsksNothingAndKeepsNothing(t *testing.T) {
+	f := &fixture{}
+	f.dir = realPath(t.TempDir())
+	writeConfig(t, f.dir, service(t, f.dir, "api", ""))
+	f.cleanups, f.approvals, f.approver, f.events = f.dir+"/cleanups", t.TempDir()+"/approvals.json", &fakeApprover{}, &events{}
+	f.packs = map[string]core.HostServer{"depot-apps": couriers{}}
+	f.start(t)
+	f.stop()
+	f.stop = nil
+
+	// The environment of a service on this machine changes, which auto-mode
+	// would ask about.
+	writeConfig(t, f.dir, service(t, f.dir, "api", "    env:\n      JAVA_TOOL_OPTIONS: -javaagent:x.jar\n"))
+	f.allowAll, f.events = true, &events{}
+	f.start(t)
+	t.Cleanup(func() {
+		if f.stop != nil {
+			f.stop()
+		}
+	})
+	if ev, _ := f.events.find(func(e Event) bool { return e.Event == "serving" }); !ev.AllowAll || ev.Changed {
+		t.Errorf("serving: %+v", ev)
+	}
+	for range 2 {
+		ls, err := f.open(t, Request{Command: "axx run"}, nil, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = ls.Stop(context.Background())
+	}
+	if got := said(t, f.apps(t), "the courier app=build/Courier.app"); got != "started" {
+		t.Errorf("the app: %q", got)
+	}
+	if n := len(f.approver.asked()); n != 0 {
+		t.Errorf("asked %d times", n)
+	}
+	var told []Event
+	f.events.mu.Lock()
+	for _, e := range f.events.list {
+		if e.Event == "allowed" {
+			told = append(told, e)
+		}
+	}
+	f.events.mu.Unlock()
+	if len(told) != 2 || told[0].Text != "the services' definition" || !strings.Contains(told[0].Diff, "+      JAVA_TOOL_OPTIONS: -javaagent:x.jar") || told[1].Text != "the courier app" {
+		t.Errorf("what it told: %+v", told)
+	}
+
+	// Started without it, the host asks about the change, as nothing of it
+	// was kept as approved.
+	f.stop()
+	f.stop = nil
+	f.allowAll, f.events = false, &events{}
+	f.start(t)
+	if ev, _ := f.events.find(func(e Event) bool { return e.Event == "serving" }); !ev.Changed {
+		t.Errorf("a change allowed without asking was kept as approved: %+v", ev)
 	}
 }

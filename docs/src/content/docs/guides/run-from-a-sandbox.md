@@ -114,6 +114,12 @@ The host judges each change by what it can do, compared with the last definition
 
 Each change auto-mode approves is told where the host tells you what it does, with why and the change: in the terminal, or in a notification in your editor with **Show Diff**. A question auto-mode asks says why it didn't approve. Its approvals are kept as yours are. When there is no approved definition to compare with (the first change after you upgrade Axx, which keeps more of each approval than before), it asks.
 
+### Allow everything
+
+`axx host --dangerously-allow-all` asks you nothing: it starts every changed definition, every app a pack starts and every restart on another version of Axx. It says so as it starts, and tells you each thing it started that it would have asked about, with the change.
+
+With it, an agent that edits `axx.yaml`, a compose file or a file a service runs can run anything on your machine, as you, outside its sandbox. Use it only where that is so already, such as a machine or a virtual machine of the agent's own. Nothing it starts is kept as approved: start the host without it, and it asks about what changed since you last approved.
+
 ## Check the sandbox first
 
 The host depends on one thing: the sandbox reaching your machine's loopback addresses. That's how the tests reach the services, and how Axx reaches the host. Check it once. Start a server in your terminal:

@@ -198,6 +198,10 @@ var errAfterServices = errors.New("the services come first; asked again after")
 // It reports their answer, and whether they gave one: no question is asked
 // while another is open.
 func (s *Server) askRestart(n *Next, starts string) (ok, asked bool) {
+	if s.opts.AllowAll {
+		s.allow(0, n.From, "the axx host again, on axx "+n.Version, Diff(s.started, starts), "restart on axx "+n.Version+"\n"+starts)
+		return true, true
+	}
 	s.mu.Lock()
 	if s.open != nil {
 		s.mu.Unlock()

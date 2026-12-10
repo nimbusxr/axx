@@ -207,7 +207,9 @@ func (t *Terminal) Event(e Event) {
 		if len(e.Packs) > 0 && e.Files != "" && e.Files != e.Dir {
 			lines = append(lines, "  the files a run names are read in "+e.Files+", the project's repository, and nowhere else")
 		}
-		if !t.interactive {
+		if e.AllowAll {
+			lines = append(lines, t.warning("--dangerously-allow-all: this host starts whatever the services, the apps and axx's version are changed to, without asking you. An agent that edits axx.yaml or a file a service runs can run anything on this machine, as you. Nothing it starts is kept as approved."))
+		} else if !t.interactive {
 			lines = append(lines, t.warning("no one can answer here (this is not a terminal): runs whose services' definition changed are refused; start `axx host` in a terminal to approve changes"))
 		}
 		t.println(append(lines, "waiting for runs")...)
@@ -253,6 +255,21 @@ func (t *Terminal) Event(e Event) {
 				line = "\x1b[32m" + line + "\x1b[0m"
 			case t.color && strings.HasPrefix(line, "-") && !strings.HasPrefix(line, "---"):
 				line = "\x1b[31m" + line + "\x1b[0m"
+			}
+			lines = append(lines, "  "+line)
+		}
+		t.println(lines...)
+	case "allowed":
+		head := e.Text + " changed"
+		if e.Run > 0 {
+			head = fmt.Sprintf("run %d (%s): %s", e.Run, e.Command, head)
+		} else if e.Command != "" {
+			head = fmt.Sprintf("%s: %s", e.Command, head)
+		}
+		lines := []string{t.warning(head + ": started without asking (--dangerously-allow-all)")}
+		for _, line := range strings.Split(strings.TrimSuffix(e.Diff, "\n"), "\n") {
+			if e.Diff == "" {
+				break
 			}
 			lines = append(lines, "  "+line)
 		}

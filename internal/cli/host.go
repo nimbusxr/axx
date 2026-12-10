@@ -29,7 +29,7 @@ import (
 
 func newHostCmd(app *App) *cobra.Command {
 	var cf configFlags
-	var ide, auto bool
+	var ide, auto, allowAll bool
 	var addr string
 	cmd := &cobra.Command{
 		Use:   "host",
@@ -61,6 +61,13 @@ about a command that runs on this machine, a service's environment, folder or sh
 where it runs outside a container, a file a service runs that it did not, a script
 whose text changed, an app, and a restart. It tells you each change it approved,
 and why; a question it asks says why it did not approve.
+
+With --dangerously-allow-all, the host asks nothing: it starts every changed
+definition, every app and every restart, and tells you each one. An agent that
+edits axx.yaml, a compose file or a file a service runs can then run anything on
+this machine, as you, outside its sandbox: use it only where that is so already,
+such as a machine of its own. Nothing it starts is kept as approved, so once you
+start the host without it, it asks about what changed since you last approved.
 
 The host also starts the browsers of web scenarios for those runs, where a
 sandbox keeps a browser from starting: Playwright's own, or the Chrome or Edge
@@ -146,6 +153,7 @@ events as lines of JSON and reads the editor's answers on its standard input.`,
 				Events:   events,
 				Report:   ide,
 				Auto:     auto,
+				AllowAll: allowAll,
 				Version:  version.Get().Version,
 				Logger:   app.logger(),
 				Launch:   hostLaunch(),
@@ -181,6 +189,7 @@ events as lines of JSON and reads the editor's answers on its standard input.`,
 	cmd.Flags().BoolVar(&ide, "ide", false, "talk to the editor that started the host: events as JSON lines on stdout, its answers on stdin")
 	cmd.Flags().StringVar(&addr, "addr", "127.0.0.1:0", "the address to listen on (port 0: one the system picks)")
 	cmd.Flags().BoolVar(&auto, "auto", false, "auto-mode: approve by itself a change of the services' definition that cannot reach this machine past what you approved, and ask about the rest")
+	cmd.Flags().BoolVar(&allowAll, "dangerously-allow-all", false, "start every changed definition, app and restart without asking: an agent can then run anything on this machine; nothing is kept as approved")
 	return cmd
 }
 
