@@ -15,8 +15,9 @@
 // each compose project they run resolves to, and the files their commands
 // name ([Define]). Starting the host approves the definition as it is,
 // unless it changed since the person last approved one: a run whose
-// definition differs waits for their answer, in the host's terminal or in
-// the editor that started it, with the difference and what in it reaches
+// definition differs waits for their answer, in the host's terminal (and
+// the system's dialog beside it, [Dialog]) or in the editor that started
+// it, with the difference and what in it reaches
 // past a container (privileged containers, mounts of this machine's files,
 // the Docker socket, its network). Approvals are kept outside the project,
 // where the agent cannot write them.
