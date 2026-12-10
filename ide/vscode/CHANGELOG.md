@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.8.2026121001](https://github.com/nimbusxr/axx/compare/vscode-v0.8.2026120701...vscode-v0.8.2026121001) (2026-12-10)
+
+
+### Features
+
+* **host:** auto-mode approves by itself a change that cannot reach this machine past what was approved, and asks about the rest ([41fcb2b](https://github.com/nimbusxr/axx/commit/41fcb2b17cc47c383d2c3853e9bc5190e67ec688))
+* **host:** axx host --dangerously-allow-all starts every changed definition, app and restart without asking ([41fcb2b](https://github.com/nimbusxr/axx/commit/41fcb2b17cc47c383d2c3853e9bc5190e67ec688))
+
+
+### Bug Fixes
+
+* **deps:** the Scorecard alert's six vulnerabilities, and the dependency dashboard's waiting updates ([#479](https://github.com/nimbusxr/axx/issues/479)) ([295e915](https://github.com/nimbusxr/axx/commit/295e915b3797c78ac433a46701f59fda221cb93e))
+
 ## [0.8.2026120701](https://github.com/nimbusxr/axx/compare/vscode-v0.8.2026120301...vscode-v0.8.2026120701) (2026-12-07)
 
 

@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.8.13](https://github.com/nimbusxr/axx/compare/v0.8.12...v0.8.13) (2026-12-10)
+
+
+### Features
+
+* **demo:** the presenter's face shows on the show as soon as it is chosen, recorded or not ([#481](https://github.com/nimbusxr/axx/issues/481)) ([7b94e67](https://github.com/nimbusxr/axx/commit/7b94e67f1c8e8bd86f930850b0f22791be380363))
+* **host:** auto-mode approves by itself a change that cannot reach this machine past what was approved, and asks about the rest ([41fcb2b](https://github.com/nimbusxr/axx/commit/41fcb2b17cc47c383d2c3853e9bc5190e67ec688))
+* **host:** axx host --dangerously-allow-all starts every changed definition, app and restart without asking ([41fcb2b](https://github.com/nimbusxr/axx/commit/41fcb2b17cc47c383d2c3853e9bc5190e67ec688))
+* **host:** the host asks in the system's dialog beside its terminal, so the terminal need not be in view ([#482](https://github.com/nimbusxr/axx/issues/482)) ([185804d](https://github.com/nimbusxr/axx/commit/185804d36eeecdb397ca2ca733ea8cd14307a786))
+
+
+### Bug Fixes
+
+* **deps:** the Scorecard alert's six vulnerabilities, and the dependency dashboard's waiting updates ([#479](https://github.com/nimbusxr/axx/issues/479)) ([295e915](https://github.com/nimbusxr/axx/commit/295e915b3797c78ac433a46701f59fda221cb93e))
+
 ## [0.8.12](https://github.com/nimbusxr/axx/compare/v0.8.11...v0.8.12) (2026-12-07)
 
 

@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.8.2026121001](https://github.com/nimbusxr/axx/compare/intellij-v0.8.2026120301...intellij-v0.8.2026121001) (2026-12-10)
+
+
+### Features
+
+* **host:** auto-mode approves by itself a change that cannot reach this machine past what was approved, and asks about the rest ([41fcb2b](https://github.com/nimbusxr/axx/commit/41fcb2b17cc47c383d2c3853e9bc5190e67ec688))
+* **host:** axx host --dangerously-allow-all starts every changed definition, app and restart without asking ([41fcb2b](https://github.com/nimbusxr/axx/commit/41fcb2b17cc47c383d2c3853e9bc5190e67ec688))
+
+
+### Bug Fixes
+
+* **intellij:** the axx host and runs the plugin starts have the project's JDK, not the Java of the IDE's environment ([#484](https://github.com/nimbusxr/axx/issues/484)) ([b9092ef](https://github.com/nimbusxr/axx/commit/b9092efea78af6511e501a261ff9c405d2976ba4))
+
 ## [0.8.2026120301](https://github.com/nimbusxr/axx/compare/intellij-v0.8.2026112301...intellij-v0.8.2026120301) (2026-12-03)
 
 
