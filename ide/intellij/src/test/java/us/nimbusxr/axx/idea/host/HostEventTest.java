@@ -252,4 +252,36 @@ class HostEventTest {
         assertEquals("", services.text());
         assertEquals("axx host: approve the services?", AxxHost.questionTitle(services));
     }
+
+    @Test
+    @DisplayName("a question auto-mode asks says why it did not approve it, and its approval is read")
+    void autoMode() {
+        HostEvent asked =
+                HostEvent.parse(
+                        "{\"event\":\"approval\",\"id\":3,\"run\":2,\"command\":\"axx run\","
+                                + "\"approved\":\"a\",\"proposed\":\"b\",\"diff\":\"-a\\n+b\\n\","
+                                + "\"auto\":\"services.api.env changed, and api runs on this machine\"}");
+        assertNotNull(asked);
+        assertEquals("services.api.env changed, and api runs on this machine", asked.auto());
+        assertTrue(
+                AxxHost.questionDialogText(asked)
+                        .contains(
+                                "\n\nAuto-mode asks you: services.api.env changed, and api runs on"
+                                        + " this machine"));
+        assertTrue(
+                AxxHost.questionText(asked)
+                        .contains(
+                                "<br>Auto-mode asks you: services.api.env changed, and api runs on"
+                                        + " this machine"));
+        HostEvent approved =
+                HostEvent.parse(
+                        "{\"event\":\"auto\",\"run\":4,\"command\":\"axx run\","
+                                + "\"text\":\"what runs in containers changed (.: docker compose up)\","
+                                + "\"approved\":\"a\",\"proposed\":\"b\",\"diff\":\"-a\\n+b\\n\"}");
+        assertNotNull(approved);
+        assertEquals(HostEvent.AUTO, approved.event());
+        assertEquals("what runs in containers changed (.: docker compose up)", approved.text());
+        assertEquals("", approved.auto());
+        assertEquals("b", approved.proposed());
+    }
 }

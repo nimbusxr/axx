@@ -30,6 +30,12 @@ type approval struct {
 	Key  string    `json:"key"`
 	Text string    `json:"text"`
 	At   time.Time `json:"at"`
+	// Parts and Warnings are the definition's, which auto-mode compares a
+	// changed one with; By says who approved it: "" the person, "auto"
+	// auto-mode.
+	Parts    []Part   `json:"parts,omitempty"`
+	Warnings []string `json:"warnings,omitempty"`
+	By       string   `json:"by,omitempty"`
 }
 
 type approvalsFile struct {
@@ -83,12 +89,37 @@ func (a *approvals) last(key string) (string, bool) {
 	return "", false
 }
 
-// add records text as approved for key, and saves the approvals.
-func (a *approvals) add(key, text string) error {
+// lastOf is the last definition of key approved, with its parts, if one was.
+func (a *approvals) lastOf(key string) *approval {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	for i := len(a.list) - 1; i >= 0; i-- {
+		if a.list[i].Key == key {
+			x := a.list[i]
+			return &x
+		}
+	}
+	return nil
+}
+
+// add records text as approved for key, and saves the approvals.
+func (a *approvals) add(key, text string) error {
+	return a.keep(approval{Key: key, Text: text})
+}
+
+// addDefinition records def as approved, with what auto-mode compares, by
+// the person ("") or auto-mode ("auto").
+func (a *approvals) addDefinition(def *Definition, by string) error {
+	return a.keep(approval{Key: def.Key, Text: def.Text, Parts: def.Parts, Warnings: def.Warnings, By: by})
+}
+
+func (a *approvals) keep(x approval) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	text := x.Text
+	x.At = time.Now().UTC()
 	a.list = slices.DeleteFunc(a.list, func(x approval) bool { return x.Text == text })
-	a.list = append(a.list, approval{Key: key, Text: text, At: time.Now().UTC()})
+	a.list = append(a.list, x)
 	if len(a.list) > keptApprovals {
 		a.list = a.list[len(a.list)-keptApprovals:]
 	}

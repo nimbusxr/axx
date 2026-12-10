@@ -10,6 +10,7 @@ import { test } from 'node:test';
 import {
   answerLine,
   approvalMessage,
+  autoMessage,
   declaresServices,
   HostProcess,
   HostState,
@@ -78,6 +79,7 @@ test('parses the events of axx host --ide', () => {
     diff: '--- approved\n+++ proposed\n',
     warnings: ['services.api: compose service api mounts /tmp of this machine'],
     text: '',
+    auto: '',
   });
   assert.deepEqual(events[11], { event: 'answered', id: 1, run: 2, answer: 'approved' });
 });
@@ -485,4 +487,30 @@ test("a host that can't start says why", async () => {
   const exit = await new HostProcess(child, listener).exited;
   assert.equal(exit.code, null);
   assert.match(exit.spawnError ?? '', /ENOENT/);
+});
+
+test("auto-mode's approval is told, and a question it asks says why", () => {
+  const approved = parseHostEvent(
+    '{"event":"auto","run":4,"command":"axx run","text":"what runs in containers changed (.: docker compose up)","approved":"a\\n","proposed":"b\\n","diff":"-a\\n+b\\n"}',
+  );
+  assert.deepEqual(approved, {
+    event: 'auto',
+    run: 4,
+    command: 'axx run',
+    text: 'what runs in containers changed (.: docker compose up)',
+    approved: 'a\n',
+    proposed: 'b\n',
+    diff: '-a\n+b\n',
+  });
+  assert.equal(
+    autoMessage(approved as Parameters<typeof autoMessage>[0]),
+    'axx host: run 4 (axx run) needed services whose definition changed, and auto-mode approved it: what runs in containers changed (.: docker compose up)',
+  );
+  const asked = parseHostEvent(
+    '{"event":"approval","id":2,"run":5,"command":"axx run","approved":"a","proposed":"b","diff":"","warnings":[],"auto":"services.api.env changed, and api runs on this machine"}',
+  ) as ApprovalEvent;
+  assert.equal(
+    approvalMessage(asked),
+    'axx host: run 5 (axx run) needs services whose definition changed. Approve? Auto-mode asks you: services.api.env changed, and api runs on this machine.',
+  );
 });

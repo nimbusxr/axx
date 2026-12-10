@@ -22,6 +22,7 @@ import {
   ALREADY_SERVED,
   approvalMessage,
   declaresServices,
+  autoMessage,
   HostState,
   hostStatus,
   mapRunFile,
@@ -162,8 +163,10 @@ export class AxxHost implements vscode.Disposable, vscode.TextDocumentContentPro
     if (axx === undefined) return;
     const previous = this.hosts.get(dir);
     const generation = ++this.generations;
-    this.output.info(`Starting "${axx} host --ide" in ${dir}`);
-    this.log.appendLine(`$ axx host --ide\n(in ${dir})`);
+    const auto = vscode.workspace.getConfiguration('axx', vscode.Uri.file(dir)).get<boolean>('host.auto', false);
+    const args = auto ? 'host --ide --auto' : 'host --ide';
+    this.output.info(`Starting "${axx} ${args}" in ${dir}`);
+    this.log.appendLine(`$ axx ${args}\n(in ${dir})`);
     let host: Hosted | undefined;
     const hostProcess = startHost(axx, dir, {
       event: (e) => {
@@ -173,7 +176,7 @@ export class AxxHost implements vscode.Disposable, vscode.TextDocumentContentPro
       exited: (exit) => {
         if (host) this.exited(host, exit);
       },
-    });
+    }, auto);
     host = {
       dir,
       process: hostProcess,
@@ -261,6 +264,14 @@ export class AxxHost implements vscode.Disposable, vscode.TextDocumentContentPro
       case 'approval':
         this.log.appendLine(`${e.run ? `run ${e.run}: asks` : 'asks'} you to approve the services' changed definition`);
         void this.ask(host, e.id);
+        break;
+      case 'auto':
+        this.log.appendLine(`${autoMessage(e)}\n${e.diff}`);
+        void vscode.window.showInformationMessage(autoMessage(e), SHOW_DIFF).then((choice) => {
+          if (choice === SHOW_DIFF) {
+            void this.showDiff(host, { event: 'approval', id: -host.generation, run: e.run, command: e.command, approved: e.approved, proposed: e.proposed, diff: e.diff, warnings: [], text: '', auto: '' });
+          }
+        });
         break;
       case 'answered':
         this.log.appendLine(`${e.run ? `run ${e.run}: ` : ''}${e.answer}`);

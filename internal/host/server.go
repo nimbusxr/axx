@@ -40,6 +40,10 @@ type Options struct {
 	Events func(Event)
 	// Report asks runs for their reports: an editor shows them.
 	Report bool
+	// Auto is auto-mode (auto.go): a changed definition that cannot reach
+	// this machine past what was approved is approved by itself, and told;
+	// the rest is asked.
+	Auto bool
 	// Approvals is the file approvals are kept in ("" for the default,
 	// ApprovalsFile; "-" for none, in memory only).
 	Approvals string
@@ -97,7 +101,10 @@ type Question struct {
 // Event is something that happened in the host, for its terminal or editor
 // (`axx host --ide` writes each one as a line of JSON).
 type Event struct {
-	// Event is serving, run, report, approval, answered, pack or version.
+	// Event is serving, run, report, approval, answered, auto, pack or
+	// version. auto: auto-mode approved a change by itself (Run and Command
+	// the run it was for, 0 as the host starts; Text why; Approved, Proposed
+	// and Diff the change).
 	Event string `json:"event"`
 
 	// serving: where the host listens, and the definition starting it
@@ -143,6 +150,9 @@ type Event struct {
 	Proposed string `json:"proposed,omitempty"`
 	Diff     string `json:"diff,omitempty"`
 	Answer   string `json:"answer,omitempty"`
+	// Auto is, in an approval auto-mode asks, why it did not approve the
+	// change by itself.
+	Auto string `json:"auto,omitempty"`
 
 	// pack: what a pack's side in the host does for a run (Command), in
 	// words: web-core's "started chromium".
@@ -181,8 +191,11 @@ type Server struct {
 	told    string
 	start   *Definition
 	changed bool
-	log     *slog.Logger
-	token   string
+	// startAuto is what auto-mode approved by itself as the host started,
+	// to tell once it serves.
+	startAuto *autoApproval
+	log       *slog.Logger
+	token     string
 
 	turn chan struct{} // held by the run that has the services
 	// wait is how long a run waits for the person's answer; the question
@@ -278,14 +291,22 @@ func New(ctx context.Context, opts Options) (*Server, error) {
 	if s.start, err = Define(ctx, cfg, key(cfg, opts.Load.Profile), s.env); err != nil {
 		return nil, err
 	}
-	switch _, ok := s.approvals.last(s.start.Key); {
+	switch last := s.approvals.lastOf(s.start.Key); {
 	case s.approvals.has(s.start.Text):
-	case !ok:
-		if err := s.approvals.add(s.start.Key, s.start.Text); err != nil {
+	case last == nil:
+		if err := s.approvals.addDefinition(s.start, ""); err != nil {
 			return nil, fmt.Errorf("cannot keep the approval: %w", err)
 		}
 	default:
 		s.changed = true
+		if opts.Auto {
+			if j := judge(last, s.start); j.ok {
+				if err := s.approvals.addDefinition(s.start, "auto"); err != nil {
+					return nil, fmt.Errorf("cannot keep the approval: %w", err)
+				}
+				s.changed, s.startAuto = false, &autoApproval{why: j.String(), was: last.Text, is: s.start.Text}
+			}
+		}
 	}
 	if opts.Follow != nil {
 		// What this start runs of the project's own: a restart by itself
@@ -389,6 +410,9 @@ func (s *Server) Serve(ctx context.Context) error {
 		Services: s.start.Services, Sources: s.start.Sources, Warnings: s.start.Warnings, Changed: s.changed,
 		Packs: s.opts.Serves,
 	})
+	if a := s.startAuto; a != nil {
+		s.event(Event{Event: "auto", Text: a.why, Approved: a.was, Proposed: a.is, Diff: Diff(a.was, a.is)})
+	}
 	if s.changed {
 		// It changed since the person last approved one: ask now, while they
 		// are here, rather than when a run needs it.
@@ -819,6 +843,18 @@ func (s *Server) approved(ctx context.Context, def *Definition, run int, command
 		return hostErr(CodeNotApproved, "the person running the axx host refused this change of the services' definition").
 			WithHint("change axx.yaml's services and compose files back, or ask them; the host asks again about a newer change, or after it restarts")
 	}
+	if s.opts.Auto {
+		j := judge(s.approvals.lastOf(def.Key), def)
+		if j.ok {
+			was, _ := s.approvals.last(def.Key)
+			if err := s.approvals.addDefinition(def, "auto"); err != nil {
+				s.log.Warn("cannot keep the approval", "error", err)
+			}
+			s.event(Event{Event: "auto", Run: run, Command: command, Text: j.String(), Approved: was, Proposed: def.Text, Diff: Diff(was, def.Text)})
+			return nil
+		}
+		def = def.withAuto(j.String())
+	}
 	q := s.ask(def, run, command, "")
 	_ = l.write(Message{Type: MsgWaiting, Reason: fmt.Sprintf(
 		"the services' definition changed since it was approved: waiting up to %s for the person running the axx host to approve it", about(s.wait))})
@@ -958,7 +994,7 @@ func (s *Server) ask(def *Definition, run int, command, what string) *question {
 		if asked {
 			q.answered, q.ok = true, ok
 			if ok {
-				if err := s.approvals.add(def.Key, def.Text); err != nil {
+				if err := s.approvals.addDefinition(def, ""); err != nil {
 					s.log.Warn("cannot keep the approval", "error", err)
 				}
 			} else {

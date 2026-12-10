@@ -95,6 +95,25 @@ Changes to the app's own code need no approval: compose builds it and runs it in
 
 Approvals are kept in your own configuration directory, outside the project, where the agent cannot write them. Starting the host again doesn't approve anything new: if the definition changed while no host ran, the host asks you about it as it starts.
 
+### Auto-mode
+
+An agent changes the definition often, and most changes can't reach your machine. In auto-mode, the host approves those by itself and asks you about the rest. Start it with `axx host --auto`, or turn it on in your editor ([Start it from your editor](#start-it-from-your-editor)).
+
+The host judges each change by what it can do, compared with the last definition you approved:
+
+| The change | Auto-mode |
+| --- | --- |
+| What runs in containers, as compose resolves it or a `docker run` starts it: images, environment, ports, volumes inside the project | Approves it, unless the change brings a warning the approved definition didn't have |
+| How a service is waited for, stopped or ordered | Approves it |
+| A built file a service runs on your machine (a binary, an app), built again at the same path | Approves it |
+| A command that runs on your machine, other than one `docker` or `docker compose` command with nothing of a shell around it | Asks you |
+| The environment, folder or shell of a service that runs on your machine | Asks you |
+| A file a service runs that it didn't before, or a script whose text changed | Asks you |
+| Any new warning: a privileged container, a mount of your machine's files, the Docker socket, its network | Asks you |
+| An app a pack would start, and a restart on another version of Axx | Asks you |
+
+Each change auto-mode approves is told where the host tells you what it does, with why and the change: in the terminal, or in a notification in your editor with **Show Diff**. A question auto-mode asks says why it didn't approve. Its approvals are kept as yours are. When there is no approved definition to compare with (the first change after you upgrade Axx, which keeps more of each approval than before), it asks.
+
 ## Check the sandbox first
 
 The host depends on one thing: the sandbox reaching your machine's loopback addresses. That's how the tests reach the services, and how Axx reaches the host. Check it once. Start a server in your terminal:
@@ -278,6 +297,7 @@ A host on Windows doesn't restart by itself. It says that the version changed, a
 
 The [VS Code extension and the IntelliJ plugin](/guides/set-up-your-editor/#the-axx-host) can start the host when you open the project, and stop it when you close it:
 
+- Auto-mode is a setting of yours: `axx.host.auto` in VS Code's user settings, and **Auto-mode** in IntelliJ IDEA's *Settings | Tools | axx*. Neither is a project's or a workspace's, which an agent can write. It takes effect when the host starts again.
 - An approval has **Show Diff**, **Approve** and **Refuse**, and the diff opens in the editor's diff view: a notification in VS Code, and a dialog in front of IntelliJ IDEA. It works as the terminal's question does: it stays open until you answer. Only a click there approves. Nothing else in the editor can, including an agent's editor tools.
 - An app's question is asked the same way. It names the run that asks, the app and what the app reaches, and **Show Diff** shows what the host would start.
 - The agent's runs show in the test results as they run, scenario by scenario.
