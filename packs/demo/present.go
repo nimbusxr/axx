@@ -72,7 +72,9 @@ type show struct {
 	// made, and the last one's video (made), which making waits for. dir is
 	// the demo's folder in .axx, where they are kept; projectDir, ctx and
 	// said are the command's, for making a video and saying where it is.
-	recording    *showRec
+	recording *showRec
+	// face is whether the presenter's face shows on the show (Live.Face).
+	face         bool
 	recs         []*showRec
 	made         *LiveMade
 	making       sync.WaitGroup
@@ -122,6 +124,9 @@ type Live struct {
 	// recording and its video.
 	Recording *LiveRecording `json:"recording,omitempty"`
 	Made      *LiveMade      `json:"made,omitempty"`
+	// Face is whether the presenter's face shows on the show, in its circle
+	// at the bottom right, recorded or not: the presenter's page says.
+	Face bool `json:"face,omitempty"`
 }
 
 func newShow(script *Script, st Settings, fallbacks []*Take, title string) *show {
@@ -660,6 +665,7 @@ func (sh *show) staged() *Staged {
 	if r := sh.recording; r != nil {
 		live.Recording = &LiveRecording{Stamp: r.Stamp, Tracks: r.Tracks, Since: r.Since}
 	}
+	live.Face = sh.face
 	// The video of a recording, made as it records, shows once it is over.
 	if sh.made != nil && sh.recording == nil {
 		made := *sh.made
