@@ -161,32 +161,32 @@ func (p *pop3) fetch(ctx context.Context, _ time.Time) ([]*email, error) {
 	defer func() { _ = conn.Close() }()
 	_ = conn.SetDeadline(time.Now().Add(30 * time.Second))
 	t := textproto.NewConn(conn)
-	cmd := func(format string, args ...any) (string, error) {
+	cmd := func(format string, args ...any) error {
 		if format != "" {
 			if err := t.PrintfLine(format, args...); err != nil {
-				return "", err
+				return err
 			}
 		}
 		line, err := t.ReadLine()
 		if err != nil {
-			return "", err
+			return err
 		}
 		if !strings.HasPrefix(line, "+OK") {
-			return "", fmt.Errorf("the POP3 server answered %q", line)
+			return fmt.Errorf("the POP3 server answered %q", line)
 		}
-		return line, nil
+		return nil
 	}
-	if _, err := cmd(""); err != nil {
+	if err := cmd(""); err != nil {
 		return nil, err
 	}
-	if _, err := cmd("USER %s", p.user); err != nil {
+	if err := cmd("USER %s", p.user); err != nil {
 		return nil, err
 	}
-	if _, err := cmd("PASS %s", p.password); err != nil {
+	if err := cmd("PASS %s", p.password); err != nil {
 		return nil, errors.New("the POP3 server refused the username and password")
 	}
-	defer func() { _, _ = cmd("QUIT") }()
-	if _, err := cmd("UIDL"); err != nil {
+	defer func() { _ = cmd("QUIT") }()
+	if err := cmd("UIDL"); err != nil {
 		return nil, err
 	}
 	lines, err := t.ReadDotLines()
@@ -207,7 +207,7 @@ func (p *pop3) fetch(ctx context.Context, _ time.Time) ([]*email, error) {
 		if first {
 			continue
 		}
-		if _, err := cmd("RETR %s", f[0]); err != nil {
+		if err := cmd("RETR %s", f[0]); err != nil {
 			return out, err
 		}
 		raw, err := io.ReadAll(t.DotReader())

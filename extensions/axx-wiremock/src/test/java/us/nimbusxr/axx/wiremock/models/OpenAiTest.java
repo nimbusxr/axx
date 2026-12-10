@@ -75,10 +75,10 @@ class OpenAiTest extends ModelMockTest {
         answer("PX-AI-8101", "{\"text\": \"Your parcel PX-AI-8101 is out for delivery.\"}");
         ChatCompletion c = client().chat().completions().create(ask("Where is my parcel PX-AI-8101?").build());
         c.validate();
-        assertThat(c.choices().get(0).message().content()).contains("Your parcel PX-AI-8101 is out for delivery.");
-        assertThat(c.choices().get(0).finishReason()).isEqualTo(ChatCompletion.Choice.FinishReason.STOP);
-        assertThat(c.model()).isEqualTo(MODEL);
-        assertThat(c.usage().get().totalTokens()).isPositive();
+        assertThat(c.choicesOrThrow().get(0).messageOrThrow().content()).contains("Your parcel PX-AI-8101 is out for delivery.");
+        assertThat(c.choicesOrThrow().get(0).finishReasonOrThrow()).isEqualTo(ChatCompletion.Choice.FinishReason.STOP);
+        assertThat(c.modelOrThrow()).isEqualTo(MODEL);
+        assertThat(c.usage().get().totalTokensOrThrow()).isPositive();
         assertThat(Contracts.interaction(SPEC, last())).isEmpty();
     }
 
@@ -90,16 +90,16 @@ class OpenAiTest extends ModelMockTest {
         ChatCompletion first = client().chat().completions().create(params.build());
         first.validate();
         assertThat(Contracts.interaction(SPEC, last())).isEmpty();
-        assertThat(first.choices().get(0).finishReason()).isEqualTo(ChatCompletion.Choice.FinishReason.TOOL_CALLS);
-        ChatCompletionMessageFunctionToolCall call = first.choices().get(0).message().toolCalls().get().get(0).asFunction();
-        assertThat(call.function().name()).isEqualTo("track_parcel");
-        assertThat(call.function().arguments()).isEqualTo("{\"reference\":\"PX-AI-8102\"}");
+        assertThat(first.choicesOrThrow().get(0).finishReasonOrThrow()).isEqualTo(ChatCompletion.Choice.FinishReason.TOOL_CALLS);
+        ChatCompletionMessageFunctionToolCall call = first.choicesOrThrow().get(0).messageOrThrow().toolCallsOrThrow().get(0).asFunction();
+        assertThat(call.functionOrThrow().nameOrThrow()).isEqualTo("track_parcel");
+        assertThat(call.functionOrThrow().argumentsOrThrow()).isEqualTo("{\"reference\":\"PX-AI-8102\"}");
 
         ChatCompletion second = client().chat().completions().create(params
-                .addMessage(first.choices().get(0).message())
-                .addMessage(ChatCompletionToolMessageParam.builder().toolCallId(call.id()).content("{\"status\":\"OUT_FOR_DELIVERY\"}").build())
+                .addMessage(first.choicesOrThrow().get(0).messageOrThrow())
+                .addMessage(ChatCompletionToolMessageParam.builder().toolCallId(call.idOrThrow()).content("{\"status\":\"OUT_FOR_DELIVERY\"}").build())
                 .build());
-        assertThat(second.choices().get(0).message().content()).contains("PX-AI-8102 is out for delivery and arrives today.");
+        assertThat(second.choicesOrThrow().get(0).messageOrThrow().content()).contains("PX-AI-8102 is out for delivery and arrives today.");
         assertThat(Contracts.interaction(SPEC, last())).isEmpty();
     }
 
@@ -111,7 +111,7 @@ class OpenAiTest extends ModelMockTest {
                         .schema(ResponseFormatJsonSchema.JsonSchema.Schema.builder().putAdditionalProperty("type", JsonValue.from("object")).build())
                         .build()).build())
                 .build());
-        assertThat(c.choices().get(0).message().content()).contains("{\"street\":\"Lindenweg 14\",\"postcode\":\"04109\",\"city\":\"Leipzig\"}");
+        assertThat(c.choicesOrThrow().get(0).messageOrThrow().content()).contains("{\"street\":\"Lindenweg 14\",\"postcode\":\"04109\",\"city\":\"Leipzig\"}");
         assertThat(Contracts.interaction(SPEC, last())).isEmpty();
     }
 
@@ -122,12 +122,12 @@ class OpenAiTest extends ModelMockTest {
         answer("PX-AI-8105", "{\"text\": \"\", \"stop\": \"safety\"}");
         ChatCompletion refused = client().chat().completions().create(ask("Who lives at the address of PX-AI-8103?").build());
         refused.validate();
-        assertThat(refused.choices().get(0).message().refusal()).contains("I can't share another recipient's address.");
-        assertThat(refused.choices().get(0).message().content()).isEmpty();
+        assertThat(refused.choicesOrThrow().get(0).messageOrThrow().refusal()).contains("I can't share another recipient's address.");
+        assertThat(refused.choicesOrThrow().get(0).messageOrThrow().content()).isEmpty();
         assertThat(Contracts.interaction(SPEC, last())).isEmpty();
-        assertThat(client().chat().completions().create(ask("PX-AI-8104?").build()).choices().get(0).finishReason())
+        assertThat(client().chat().completions().create(ask("PX-AI-8104?").build()).choicesOrThrow().get(0).finishReasonOrThrow())
                 .isEqualTo(ChatCompletion.Choice.FinishReason.LENGTH);
-        assertThat(client().chat().completions().create(ask("PX-AI-8105?").build()).choices().get(0).finishReason())
+        assertThat(client().chat().completions().create(ask("PX-AI-8105?").build()).choicesOrThrow().get(0).finishReasonOrThrow())
                 .isEqualTo(ChatCompletion.Choice.FinishReason.CONTENT_FILTER);
     }
 
@@ -141,11 +141,11 @@ class OpenAiTest extends ModelMockTest {
             s.stream().forEach(acc::accumulate);
         }
         ChatCompletion c = acc.chatCompletion();
-        assertThat(c.choices().get(0).message().content()).contains("Your parcel is at the Leipzig depot.");
-        ChatCompletionMessageFunctionToolCall call = c.choices().get(0).message().toolCalls().get().get(0).asFunction();
-        assertThat(call.function().name()).isEqualTo("notify_recipient");
-        assertThat(call.function().arguments()).isEqualTo("{\"reference\":\"PX-AI-8106\"}");
-        assertThat(c.choices().get(0).finishReason()).isEqualTo(ChatCompletion.Choice.FinishReason.TOOL_CALLS);
+        assertThat(c.choicesOrThrow().get(0).messageOrThrow().content()).contains("Your parcel is at the Leipzig depot.");
+        ChatCompletionMessageFunctionToolCall call = c.choicesOrThrow().get(0).messageOrThrow().toolCallsOrThrow().get(0).asFunction();
+        assertThat(call.functionOrThrow().nameOrThrow()).isEqualTo("notify_recipient");
+        assertThat(call.functionOrThrow().argumentsOrThrow()).isEqualTo("{\"reference\":\"PX-AI-8106\"}");
+        assertThat(c.choicesOrThrow().get(0).finishReasonOrThrow()).isEqualTo(ChatCompletion.Choice.FinishReason.TOOL_CALLS);
         assertThat(c.usage()).isPresent();
         String body = last().getResponse().getBodyAsString();
         assertThat(body).endsWith("data: [DONE]\n\n");
@@ -165,7 +165,7 @@ class OpenAiTest extends ModelMockTest {
             s.stream().forEach(chunks::add);
         }
         assertThat(chunks).hasSize(3);
-        assertThat(chunks).allSatisfy(ch -> assertThat(ch.choices().get(0).finishReason()).isEmpty());
+        assertThat(chunks).allSatisfy(ch -> assertThat(ch.choicesOrThrow().get(0).finishReason()).isEmpty());
         assertThat(last().getResponse().getBodyAsString()).doesNotContain("[DONE]");
     }
 
@@ -190,7 +190,7 @@ class OpenAiTest extends ModelMockTest {
         answer("PX-AI-8114", "{\"error\": {\"type\": \"server\", \"message\": \"The depot model is down.\"}}");
         assertThatThrownBy(() -> client().chat().completions().create(ask("PX-AI-8110").build()))
                 .isInstanceOfSatisfying(RateLimitException.class, e -> {
-                    assertThat(e.headers().values("retry-after")).containsExactly("2");
+                    assertThat(e.headers().orElseThrow().values("retry-after")).containsExactly("2");
                     assertThat(e.code()).contains("rate_limit_exceeded");
                 });
         assertThatThrownBy(() -> client().chat().completions().create(ask("PX-AI-8111").build()))
@@ -238,7 +238,7 @@ class OpenAiTest extends ModelMockTest {
             s.stream().forEach(acc::accumulate);
         }
         assertThat(Duration.ofNanos(System.nanoTime() - start)).isGreaterThanOrEqualTo(Duration.ofMillis(300));
-        assertThat(acc.chatCompletion().choices().get(0).message().content()).contains("On its way to you.");
+        assertThat(acc.chatCompletion().choicesOrThrow().get(0).messageOrThrow().content()).contains("On its way to you.");
     }
 
     @Test
@@ -250,19 +250,19 @@ class OpenAiTest extends ModelMockTest {
         assertThat(Contracts.interaction(SPEC, last())).isEmpty();
         CreateEmbeddingResponse b = client().embeddings().create(EmbeddingCreateParams.builder().model("text-embedding-3-small")
                 .input("Lindenweg 14, 04109 Leipzig").dimensions(8).encodingFormat(EmbeddingCreateParams.EncodingFormat.FLOAT).build());
-        assertThat(a.data().get(0).embedding()).hasSize(8).isEqualTo(b.data().get(0).embedding());
-        assertThat(a.data().get(0).embedding()).isEqualTo(Wire.vector("Lindenweg 14, 04109 Leipzig", 8));
-        double norm = a.data().get(0).embedding().stream().mapToDouble(f -> f * f).sum();
+        assertThat(a.dataOrThrow().get(0).embeddingOrThrow()).hasSize(8).isEqualTo(b.dataOrThrow().get(0).embeddingOrThrow());
+        assertThat(a.dataOrThrow().get(0).embeddingOrThrow()).isEqualTo(Wire.vector("Lindenweg 14, 04109 Leipzig", 8));
+        double norm = a.dataOrThrow().get(0).embeddingOrThrow().stream().mapToDouble(f -> f * f).sum();
         assertThat(norm).isCloseTo(1.0, org.assertj.core.data.Offset.offset(1e-5));
         CreateEmbeddingResponse full = client().embeddings().create(EmbeddingCreateParams.builder().model("text-embedding-3-small")
                 .input("Lindenweg 14").build());
-        assertThat(full.data().get(0).embedding()).hasSize(1536);
+        assertThat(full.dataOrThrow().get(0).embeddingOrThrow()).hasSize(1536);
     }
 
     @Test
     void modelsAreTheStubs() {
         stub(mapping("{\"endpoint\": \"models\"}", "{\"models\": [\"gpt-4.1-mini\", \"text-embedding-3-small\"]}"));
-        assertThat(client().models().list().data()).extracting(m -> m.id()).containsExactly("gpt-4.1-mini", "text-embedding-3-small");
+        assertThat(client().models().list().dataOrThrow()).extracting(m -> m.idOrThrow()).containsExactly("gpt-4.1-mini", "text-embedding-3-small");
         assertThat(Contracts.interaction(SPEC, last())).isEmpty();
     }
 
@@ -283,19 +283,19 @@ class OpenAiTest extends ModelMockTest {
                 .input("Where is PX-AI-8120?").addTool(trackParcelTool()).build());
         first.validate();
         assertThat(Contracts.interaction(SPEC, last())).isEmpty();
-        ResponseFunctionToolCall call = first.output().get(0).asFunctionCall();
-        assertThat(call.name()).isEqualTo("track_parcel");
+        ResponseFunctionToolCall call = first.outputOrThrow().get(0).asFunctionCall();
+        assertThat(call.nameOrThrow()).isEqualTo("track_parcel");
 
         // The follow-up names the first response and sends only the tool's result: the mock
         // reads it with the conversation it continues.
-        Response second = client().responses().create(ResponseCreateParams.builder().model(MODEL).previousResponseId(first.id())
+        Response second = client().responses().create(ResponseCreateParams.builder().model(MODEL).previousResponseId(first.idOrThrow())
                 .inputOfResponse(List.of(ResponseInputItem.ofFunctionCallOutput(ResponseInputItem.FunctionCallOutput.builder()
-                        .callId(call.callId()).output("{\"status\":\"OUT_FOR_DELIVERY\"}").build())))
+                        .callId(call.callIdOrThrow()).output("{\"status\":\"OUT_FOR_DELIVERY\"}").build())))
                 .addTool(trackParcelTool()).build());
         second.validate();
         assertThat(Contracts.interaction(SPEC, last())).isEmpty();
-        assertThat(second.output().get(0).isReasoning()).isTrue();
-        assertThat(second.output().get(1).asMessage().content().get(0).asOutputText().text()).isEqualTo("PX-AI-8120 is out for delivery.");
+        assertThat(second.outputOrThrow().get(0).isReasoning()).isTrue();
+        assertThat(second.outputOrThrow().get(1).asMessage().contentOrThrow().get(0).asOutputText().textOrThrow()).isEqualTo("PX-AI-8120 is out for delivery.");
     }
 
     @Test
@@ -309,9 +309,9 @@ class OpenAiTest extends ModelMockTest {
         }
         Response r = acc.response();
         r.validate();
-        assertThat(r.output()).hasSize(3);
-        assertThat(r.output().get(1).asMessage().content().get(0).asOutputText().text()).isEqualTo("Your parcel is at the Leipzig depot.");
-        assertThat(r.output().get(2).asFunctionCall().arguments()).isEqualTo("{\"reference\":\"PX-AI-8121\"}");
+        assertThat(r.outputOrThrow()).hasSize(3);
+        assertThat(r.outputOrThrow().get(1).asMessage().contentOrThrow().get(0).asOutputText().textOrThrow()).isEqualTo("Your parcel is at the Leipzig depot.");
+        assertThat(r.outputOrThrow().get(2).asFunctionCall().argumentsOrThrow()).isEqualTo("{\"reference\":\"PX-AI-8121\"}");
         for (String event : Contracts.sseData(last().getResponse().getBodyAsString())) {
             assertThat(Contracts.responseEvent(SPEC, event)).as(event).isEmpty();
         }

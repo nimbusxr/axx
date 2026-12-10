@@ -1,8 +1,8 @@
 [tools]
-go = "1.27.4"
+go = "1.27.5"
 golangci-lint = "2"
 goreleaser = "2"
-lefthook = "2.3.1"
+lefthook = "2.3.2"
 node = "26"          # docs site only
 java = "temurin-25"  # WireMock extension and IntelliJ plugin only
 "aqua:gitleaks/gitleaks" = "latest"

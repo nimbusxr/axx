@@ -122,7 +122,7 @@ jobs:
           # A handed-over pull request's code: only ever one of this repository's branches (see the gate).
           ref: ${{ needs.changes.outputs.sha || github.sha }}
           persist-credentials: false
-      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
           install_args: "go aqua:git-lfs/git-lfs"
           cache: false
@@ -217,7 +217,7 @@ jobs:
           # A handed-over pull request's code: only ever one of this repository's branches (see the gate).
           ref: ${{ needs.changes.outputs.sha || github.sha }}
           persist-credentials: false
-      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
           install_args: "go"
           cache: false
