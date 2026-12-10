@@ -30,7 +30,7 @@ public final class ProjectJdk {
     /** The home of the project's JDK, or null when the project has none. */
     public static @Nullable Path home(@NotNull Project project) {
         Sdk sdk =
-                ReadAction.compute(
+                ReadAction.computeBlocking(
                         () ->
                                 project.isDisposed()
                                         ? null
