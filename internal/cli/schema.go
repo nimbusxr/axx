@@ -7,10 +7,13 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/nimbusxr/axx/core"
 	"github.com/nimbusxr/axx/internal/axxerr"
 	"github.com/nimbusxr/axx/internal/config"
+	"github.com/nimbusxr/axx/internal/engine"
 	"github.com/nimbusxr/axx/internal/exitcode"
 	"github.com/nimbusxr/axx/internal/fixtures"
+	"github.com/nimbusxr/axx/internal/packref"
 )
 
 func newSchemaCmd(app *App) *cobra.Command {
@@ -58,6 +61,14 @@ with --kind. Reference them from the files with:
 			if outline || (app.Compact && !full && out == "" && !app.JSON) {
 				return schemaOutline(app.Stdout, schema)
 			}
+			// The schema an editor reads has each pack's settings, for it to
+			// complete and check packs.<name>.
+			if kind == "" || kind == "config" || kind == "overlay" {
+				var err error
+				if schema, err = schemaWithPacks(kind == "overlay"); err != nil {
+					return err
+				}
+			}
 			if out != "" {
 				return os.WriteFile(out, schema, 0o644)
 			}
@@ -73,4 +84,19 @@ with --kind. Reference them from the files with:
 	cmd.Flags().BoolVar(&outline, "outline", false, "print the keys the file may have, nested, each with one line of description (a fraction of the schema's size)")
 	cmd.Flags().BoolVar(&full, "full", false, "print the JSON Schema even in compact output, where the outline is the default")
 	return cmd
+}
+
+// schemaWithPacks is axx.yaml's schema, or its overlays' (overlay), with each
+// pack's settings under packs.<name>: axx's packs, and the project's own this
+// axx is built with (packref.WithSettings).
+func schemaWithPacks(overlay bool) ([]byte, error) {
+	var own []core.Manifest
+	for _, np := range engine.CompiledPacks() {
+		own = append(own, np.Pack.Manifest())
+	}
+	b, err := packref.WithSettings(config.SchemaJSON, own)
+	if err != nil || !overlay {
+		return b, err
+	}
+	return config.GenerateOverlay(b)
 }

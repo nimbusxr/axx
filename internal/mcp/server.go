@@ -151,7 +151,17 @@ func newServer(opts Options) (*sdk.Server, *server) {
 
 	srv.AddResource(&sdk.Resource{URI: "axx://schemas/axx.yaml", Name: "axx.yaml JSON Schema", MIMEType: "application/schema+json"},
 		func(context.Context, *sdk.ReadResourceRequest) (*sdk.ReadResourceResult, error) {
-			return &sdk.ReadResourceResult{Contents: []*sdk.ResourceContents{{URI: "axx://schemas/axx.yaml", MIMEType: "application/schema+json", Text: string(config.SchemaJSON)}}}, nil
+			// With each pack's settings under packs.<name>, the project's own
+			// packs' included.
+			var own []core.Manifest
+			for _, np := range engine.CompiledPacks() {
+				own = append(own, np.Pack.Manifest())
+			}
+			schema, err := packref.WithSettings(config.SchemaJSON, own)
+			if err != nil {
+				return nil, err
+			}
+			return &sdk.ReadResourceResult{Contents: []*sdk.ResourceContents{{URI: "axx://schemas/axx.yaml", MIMEType: "application/schema+json", Text: string(schema)}}}, nil
 		})
 	srv.AddPrompt(&sdk.Prompt{
 		Name: "write-acceptance-tests", Description: "Turn acceptance criteria into axx feature files",

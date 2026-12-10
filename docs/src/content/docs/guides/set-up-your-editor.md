@@ -28,7 +28,7 @@ Needs IntelliJ IDEA 2026.1.4 or later (or another JetBrains IDE of that version)
 
 If `axx` is not on your `PATH`, set **axx executable** in *Settings | Tools | axx*.
 
-`axx.yaml`, its `axx.<name>.yaml` overlays and the fixture spec files (`*.factory.yaml`, `*.fixture.yaml`, `*.prototype.yaml`) get completion, documentation and validation from the schemas of the axx your project runs on. The plugin asks that axx for them (`axx schema`), so they match it even when the plugin is older or newer than your axx. When your `axx.yaml` names a version (`axx: 0.6.1`), they are that version's.
+`axx.yaml`, its `axx.<name>.yaml` overlays and the fixture spec files (`*.factory.yaml`, `*.fixture.yaml`, `*.prototype.yaml`) get completion, documentation and validation from the schemas of the axx your project runs on. The plugin asks that axx for them (`axx schema`), so they match it even when the plugin is older or newer than your axx. Each pack's settings are in them, under `packs` (`packs.rest`, `packs.web-core`), your project's own packs' too. When your `axx.yaml` names a version (`axx: 0.6.1`), they are that version's.
 
 The plugin asks again when axx may have changed: when you come back to the IDE after upgrading axx in a terminal, when you save `axx.yaml`, and when you change **axx executable**. Until axx has answered, and if the plugin can't find it, the plugin uses the schemas it comes with. There is nothing to set up, and the address a comment at the top of the file names is never downloaded.
 
@@ -93,7 +93,7 @@ For completion in `axx.yaml`, editors that use the YAML language server take the
 # yaml-language-server: $schema=https://raw.githubusercontent.com/nimbusxr/axx/main/schemas/v0/axx.schema.json
 ```
 
-`axx schema` prints the schema, for an editor that cannot reach it.
+`axx schema` prints the schema, for an editor that cannot reach it. It has each pack's settings under `packs`, which the one on GitHub leaves open, so for completion of a pack's settings, write it to a file (`axx schema --out axx.schema.json`) and name that file in the comment instead.
 
 A file that Axx merges over `axx.yaml` (a profile's `axx.<name>.yaml`, or `axx.local.yaml`) says only what differs, so it has a schema of its own, which requires nothing that `axx.yaml` says already. Name that one at the top of such a file:
 
