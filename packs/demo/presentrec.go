@@ -237,12 +237,11 @@ func (sh *show) recordRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /face/{on}", func(w http.ResponseWriter, r *http.Request) {
 		on := r.PathValue("on") == "on"
 		sh.mu.Lock()
-		changed := sh.face != on
-		sh.face = on
-		sh.mu.Unlock()
-		if changed {
-			sh.changed()
+		if sh.face != on {
+			sh.face = on
+			sh.changed() // under mu, as changed asks
 		}
+		sh.mu.Unlock()
 		w.WriteHeader(http.StatusNoContent)
 	})
 	mux.HandleFunc("POST /record/stop", func(w http.ResponseWriter, _ *http.Request) {
