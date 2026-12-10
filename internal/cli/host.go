@@ -29,7 +29,7 @@ import (
 
 func newHostCmd(app *App) *cobra.Command {
 	var cf configFlags
-	var ide bool
+	var ide, noDialog bool
 	var addr string
 	cmd := &cobra.Command{
 		Use:   "host",
@@ -52,6 +52,10 @@ machine's files, the Docker socket, its network). A run waits a minute for your 
 or n; the question stays open after, and the next run has your answer. A change you
 refuse is refused again until the host restarts. Approvals are kept in your
 configuration directory, outside the project.
+
+Each question is asked in the system's dialog too (macOS's, a message box on
+Windows, zenity's or kdialog's on Linux), so the terminal need not be in view:
+answer in either, and the other goes. --no-dialog asks here only.
 
 The host also starts the browsers of web scenarios for those runs, where a
 sandbox keeps a browser from starting: Playwright's own, or the Chrome or Edge
@@ -106,6 +110,7 @@ events as lines of JSON and reads the editor's answers on its standard input.`,
 			defer cancel()
 			var events func(host.Event)
 			var approver host.Approver
+			var terminal *host.Terminal
 			if ide {
 				var mu sync.Mutex
 				enc := json.NewEncoder(app.Stdout)
@@ -118,8 +123,8 @@ events as lines of JSON and reads the editor's answers on its standard input.`,
 				// so is the host.
 				approver = host.NewIDE(os.Stdin, events, cancel)
 			} else {
-				t := host.NewTerminal(os.Stdin, app.Stdout, app.color(), stdinIsTerminal())
-				events, approver = t.Event, t
+				terminal = host.NewTerminal(os.Stdin, app.Stdout, app.color(), stdinIsTerminal())
+				events, approver = terminal.Event, terminal
 			}
 			// While it serves, the host writes what its runs do, and asks its
 			// questions, in this terminal: a release it downloads to restart on
@@ -146,6 +151,10 @@ events as lines of JSON and reads the editor's answers on its standard input.`,
 			if err != nil {
 				return err
 			}
+			if terminal != nil && !noDialog {
+				// The terminal's questions in the system's dialog too.
+				terminal.UseDialog(host.SystemDialog(), srv.Dir())
+			}
 			if err := srv.Serve(ctx); err != nil {
 				return err
 			}
@@ -170,6 +179,7 @@ events as lines of JSON and reads the editor's answers on its standard input.`,
 	cf.register(cmd)
 	cmd.Flags().BoolVar(&ide, "ide", false, "talk to the editor that started the host: events as JSON lines on stdout, its answers on stdin")
 	cmd.Flags().StringVar(&addr, "addr", "127.0.0.1:0", "the address to listen on (port 0: one the system picks)")
+	cmd.Flags().BoolVar(&noDialog, "no-dialog", false, "ask in this terminal only, not in the system's dialog as well")
 	return cmd
 }
 

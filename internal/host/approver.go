@@ -19,6 +19,10 @@ type Terminal struct {
 	color       bool
 	interactive bool
 	lines       chan string
+	// dialog asks beside the terminal, in a window of the system's, and
+	// title is that window's: whichever is answered first answers.
+	dialog Dialog
+	title  string
 
 	mu     sync.Mutex
 	prompt string // the question it asks, while it asks one
@@ -39,6 +43,17 @@ func NewTerminal(in io.Reader, out io.Writer, color, interactive bool) *Terminal
 		}()
 	}
 	return t
+}
+
+// UseDialog has the terminal ask in the system's dialog too (SystemDialog),
+// titled with the project's folder: the person need not have the terminal
+// in view, and a host whose terminal no one types into can still ask.
+func (t *Terminal) UseDialog(d Dialog, dir string) {
+	if d == nil {
+		return
+	}
+	t.dialog = d
+	t.title = "axx host: " + dir
 }
 
 // println writes lines, above the question it asks.
@@ -136,19 +151,66 @@ func (t *Terminal) Approve(ctx context.Context, q Question) (bool, error) {
 	for _, w := range q.Proposed.Warnings {
 		out = append(out, t.warning(w))
 	}
-	if !t.interactive {
+	// The same question in the system's dialog, with what it is about in
+	// plain text, as long as a window takes.
+	var dialogAnswer chan dialogResult
+	stopDialog := func() {}
+	if t.dialog != nil {
+		text := head + "."
+		if shown != "" {
+			text += "\n\n" + shortened(strings.TrimSuffix(shown, "\n"), dialogLines)
+		}
+		for _, w := range q.Proposed.Warnings {
+			text += "\n\nwarning: " + w
+		}
+		approve := "Approve"
+		if q.Restart != nil {
+			approve = "Restart"
+		}
+		dctx, cancel := context.WithCancel(ctx)
+		stopDialog = cancel
+		dialogAnswer = make(chan dialogResult, 1)
+		go func() {
+			ok, err := t.dialog.Ask(dctx, DialogText{Title: t.title, Message: text, Caution: len(q.Proposed.Warnings) > 0, Approve: approve})
+			dialogAnswer <- dialogResult{ok, err}
+		}()
+	}
+	defer stopDialog()
+	if !t.interactive && t.dialog == nil {
 		t.println(append(out, "not approved: no one can answer here; start `axx host` in a terminal to approve changes")...)
 		return false, nil
 	}
 	t.println(out...)
-	t.drain()
-	t.ask(prompt)
+	lines := t.lines
+	if t.interactive {
+		t.drain()
+		t.ask(prompt)
+	} else {
+		lines = nil
+		t.println("asked in a dialog")
+	}
 	for {
 		select {
 		case <-ctx.Done():
 			t.asked(fmt.Sprintf("no longer asked: %v", context.Cause(ctx)))
 			return false, ctx.Err()
-		case line, ok := <-t.lines:
+		case a := <-dialogAnswer:
+			if a.err != nil {
+				// No window could ask: the terminal still does, where it can.
+				dialogAnswer = nil
+				if !t.interactive {
+					t.println("not approved: no one can answer here (" + a.err.Error() + "); start `axx host` in a terminal to approve changes")
+					return false, nil
+				}
+				continue
+			}
+			if a.ok {
+				t.asked("approved in the dialog")
+			} else {
+				t.asked("refused in the dialog")
+			}
+			return a.ok, nil
+		case line, ok := <-lines:
 			if !ok {
 				t.asked("")
 				return false, nil
@@ -166,6 +228,12 @@ func (t *Terminal) Approve(ctx context.Context, q Question) (bool, error) {
 			t.mu.Unlock()
 		}
 	}
+}
+
+// dialogResult is a dialog's answer.
+type dialogResult struct {
+	ok  bool
+	err error
 }
 
 // drain drops what was typed before the question: a y typed then answers
@@ -204,7 +272,7 @@ func (t *Terminal) Event(e Event) {
 		if len(e.Packs) > 0 && e.Files != "" && e.Files != e.Dir {
 			lines = append(lines, "  the files a run names are read in "+e.Files+", the project's repository, and nowhere else")
 		}
-		if !t.interactive {
+		if !t.interactive && t.dialog == nil {
 			lines = append(lines, t.warning("no one can answer here (this is not a terminal): runs whose services' definition changed are refused; start `axx host` in a terminal to approve changes"))
 		}
 		t.println(append(lines, "waiting for runs")...)
