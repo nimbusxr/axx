@@ -178,10 +178,11 @@
 			const forward = surface.dataset.forward !== undefined, of = (at, all) => (all > 0 ? at / all : 0);
 			channel.postMessage({ scrolled: { name: nameOf(surface), forward, part: [...surface.querySelectorAll('[data-scroll]')].indexOf(part), x: of(part.scrollLeft, part.scrollWidth - part.clientWidth), y: of(part.scrollTop, part.scrollHeight - part.clientHeight) } });
 		});
-		// The presenter's face, while it is recorded: in a circle at the
-		// bottom right, where the video has it. From the camera, which this
-		// page asks for as the presenter's page did; where it cannot have it,
-		// the pictures the presenter's page records, as it sends them.
+		// The presenter's face, while the presenter's page has it chosen or it
+		// is recorded: in a circle at the bottom right, where the video has
+		// it. From the camera, which this page asks for as the presenter's
+		// page did; where it cannot have it, the pictures the presenter's page
+		// records, as it sends them, and nothing while nothing records.
 		const face = document.createElement('div');
 		face.className = 'face-live';
 		face.hidden = true;
@@ -210,6 +211,7 @@
 				face.dataset.from = 'sent';
 			}
 		};
+		let faceShown = false;
 		// The face's pictures, for the video: taken here while this page is
 		// seen and has the camera, twelve a second. A page out of sight is
 		// slowed down by the browser, and the presenter's is often behind
@@ -248,7 +250,7 @@
 			if (next && (!rec || rec.stamp !== next.stamp)) { strokes = []; samples = []; faceFrames = []; sent = performance.now(); recordedAny = true; }
 			if (!next && rec) { send(rec.stamp); sendFace(rec.stamp); strokes = []; stroke = remote = null; }
 			rec = next;
-			faceOn(!!rec && rec.tracks.includes('face'));
+			faceOn(faceShown || (!!rec && rec.tracks.includes('face')));
 			const shooting = !mirror && !!rec && rec.tracks.includes('face');
 			if (shooting && !faceTimer) faceTimer = setInterval(takeFace, 1000 / 12);
 			if (!shooting && faceTimer) { clearInterval(faceTimer); faceTimer = 0; }
@@ -282,6 +284,7 @@
 		const apply = async (d) => {
 			await axxStage.update(d);
 			data = d;
+			faceShown = !!d.live.face;
 			recording(d.live.recording || null);
 			// Another beat, or the same one of another row: what was drawn
 			// on the one before goes.

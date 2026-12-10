@@ -443,6 +443,10 @@ Any surface can come forward: a window, the diagram, a browser's page, a phone, 
 
 While the pen records, a click draws, so use `f`. With the pointer, a click on a surface still pulls it forward.
 
+### Show your face
+
+Click "face" on the presenter's page and your face shows in a circle at the bottom right of the show, from the camera of the computer the show is on: the browser asks for it once. It shows whether or not you record, and clicking "face" again takes it away. The presenter's page remembers the choice, so your next presentation in that browser starts with your face on.
+
 ### Record the presentation
 
 The presenter's page can record the presentation as you give it, for a video of it afterwards.

@@ -2726,6 +2726,89 @@ func TestTheFaceShowsToTheAudience(t *testing.T) {
 	}
 }
 
+// The presenter's page chooses the face, and it shows on the show at once,
+// from the show page's own camera, with nothing recording; chosen no more,
+// it goes. The presenter's page chooses it again the next time it opens in
+// that browser.
+func TestTheFaceShowsWithoutARecording(t *testing.T) {
+	script, err := ParseScript("features/hold.demo.feature", []byte(holdFeature), Known{})
+	if err != nil || len(script.Problems) > 0 {
+		t.Fatal(err, script.Problems)
+	}
+	sh := newShow(script, Settings{}, []*Take{holdTake()}, "Hold a parcel")
+	sh.mu.Lock()
+	sh.playFallback()
+	sh.mu.Unlock()
+	sh.dir, sh.projectDir = t.TempDir(), t.TempDir()
+	ctx, cancel := context.WithCancel(context.Background())
+	sh.ctx = ctx
+	mux, _ := stageMux(sh.projectDir, sh.st, sh.staged, sh)
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	defer func() { cancel(); sh.making.Wait() }()
+	defer sh.end()
+	suite := core.NewSuite(core.SuiteOptions{ProjectDir: sh.projectDir})
+	defer func() { _ = suite.Close(context.Background()) }()
+	show, err := webcore.OwnPage(suite, 1280, 720, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	camera := `navigator.mediaDevices.getUserMedia = async () => {
+		const c = document.createElement('canvas');
+		c.width = 640; c.height = 480;
+		const g = c.getContext('2d');
+		setInterval(() => { g.fillStyle = '#3a6'; g.fillRect(0, 0, 640, 480); }, 30);
+		return c.captureStream(30);
+	};`
+	if err := show.AddInitScript(playwright.Script{Content: &camera}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := show.Goto(srv.URL + "/"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := show.WaitForFunction(`() => window.axxReady === true`, nil); err != nil {
+		t.Fatal(err)
+	}
+	presenter, err := show.Context().NewPage()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := presenter.Goto(srv.URL + "/presenter"); err != nil {
+		t.Fatal(err)
+	}
+	if err := presenter.Locator(`[data-take="face"]`).Click(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := show.WaitForFunction(`() => !document.querySelector('.face-live').hidden && document.querySelector('.face-live').dataset.from === 'camera'`, nil); err != nil {
+		t.Fatalf("the face does not show without a recording: %v", err)
+	}
+	sh.mu.Lock()
+	recording := sh.recording
+	sh.mu.Unlock()
+	if recording != nil {
+		t.Error("choosing the face started a recording")
+	}
+	if err := presenter.Locator(`[data-take="face"]`).Click(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := show.WaitForFunction(`() => document.querySelector('.face-live').hidden`, nil); err != nil {
+		t.Errorf("the face stays when it is chosen no more: %v", err)
+	}
+	// Chosen, the presenter's page opened again chooses it, and the show has it.
+	if err := presenter.Locator(`[data-take="face"]`).Click(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := presenter.Reload(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := presenter.WaitForFunction(`() => document.querySelector('[data-take="face"]').classList.contains('on')`, nil); err != nil {
+		t.Errorf("the presenter's page does not remember the face: %v", err)
+	}
+	if _, err := show.WaitForFunction(`() => !document.querySelector('.face-live').hidden`, nil); err != nil {
+		t.Errorf("the face does not show again: %v", err)
+	}
+}
+
 // The audience's page, in front, takes the face's pictures for the video,
 // twelve a second, and sends them as it goes, with where the show is: the
 // video is made as the show records, and is done a moment after it stops.

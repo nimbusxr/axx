@@ -126,13 +126,25 @@
 	// and what is drawn on it, by the show's pages. All on one clock: the
 	// machine's, in milliseconds.
 	const chosen = { voice: true, face: false, hand: '' };
+	// The face shows on the show as soon as it is chosen, recorded or not,
+	// and is chosen again the next time this browser presents.
+	try { chosen.face = localStorage.getItem('axx-show-face') === 'on'; } catch (e) {}
+	const showFace = () => {
+		try { localStorage.setItem('axx-show-face', chosen.face ? 'on' : 'off'); } catch (e) {}
+		fetch('face/' + (chosen.face ? 'on' : 'off'), { method: 'POST' });
+	};
 	const pills = () => {
 		document.querySelectorAll('[data-take]').forEach((b) => b.classList.toggle('on', chosen[b.dataset.take]));
 		document.querySelectorAll('[data-hand]').forEach((b) => b.classList.toggle('on', chosen.hand === b.dataset.hand));
 	};
-	document.querySelectorAll('[data-take]').forEach((b) => b.addEventListener('click', () => { chosen[b.dataset.take] = !chosen[b.dataset.take]; pills(); }));
+	document.querySelectorAll('[data-take]').forEach((b) => b.addEventListener('click', () => {
+		chosen[b.dataset.take] = !chosen[b.dataset.take];
+		pills();
+		if (b.dataset.take === 'face') showFace();
+	}));
 	document.querySelectorAll('[data-hand]').forEach((b) => b.addEventListener('click', () => { chosen.hand = chosen.hand === b.dataset.hand ? '' : b.dataset.hand; pills(); }));
 	pills();
+	if (chosen.face) showFace();
 	const said = (html) => { document.getElementById('said').innerHTML = html; };
 	// The face's pictures go to the show's pages too, which show them where
 	// they cannot have the camera themselves.
