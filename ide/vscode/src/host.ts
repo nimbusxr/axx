@@ -102,6 +102,18 @@ export interface ApprovalEvent {
   diff: string;
   warnings: string[];
   text: string; // what a pack asks to start on this machine ('' for the services' definition)
+  auto: string; // auto-mode's reason to ask rather than approve by itself ('' outside auto-mode)
+}
+
+// Auto-mode approved a change of the services' definition by itself: why, and the change.
+export interface AutoEvent {
+  event: 'auto';
+  run: number; // 0: as the host started
+  command: string;
+  text: string;
+  approved: string;
+  proposed: string;
+  diff: string;
 }
 
 export interface AnsweredEvent {
@@ -111,7 +123,7 @@ export interface AnsweredEvent {
   answer: 'approved' | 'refused' | 'abandoned';
 }
 
-export type HostEvent = ServingEvent | RunEvent | ReportEvent | ApprovalEvent | AnsweredEvent;
+export type HostEvent = ServingEvent | RunEvent | ReportEvent | ApprovalEvent | AnsweredEvent | AutoEvent;
 
 // Parses a line of the host's stdout; undefined when it is not an event the editor knows.
 export function parseHostEvent(line: string): HostEvent | undefined {
@@ -166,6 +178,17 @@ export function parseHostEvent(line: string): HostEvent | undefined {
         diff: text('diff'),
         warnings: texts('warnings'),
         text: text('text'),
+        auto: text('auto'),
+      };
+    case 'auto':
+      return {
+        event: 'auto',
+        run: id('run'),
+        command: text('command'),
+        text: text('text'),
+        approved: text('approved'),
+        proposed: text('proposed'),
+        diff: text('diff'),
       };
     case 'answered': {
       const answer = text('answer');
@@ -321,11 +344,17 @@ export function hostStatus(phase: HostPhase, state: HostState, detail = '', name
 
 // The question of an approval's notification.
 export function approvalMessage(a: ApprovalEvent): string {
-  const warnings = a.warnings.length > 0 ? ` Warnings: ${a.warnings.join('; ')}.` : '';
+  const warnings = (a.auto ? ` Auto-mode asks you: ${a.auto}.` : '') + (a.warnings.length > 0 ? ` Warnings: ${a.warnings.join('; ')}.` : '');
   // A pack's question, as the host's terminal asks it: an app it would start on this machine.
   if (a.text) return `axx host: ${a.command || 'a run'} asks to start ${a.text} on this machine. Approve?${warnings}`;
   if (!a.run) return `axx host: the services' definition changed since you last approved it. Approve?${warnings}`;
   return `axx host: run ${a.run} (${a.command}) needs services whose definition changed. Approve?${warnings}`;
+}
+
+// What auto-mode's approval says, as the host's terminal says it.
+export function autoMessage(e: AutoEvent): string {
+  const what = e.run ? `run ${e.run} (${e.command}) needed services whose definition changed` : "the services' definition changed";
+  return `axx host: ${what}, and auto-mode approved it: ${e.text}`;
 }
 
 // What a run's state says, after `run 4: `, as the host's terminal says it.
@@ -524,9 +553,9 @@ export class HostProcess {
   }
 }
 
-// Starts `axx host --ide` in an axx project's directory.
-export function startHost(axx: string, dir: string, listener: HostListener): HostProcess {
-  const child = spawn(axx, ['host', '--ide'], {
+// Starts `axx host --ide` in an axx project's directory, with --auto for auto-mode.
+export function startHost(axx: string, dir: string, listener: HostListener, auto = false): HostProcess {
+  const child = spawn(axx, ['host', '--ide', ...(auto ? ['--auto'] : [])], {
     cwd: dir,
     detached: process.platform !== 'win32', // its own process group, to kill it with everything it started
     stdio: ['pipe', 'pipe', 'pipe'],

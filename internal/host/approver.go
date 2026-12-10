@@ -121,6 +121,9 @@ func (t *Terminal) Approve(ctx context.Context, q Question) (bool, error) {
 		prompt = "restart? [y/N] "
 	}
 	out := []string{"", head}
+	if q.Proposed.Auto != "" {
+		out = append(out, "auto-mode asks you: "+q.Proposed.Auto)
+	}
 	shown := Diff(q.Approved, q.Proposed.Text)
 	switch {
 	case q.Restart != nil && q.Approved == q.Proposed.Text:
@@ -157,6 +160,9 @@ func (t *Terminal) Approve(ctx context.Context, q Question) (bool, error) {
 	stopDialog := func() {}
 	if t.dialog != nil {
 		text := head + "."
+		if q.Proposed.Auto != "" {
+			text += "\n\nAuto-mode asks you: " + q.Proposed.Auto + "."
+		}
 		if shown != "" {
 			text += "\n\n" + shortened(strings.TrimSuffix(shown, "\n"), dialogLines)
 		}
@@ -272,7 +278,9 @@ func (t *Terminal) Event(e Event) {
 		if len(e.Packs) > 0 && e.Files != "" && e.Files != e.Dir {
 			lines = append(lines, "  the files a run names are read in "+e.Files+", the project's repository, and nowhere else")
 		}
-		if !t.interactive && t.dialog == nil {
+		if e.AllowAll {
+			lines = append(lines, t.warning("--dangerously-allow-all: this host starts whatever the services, the apps and axx's version are changed to, without asking you. An agent that edits axx.yaml or a file a service runs can run anything on this machine, as you. Nothing it starts is kept as approved."))
+		} else if !t.interactive && t.dialog == nil {
 			lines = append(lines, t.warning("no one can answer here (this is not a terminal): runs whose services' definition changed are refused; start `axx host` in a terminal to approve changes"))
 		}
 		t.println(append(lines, "waiting for runs")...)
@@ -303,6 +311,40 @@ func (t *Terminal) Event(e Event) {
 			}
 			t.println(fmt.Sprintf("run %d: %s", e.Run, strings.Join(parts, "; ")))
 		}
+	case "auto":
+		head := "the services' definition changed"
+		if e.Run > 0 {
+			head = fmt.Sprintf("run %d (%s): %s", e.Run, e.Command, head)
+		}
+		lines := []string{head + ", and auto-mode approved it: " + e.Text}
+		for _, line := range strings.Split(strings.TrimSuffix(e.Diff, "\n"), "\n") {
+			if e.Diff == "" {
+				break
+			}
+			switch {
+			case t.color && strings.HasPrefix(line, "+") && !strings.HasPrefix(line, "+++"):
+				line = "\x1b[32m" + line + "\x1b[0m"
+			case t.color && strings.HasPrefix(line, "-") && !strings.HasPrefix(line, "---"):
+				line = "\x1b[31m" + line + "\x1b[0m"
+			}
+			lines = append(lines, "  "+line)
+		}
+		t.println(lines...)
+	case "allowed":
+		head := e.Text + " changed"
+		if e.Run > 0 {
+			head = fmt.Sprintf("run %d (%s): %s", e.Run, e.Command, head)
+		} else if e.Command != "" {
+			head = fmt.Sprintf("%s: %s", e.Command, head)
+		}
+		lines := []string{t.warning(head + ": started without asking (--dangerously-allow-all)")}
+		for _, line := range strings.Split(strings.TrimSuffix(e.Diff, "\n"), "\n") {
+			if e.Diff == "" {
+				break
+			}
+			lines = append(lines, "  "+line)
+		}
+		t.println(lines...)
 	case "pack":
 		t.println(fmt.Sprintf("%s: %s (%s)", e.Pack, e.Text, e.Command))
 	case "version":
@@ -387,7 +429,7 @@ func (a *IDE) Approve(ctx context.Context, q Question) (bool, error) {
 	a.events(Event{
 		Event: "approval", ID: id, Run: q.Run, Command: q.Command,
 		Approved: q.Approved, Proposed: q.Proposed.Text, Diff: Diff(q.Approved, q.Proposed.Text), Warnings: q.Proposed.Warnings,
-		Text: q.What, Version: version,
+		Text: q.What, Version: version, Auto: q.Proposed.Auto,
 	})
 	select {
 	case ok := <-ch:

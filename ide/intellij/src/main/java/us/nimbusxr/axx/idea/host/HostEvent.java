@@ -65,7 +65,8 @@ public record HostEvent(
         int holder,
         @NotNull String holderCommand,
         boolean kept,
-        @NotNull String text) {
+        @NotNull String text,
+        @NotNull String auto) {
 
     // The kinds of events.
     public static final String SERVING = "serving";
@@ -73,6 +74,8 @@ public record HostEvent(
     public static final String REPORT = "report";
     public static final String APPROVAL = "approval";
     public static final String ANSWERED = "answered";
+    /** Auto-mode approved a change by itself: {@code text} says why, {@code diff} what changed. */
+    public static final String AUTO = "auto";
 
     // A run's states, in the order they come. Queued: it connected. Waiting: for the run before it
     // to be done with the services. Approval: for the person to approve the services' changed
@@ -112,6 +115,7 @@ public record HostEvent(
         answer = text(answer);
         holderCommand = text(holderCommand);
         text = text(text);
+        auto = text(auto);
     }
 
     /**

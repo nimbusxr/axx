@@ -40,6 +40,15 @@ type Options struct {
 	Events func(Event)
 	// Report asks runs for their reports: an editor shows them.
 	Report bool
+	// Auto is auto-mode (auto.go): a changed definition that cannot reach
+	// this machine past what was approved is approved by itself, and told;
+	// the rest is asked.
+	Auto bool
+	// AllowAll (--dangerously-allow-all) starts everything without asking:
+	// every changed definition, every app a pack starts, every restart.
+	// Nothing is kept as approved: once it is off again, the host asks about
+	// what changed since the person, or auto-mode, last approved.
+	AllowAll bool
 	// Approvals is the file approvals are kept in ("" for the default,
 	// ApprovalsFile; "-" for none, in memory only).
 	Approvals string
@@ -97,7 +106,11 @@ type Question struct {
 // Event is something that happened in the host, for its terminal or editor
 // (`axx host --ide` writes each one as a line of JSON).
 type Event struct {
-	// Event is serving, run, report, approval, answered, pack or version.
+	// Event is serving, run, report, approval, answered, auto, allowed, pack
+	// or version. auto: auto-mode approved a change by itself (Run and
+	// Command the run it was for, 0 as the host starts; Text why; Approved,
+	// Proposed and Diff the change). allowed: --dangerously-allow-all
+	// started what it would have asked about (Text what, Diff the change).
 	Event string `json:"event"`
 
 	// serving: where the host listens, and the definition starting it
@@ -112,6 +125,9 @@ type Event struct {
 	Sources  []string `json:"sources,omitempty"`
 	Warnings []string `json:"warnings,omitempty"`
 	Changed  bool     `json:"changed,omitempty"`
+	// AllowAll is a host that starts everything without asking
+	// (--dangerously-allow-all).
+	AllowAll bool `json:"allowAll,omitempty"`
 	// Packs are, in words, what the packs with a side in the host do for
 	// runs: web-core's "web-core: the browsers of web scenarios".
 	Packs []string `json:"packs,omitempty"`
@@ -143,6 +159,9 @@ type Event struct {
 	Proposed string `json:"proposed,omitempty"`
 	Diff     string `json:"diff,omitempty"`
 	Answer   string `json:"answer,omitempty"`
+	// Auto is, in an approval auto-mode asks, why it did not approve the
+	// change by itself.
+	Auto string `json:"auto,omitempty"`
 
 	// pack: what a pack's side in the host does for a run (Command), in
 	// words: web-core's "started chromium".
@@ -181,8 +200,15 @@ type Server struct {
 	told    string
 	start   *Definition
 	changed bool
-	log     *slog.Logger
-	token   string
+	// startAuto is what auto-mode approved by itself as the host started,
+	// to tell once it serves.
+	startAuto *autoApproval
+	// startAllowed is a definition that changed, which --dangerously-allow-all
+	// starts without asking; allowed are those it told of already.
+	startAllowed bool
+	allowed      map[string]bool
+	log          *slog.Logger
+	token        string
 
 	turn chan struct{} // held by the run that has the services
 	// wait is how long a run waits for the person's answer; the question
@@ -278,14 +304,25 @@ func New(ctx context.Context, opts Options) (*Server, error) {
 	if s.start, err = Define(ctx, cfg, key(cfg, opts.Load.Profile), s.env); err != nil {
 		return nil, err
 	}
-	switch _, ok := s.approvals.last(s.start.Key); {
+	switch last := s.approvals.lastOf(s.start.Key); {
 	case s.approvals.has(s.start.Text):
-	case !ok:
-		if err := s.approvals.add(s.start.Key, s.start.Text); err != nil {
+	case last == nil:
+		if err := s.approvals.addDefinition(s.start, ""); err != nil {
 			return nil, fmt.Errorf("cannot keep the approval: %w", err)
 		}
+	case opts.AllowAll:
+		// Started without asking, and kept as no approval.
+		s.startAllowed = true
 	default:
 		s.changed = true
+		if opts.Auto {
+			if j := judge(last, s.start); j.ok {
+				if err := s.approvals.addDefinition(s.start, "auto"); err != nil {
+					return nil, fmt.Errorf("cannot keep the approval: %w", err)
+				}
+				s.changed, s.startAuto = false, &autoApproval{why: j.String(), was: last.Text, is: s.start.Text}
+			}
+		}
 	}
 	if opts.Follow != nil {
 		// What this start runs of the project's own: a restart by itself
@@ -387,8 +424,15 @@ func (s *Server) Serve(ctx context.Context) error {
 	s.event(Event{
 		Event: "serving", Addr: ann.Addr, Dir: s.dir, Files: s.files,
 		Services: s.start.Services, Sources: s.start.Sources, Warnings: s.start.Warnings, Changed: s.changed,
-		Packs: s.opts.Serves,
+		Packs: s.opts.Serves, AllowAll: s.opts.AllowAll,
 	})
+	if s.startAllowed {
+		was, _ := s.approvals.last(s.start.Key)
+		s.allow(0, "", "the services' definition", Diff(was, s.start.Text), s.start.Text)
+	}
+	if a := s.startAuto; a != nil {
+		s.event(Event{Event: "auto", Text: a.why, Approved: a.was, Proposed: a.is, Diff: Diff(a.was, a.is)})
+	}
 	if s.changed {
 		// It changed since the person last approved one: ask now, while they
 		// are here, rather than when a run needs it.
@@ -812,12 +856,29 @@ func (s *Server) approved(ctx context.Context, def *Definition, run int, command
 	if s.approvals.has(def.Text) {
 		return nil
 	}
+	if s.opts.AllowAll {
+		was, _ := s.approvals.last(def.Key)
+		s.allow(run, command, "the services' definition", Diff(was, def.Text), def.Text)
+		return nil
+	}
 	s.mu.Lock()
 	refused := s.refused[def.Text]
 	s.mu.Unlock()
 	if refused {
 		return hostErr(CodeNotApproved, "the person running the axx host refused this change of the services' definition").
 			WithHint("change axx.yaml's services and compose files back, or ask them; the host asks again about a newer change, or after it restarts")
+	}
+	if s.opts.Auto {
+		j := judge(s.approvals.lastOf(def.Key), def)
+		if j.ok {
+			was, _ := s.approvals.last(def.Key)
+			if err := s.approvals.addDefinition(def, "auto"); err != nil {
+				s.log.Warn("cannot keep the approval", "error", err)
+			}
+			s.event(Event{Event: "auto", Run: run, Command: command, Text: j.String(), Approved: was, Proposed: def.Text, Diff: Diff(was, def.Text)})
+			return nil
+		}
+		def = def.withAuto(j.String())
 	}
 	q := s.ask(def, run, command, "")
 	_ = l.write(Message{Type: MsgWaiting, Reason: fmt.Sprintf(
@@ -860,6 +921,11 @@ func (s *Server) packApproved(ctx context.Context, pack, command string, a core.
 	// never are one approval.
 	def := &Definition{Key: what, Text: what + "\n" + strings.TrimRight(a.Text, "\n") + "\n", Warnings: a.Warnings}
 	if s.approvals.has(def.Text) {
+		return nil
+	}
+	if s.opts.AllowAll {
+		was, _ := s.approvals.last(def.Key)
+		s.allow(0, command, a.Subject, Diff(was, def.Text), def.Text)
 		return nil
 	}
 	timer := time.NewTimer(s.wait)
@@ -958,7 +1024,7 @@ func (s *Server) ask(def *Definition, run int, command, what string) *question {
 		if asked {
 			q.answered, q.ok = true, ok
 			if ok {
-				if err := s.approvals.add(def.Key, def.Text); err != nil {
+				if err := s.approvals.addDefinition(def, ""); err != nil {
 					s.log.Warn("cannot keep the approval", "error", err)
 				}
 			} else {
@@ -1112,5 +1178,20 @@ func (o *outputLines) flush() {
 	if len(o.buf) > 0 {
 		o.send(string(o.buf))
 		o.buf = nil
+	}
+}
+
+// allow tells, once for each text, that --dangerously-allow-all started what
+// the host would have asked about.
+func (s *Server) allow(run int, command, what, diff, text string) {
+	s.mu.Lock()
+	if s.allowed == nil {
+		s.allowed = map[string]bool{}
+	}
+	told := s.allowed[text]
+	s.allowed[text] = true
+	s.mu.Unlock()
+	if !told {
+		s.event(Event{Event: "allowed", Run: run, Command: command, Text: what, Diff: diff})
 	}
 }

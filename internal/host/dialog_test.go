@@ -148,6 +148,23 @@ func TestAHostNoOneTypesIntoAsksInTheDialog(t *testing.T) {
 	}
 }
 
+// A question auto-mode asks says in the dialog, as in the terminal, why it
+// did not approve the change by itself.
+func TestTheDialogSaysWhyAutoModeAsks(t *testing.T) {
+	term := NewTerminal(strings.NewReader(""), &syncBuffer{}, false, false)
+	d := newAskedDialog()
+	term.UseDialog(d, "/p")
+	d.answer <- false
+	q := changedDefinition()
+	q.Proposed = q.Proposed.withAuto("services.api.command runs `./api --debug` on this machine")
+	if _, err := term.Approve(context.Background(), q); err != nil {
+		t.Fatal(err)
+	}
+	if want := "Auto-mode asks you: services.api.command runs `./api --debug` on this machine."; !strings.Contains(d.text().Message, want) {
+		t.Errorf("the dialog does not say %q:\n%s", want, d.text().Message)
+	}
+}
+
 // A long difference is cut in the dialog, which says how much more the
 // terminal has.
 func TestALongDifferenceIsCutInTheDialog(t *testing.T) {

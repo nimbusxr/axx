@@ -29,6 +29,7 @@ public final class AxxConfigurable implements Configurable {
     private @Nullable JBIntSpinner watchSlowdown;
     private @Nullable JBCheckBox startHost;
     private @Nullable JBCheckBox showHostRuns;
+    private @Nullable JBCheckBox autoHost;
 
     @Override
     public String getDisplayName() {
@@ -49,6 +50,9 @@ public final class AxxConfigurable implements Configurable {
         startHost = new JBCheckBox("Start the axx host when an axx project opens");
         showHostRuns =
                 new JBCheckBox("Bring the Run window forward when the axx host starts a run");
+        autoHost =
+                new JBCheckBox(
+                        "Auto-mode: the axx host approves changes that cannot reach this machine");
         return FormBuilder.createFormBuilder()
                 .addLabeledComponent("axx executable:", executable)
                 .addTooltip(
@@ -70,6 +74,13 @@ public final class AxxConfigurable implements Configurable {
                         "The runs the axx host serves, like an agent's, get a tab in the Run"
                                 + " window either way. Off, the window you are in stays in front."
                                 + " Runs you start from the IDE always come forward.")
+                .addComponent(autoHost)
+                .addTooltip(
+                        "The host approves by itself what runs in containers, unless it brings a"
+                                + " new warning, and a built file a service runs built again. It"
+                                + " still asks about commands, environments and scripts that run"
+                                + " on this machine, apps, and restarts, and tells you each change"
+                                + " it approved. Takes effect when the host starts again.")
                 .addComponentFillVertically(new JPanel(), 0)
                 .getPanel();
     }
@@ -84,7 +95,8 @@ public final class AxxConfigurable implements Configurable {
                         && watchSlowdown.getNumber() != settings.getWatchSlowdownMillis())
                 || (startHost != null && startHost.isSelected() != settings.isStartHost())
                 || (showHostRuns != null
-                        && showHostRuns.isSelected() != settings.isShowHostRuns());
+                        && showHostRuns.isSelected() != settings.isShowHostRuns())
+                || (autoHost != null && autoHost.isSelected() != settings.isAutoHost());
     }
 
     @Override
@@ -98,6 +110,9 @@ public final class AxxConfigurable implements Configurable {
         }
         if (showHostRuns != null) {
             settings.setShowHostRuns(showHostRuns.isSelected());
+        }
+        if (autoHost != null) {
+            settings.setAutoHost(autoHost.isSelected());
         }
         if (executable == null
                 || AxxExecutable.normalize(executable.getText()).equals(settings.getExecutable())) {
@@ -124,6 +139,9 @@ public final class AxxConfigurable implements Configurable {
         if (showHostRuns != null) {
             showHostRuns.setSelected(AxxSettings.getInstance().isShowHostRuns());
         }
+        if (autoHost != null) {
+            autoHost.setSelected(AxxSettings.getInstance().isAutoHost());
+        }
     }
 
     @Override
@@ -132,5 +150,6 @@ public final class AxxConfigurable implements Configurable {
         watchSlowdown = null;
         startHost = null;
         showHostRuns = null;
+        autoHost = null;
     }
 }
