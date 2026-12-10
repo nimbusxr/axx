@@ -9,5 +9,8 @@
   },
   "dependencies": {
     "release-please": "17.12.0"
+  },
+  "overrides": {
+    "css-what": "8.1.0"
   }
 }
