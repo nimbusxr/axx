@@ -60,7 +60,7 @@ These are decisions, each recorded where the link says.
 - **Axx's own fixture functions are for hashing and encoding only.** Any other function is one a project adds with a pack ([Fixture factories](/guides/fixture-factories/)).
 - **The examples stay out of Axx's Go module.** A project's Axx downloads that module to build its packs, and the examples are a module of their own ([`examples/go.mod`](https://github.com/nimbusxr/axx/blob/main/examples/go.mod)).
 - **Axx will not ask you to loosen an agent's sandbox.** A harness's sandbox stays as it is, and Axx works inside it or through `axx host` ([ADR 0018](https://github.com/nimbusxr/axx/blob/main/docs/adr/0018-a-pack-has-a-side-in-the-axx-host.md)).
-- **The axx host takes no approval over its port.** A person approves in the host's terminal or in their editor ([ADR 0019](https://github.com/nimbusxr/axx/blob/main/docs/adr/0019-devices-and-apps-start-in-the-axx-host-once-approved.md)).
+- **The axx host takes no approval over its port.** A person approves in the host's terminal, in the system's dialog it shows, or in their editor ([ADR 0019](https://github.com/nimbusxr/axx/blob/main/docs/adr/0019-devices-and-apps-start-in-the-axx-host-once-approved.md)).
 - **Command hooks run before or after a command, never inside it** ([Run hooks](/guides/run-hooks/), [AGENTS.md](https://github.com/nimbusxr/axx/blob/main/AGENTS.md)).
 - **Axx sends no telemetry** ([FAQ](/explanations/faq/#does-axx-collect-telemetry)).
 

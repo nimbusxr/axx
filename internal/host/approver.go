@@ -19,6 +19,10 @@ type Terminal struct {
 	color       bool
 	interactive bool
 	lines       chan string
+	// dialog asks beside the terminal, in a window of the system's, and
+	// title is that window's: whichever is answered first answers.
+	dialog Dialog
+	title  string
 
 	mu     sync.Mutex
 	prompt string // the question it asks, while it asks one
@@ -39,6 +43,17 @@ func NewTerminal(in io.Reader, out io.Writer, color, interactive bool) *Terminal
 		}()
 	}
 	return t
+}
+
+// UseDialog has the terminal ask in the system's dialog too (SystemDialog),
+// titled with the project's folder: the person need not have the terminal
+// in view, and a host whose terminal no one types into can still ask.
+func (t *Terminal) UseDialog(d Dialog, dir string) {
+	if d == nil {
+		return
+	}
+	t.dialog = d
+	t.title = "axx host: " + dir
 }
 
 // println writes lines, above the question it asks.
@@ -106,6 +121,9 @@ func (t *Terminal) Approve(ctx context.Context, q Question) (bool, error) {
 		prompt = "restart? [y/N] "
 	}
 	out := []string{"", head}
+	if q.Proposed.Auto != "" {
+		out = append(out, "auto-mode asks you: "+q.Proposed.Auto)
+	}
 	shown := Diff(q.Approved, q.Proposed.Text)
 	switch {
 	case q.Restart != nil && q.Approved == q.Proposed.Text:
@@ -136,19 +154,69 @@ func (t *Terminal) Approve(ctx context.Context, q Question) (bool, error) {
 	for _, w := range q.Proposed.Warnings {
 		out = append(out, t.warning(w))
 	}
-	if !t.interactive {
+	// The same question in the system's dialog, with what it is about in
+	// plain text, as long as a window takes.
+	var dialogAnswer chan dialogResult
+	stopDialog := func() {}
+	if t.dialog != nil {
+		text := head + "."
+		if q.Proposed.Auto != "" {
+			text += "\n\nAuto-mode asks you: " + q.Proposed.Auto + "."
+		}
+		if shown != "" {
+			text += "\n\n" + shortened(strings.TrimSuffix(shown, "\n"), dialogLines)
+		}
+		for _, w := range q.Proposed.Warnings {
+			text += "\n\nwarning: " + w
+		}
+		approve := "Approve"
+		if q.Restart != nil {
+			approve = "Restart"
+		}
+		dctx, cancel := context.WithCancel(ctx)
+		stopDialog = cancel
+		dialogAnswer = make(chan dialogResult, 1)
+		go func() {
+			ok, err := t.dialog.Ask(dctx, DialogText{Title: t.title, Message: text, Caution: len(q.Proposed.Warnings) > 0, Approve: approve})
+			dialogAnswer <- dialogResult{ok, err}
+		}()
+	}
+	defer stopDialog()
+	if !t.interactive && t.dialog == nil {
 		t.println(append(out, "not approved: no one can answer here; start `axx host` in a terminal to approve changes")...)
 		return false, nil
 	}
 	t.println(out...)
-	t.drain()
-	t.ask(prompt)
+	lines := t.lines
+	if t.interactive {
+		t.drain()
+		t.ask(prompt)
+	} else {
+		lines = nil
+		t.println("asked in a dialog")
+	}
 	for {
 		select {
 		case <-ctx.Done():
 			t.asked(fmt.Sprintf("no longer asked: %v", context.Cause(ctx)))
 			return false, ctx.Err()
-		case line, ok := <-t.lines:
+		case a := <-dialogAnswer:
+			if a.err != nil {
+				// No window could ask: the terminal still does, where it can.
+				dialogAnswer = nil
+				if !t.interactive {
+					t.println("not approved: no one can answer here (" + a.err.Error() + "); start `axx host` in a terminal to approve changes")
+					return false, nil
+				}
+				continue
+			}
+			if a.ok {
+				t.asked("approved in the dialog")
+			} else {
+				t.asked("refused in the dialog")
+			}
+			return a.ok, nil
+		case line, ok := <-lines:
 			if !ok {
 				t.asked("")
 				return false, nil
@@ -166,6 +234,12 @@ func (t *Terminal) Approve(ctx context.Context, q Question) (bool, error) {
 			t.mu.Unlock()
 		}
 	}
+}
+
+// dialogResult is a dialog's answer.
+type dialogResult struct {
+	ok  bool
+	err error
 }
 
 // drain drops what was typed before the question: a y typed then answers
@@ -204,7 +278,9 @@ func (t *Terminal) Event(e Event) {
 		if len(e.Packs) > 0 && e.Files != "" && e.Files != e.Dir {
 			lines = append(lines, "  the files a run names are read in "+e.Files+", the project's repository, and nowhere else")
 		}
-		if !t.interactive {
+		if e.AllowAll {
+			lines = append(lines, t.warning("--dangerously-allow-all: this host starts whatever the services, the apps and axx's version are changed to, without asking you. An agent that edits axx.yaml or a file a service runs can run anything on this machine, as you. Nothing it starts is kept as approved."))
+		} else if !t.interactive && t.dialog == nil {
 			lines = append(lines, t.warning("no one can answer here (this is not a terminal): runs whose services' definition changed are refused; start `axx host` in a terminal to approve changes"))
 		}
 		t.println(append(lines, "waiting for runs")...)
@@ -235,6 +311,40 @@ func (t *Terminal) Event(e Event) {
 			}
 			t.println(fmt.Sprintf("run %d: %s", e.Run, strings.Join(parts, "; ")))
 		}
+	case "auto":
+		head := "the services' definition changed"
+		if e.Run > 0 {
+			head = fmt.Sprintf("run %d (%s): %s", e.Run, e.Command, head)
+		}
+		lines := []string{head + ", and auto-mode approved it: " + e.Text}
+		for _, line := range strings.Split(strings.TrimSuffix(e.Diff, "\n"), "\n") {
+			if e.Diff == "" {
+				break
+			}
+			switch {
+			case t.color && strings.HasPrefix(line, "+") && !strings.HasPrefix(line, "+++"):
+				line = "\x1b[32m" + line + "\x1b[0m"
+			case t.color && strings.HasPrefix(line, "-") && !strings.HasPrefix(line, "---"):
+				line = "\x1b[31m" + line + "\x1b[0m"
+			}
+			lines = append(lines, "  "+line)
+		}
+		t.println(lines...)
+	case "allowed":
+		head := e.Text + " changed"
+		if e.Run > 0 {
+			head = fmt.Sprintf("run %d (%s): %s", e.Run, e.Command, head)
+		} else if e.Command != "" {
+			head = fmt.Sprintf("%s: %s", e.Command, head)
+		}
+		lines := []string{t.warning(head + ": started without asking (--dangerously-allow-all)")}
+		for _, line := range strings.Split(strings.TrimSuffix(e.Diff, "\n"), "\n") {
+			if e.Diff == "" {
+				break
+			}
+			lines = append(lines, "  "+line)
+		}
+		t.println(lines...)
 	case "pack":
 		t.println(fmt.Sprintf("%s: %s (%s)", e.Pack, e.Text, e.Command))
 	case "version":
@@ -319,7 +429,7 @@ func (a *IDE) Approve(ctx context.Context, q Question) (bool, error) {
 	a.events(Event{
 		Event: "approval", ID: id, Run: q.Run, Command: q.Command,
 		Approved: q.Approved, Proposed: q.Proposed.Text, Diff: Diff(q.Approved, q.Proposed.Text), Warnings: q.Proposed.Warnings,
-		Text: q.What, Version: version,
+		Text: q.What, Version: version, Auto: q.Proposed.Auto,
 	})
 	select {
 	case ok := <-ch:

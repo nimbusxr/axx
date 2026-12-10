@@ -35,6 +35,9 @@ public final class AxxSettings implements PersistentStateComponent<AxxSettings.S
 
         /** Whether the Run tool window comes forward when the axx host starts a run. */
         public boolean showHostRuns = true;
+
+        /** Whether the axx host the IDE starts is in auto-mode ({@code axx host --auto}). */
+        public boolean autoHost;
     }
 
     /** The default wait after every browser action when watching. */
@@ -106,5 +109,18 @@ public final class AxxSettings implements PersistentStateComponent<AxxSettings.S
 
     public void setShowHostRuns(boolean showHostRuns) {
         state.showHostRuns = showHostRuns;
+    }
+
+    /**
+     * Whether the axx host the IDE starts is in auto-mode: it approves by itself a change that
+     * cannot reach this machine past what the person approved, says so, and asks about the rest;
+     * off unless set. An application setting, which a project's files cannot set.
+     */
+    public boolean isAutoHost() {
+        return state.autoHost;
+    }
+
+    public void setAutoHost(boolean autoHost) {
+        state.autoHost = autoHost;
     }
 }

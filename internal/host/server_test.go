@@ -109,6 +109,8 @@ type fixture struct {
 	follow Follower
 	// returned closes when the host's Serve returned.
 	returned chan struct{}
+	// auto is auto-mode (Options.Auto), allowAll --dangerously-allow-all.
+	auto, allowAll bool
 }
 
 func service(t *testing.T, dir, name, extra string) string {
@@ -157,6 +159,8 @@ func (f *fixture) start(t *testing.T) {
 		Suite:     f.suite,
 		Follow:    f.follow,
 		Version:   "1.0.0",
+		Auto:      f.auto,
+		AllowAll:  f.allowAll,
 	})
 	if err != nil {
 		t.Fatal(err)

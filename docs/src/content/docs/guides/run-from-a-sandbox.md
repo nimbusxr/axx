@@ -89,11 +89,40 @@ How you answer decides what happens next:
 - **`n`**, or Enter: the run fails with [`AXX-E0501`](/references/error-codes/#axx-e0501), which tells the agent you refused the change. The host refuses that definition again, without asking you, until it restarts, so an agent that runs again doesn't ask you again. A newer change is asked about.
 - **No answer within a minute**: the run fails with [`AXX-E0507`](/references/error-codes/#axx-e0507), and the question stays open. Answer it when you can: the agent's next run has your answer. If the agent changes the definition again before you answer, the host asks about the newer one instead.
 
-Lines about other runs are printed above the question, and the question is asked again below them. Anything typed before the question appears is dropped, so a stray `y` approves nothing. A host that doesn't run in a terminal, such as one started in the background, can't ask you: it says so as it starts, and refuses every change.
+Lines about other runs are printed above the question, and the question is asked again below them. Anything typed before the question appears is dropped, so a stray `y` approves nothing.
+
+The host asks in a dialog of your system's too, so you don't need the terminal in view: macOS's dialog, a message box on Windows, or zenity's or kdialog's on Linux, titled with the project's folder. It shows the question, up to 30 lines of the change, and the warnings. Answer in the dialog or in the terminal: the other goes, and the terminal says which answered. The dialog has no default button, so a Return typed into another window answers nothing; Escape refuses. Start the host with `--no-dialog` to be asked in the terminal only.
+
+A host that doesn't run in a terminal, such as one started in the background, asks in the dialog alone. Where there is no dialog either (no display, as over SSH), it can't ask you: it says so as it starts, and refuses every change.
 
 Changes to the app's own code need no approval: compose builds it and runs it in containers. A Dockerfile's steps run in build containers too, and what a build may use of your machine (its context, privileges, network) is set in the compose file, which the definition covers.
 
 Approvals are kept in your own configuration directory, outside the project, where the agent cannot write them. Starting the host again doesn't approve anything new: if the definition changed while no host ran, the host asks you about it as it starts.
+
+### Auto-mode
+
+An agent changes the definition often, and most changes can't reach your machine. In auto-mode, the host approves those by itself and asks you about the rest. Start it with `axx host --auto`, or turn it on in your editor ([Start it from your editor](#start-it-from-your-editor)).
+
+The host judges each change by what it can do, compared with the last definition you approved:
+
+| The change | Auto-mode |
+| --- | --- |
+| What runs in containers, as compose resolves it or a `docker run` starts it: images, environment, ports, volumes inside the project | Approves it, unless the change brings a warning the approved definition didn't have |
+| How a service is waited for, stopped or ordered | Approves it |
+| A built file a service runs on your machine (a binary, an app), built again at the same path | Approves it |
+| A command that runs on your machine, other than one `docker` or `docker compose` command with nothing of a shell around it | Asks you |
+| The environment, folder or shell of a service that runs on your machine | Asks you |
+| A file a service runs that it didn't before, or a script whose text changed | Asks you |
+| Any new warning: a privileged container, a mount of your machine's files, the Docker socket, its network | Asks you |
+| An app a pack would start, and a restart on another version of Axx | Asks you |
+
+Each change auto-mode approves is told where the host tells you what it does, with why and the change: in the terminal, or in a notification in your editor with **Show Diff**. A question auto-mode asks says why it didn't approve. Its approvals are kept as yours are. When there is no approved definition to compare with (the first change after you upgrade Axx, which keeps more of each approval than before), it asks.
+
+### Allow everything
+
+`axx host --dangerously-allow-all` asks you nothing: it starts every changed definition, every app a pack starts and every restart on another version of Axx. It says so as it starts, and tells you each thing it started that it would have asked about, with the change.
+
+With it, an agent that edits `axx.yaml`, a compose file or a file a service runs can run anything on your machine, as you, outside its sandbox. Use it only where that is so already, such as a machine or a virtual machine of the agent's own. Nothing it starts is kept as approved: start the host without it, and it asks about what changed since you last approved.
 
 ## Check the sandbox first
 
@@ -278,6 +307,7 @@ A host on Windows doesn't restart by itself. It says that the version changed, a
 
 The [VS Code extension and the IntelliJ plugin](/guides/set-up-your-editor/#the-axx-host) can start the host when you open the project, and stop it when you close it:
 
+- Auto-mode is a setting of yours: `axx.host.auto` in VS Code's user settings, and **Auto-mode** in IntelliJ IDEA's *Settings | Tools | axx*. Neither is a project's or a workspace's, which an agent can write. It takes effect when the host starts again.
 - An approval has **Show Diff**, **Approve** and **Refuse**, and the diff opens in the editor's diff view: a notification in VS Code, and a dialog in front of IntelliJ IDEA. It works as the terminal's question does: it stays open until you answer. Only a click there approves. Nothing else in the editor can, including an agent's editor tools.
 - An app's question is asked the same way. It names the run that asks, the app and what the app reaches, and **Show Diff** shows what the host would start.
 - The agent's runs show in the test results as they run, scenario by scenario.
@@ -297,9 +327,9 @@ The host's errors are [`AXX-E0500` to `AXX-E0508`](/references/error-codes/#axx-
 
 - The agent can reach one more loopback port. What it can send there is a run's request: names of services from `axx.yaml`, and the configuration file, profile and settings it runs with. The host reads the configuration from the project itself, and runs only a definition you approved.
 - With web scenarios, the agent's run also drives a browser the host starts. The host chooses the program and its options. The browser's network goes through the run in the sandbox, so the sandbox's network rules apply to it. The host passes Playwright only the commands the web steps use, none of which names a file of the machine or runs a program ([above](#what-the-run-gets-and-what-it-doesnt)). Each browser listens on loopback ports of its own, behind addresses and keys made for that run.
-- With mobile and desktop scenarios, the host starts the project's apps on your machine, outside the sandbox, each once you approved it. An app is code the agent writes. In the iOS Simulator, and as a Mac, Windows or Linux app, it runs as you, with your files and your network. On an Android emulator it runs in a virtual machine, with the network. The sandbox's rules apply to none of them, so the approval is the control: it names the app and everything it starts with, it is asked in the host's terminal or your editor, and it is asked again when any of that changes. A team that must hold the agent's code to the sandbox should not approve apps, and should run those scenarios in CI ([above](#phones-and-desktop-apps-in-the-sandbox)).
+- With mobile and desktop scenarios, the host starts the project's apps on your machine, outside the sandbox, each once you approved it. An app is code the agent writes. In the iOS Simulator, and as a Mac, Windows or Linux app, it runs as you, with your files and your network. On an Android emulator it runs in a virtual machine, with the network. The sandbox's rules apply to none of them, so the approval is the control: it names the app and everything it starts with, it is asked in the host's terminal (and its dialog) or your editor, and it is asked again when any of that changes. A team that must hold the agent's code to the sandbox should not approve apps, and should run those scenarios in CI ([above](#phones-and-desktop-apps-in-the-sandbox)).
 - Beyond the app, a run asks the host only for what a step does with a device or an app, from a fixed list. It names no program. The files it names must be in the project's repository, which the host settles as it starts, and it checks them after links are followed. The check and the read are two moments.
 - `.axx/host.json` holds a token, readable only by your user. The agent, which runs as you, reads it; other users' processes can't.
-- Approvals come only from you: from the host's terminal, or from the editor that started the host. Never through the port.
+- Approvals come only from you: from the host's terminal, the system's dialog it shows on your screen, or the editor that started the host. Never through the port.
 - The host restarts by itself when the project's version of Axx changes, which the agent can cause by editing `axx.yaml`. A restart builds the project's packs and runs the commands around `axx host`, as you. The host does that without asking only when they are as they were when you started it, and only for a version that is no older ([above](#when-it-asks-first)). The release itself comes from GitHub, or from your mirror, checked against its checksums.
 - The app's code, which the agent writes, runs in containers on your machine, with what the approved compose file gives those containers. Containers can reach the network unless the compose file keeps them from it, for example with an `internal: true` network.

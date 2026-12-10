@@ -158,6 +158,9 @@ public final class AxxHost implements Disposable {
                     new GeneralCommandLine(axx.toString(), "host", "--ide")
                             .withWorkingDirectory(dir)
                             .withCharset(StandardCharsets.UTF_8);
+            if (AxxSettings.getInstance().isAutoHost()) {
+                line.addParameter("--auto");
+            }
             // The services it starts have the project's Java, not the IDE's.
             jdk = ProjectJdk.apply(project, line);
             process = line.createProcess();
@@ -358,6 +361,10 @@ public final class AxxHost implements Disposable {
             }
             html.append(" needs services whose definition changed since you approved it. Approve?");
         }
+        if (!question.auto().isEmpty()) {
+            html.append("<br>Auto-mode asks you: ")
+                    .append(StringUtil.escapeXmlEntities(question.auto()));
+        }
         appendWarnings(html, question.warnings());
         return html.toString();
     }
@@ -383,6 +390,9 @@ public final class AxxHost implements Disposable {
                 text.append(" (").append(question.command()).append(")");
             }
             text.append(" needs services whose definition changed since you approved it.");
+        }
+        if (!question.auto().isEmpty()) {
+            text.append("\n\nAuto-mode asks you: ").append(question.auto());
         }
         if (!question.warnings().isEmpty()) {
             text.append("\n\nWhat in it reaches past a container:");
@@ -536,6 +546,7 @@ public final class AxxHost implements Disposable {
                                         ModalityState.nonModal(),
                                         project.getDisposed());
                 case HostEvent.ANSWERED -> answered(event);
+                case HostEvent.AUTO -> autoApproved(event);
                 default -> {}
             }
             changed();
@@ -560,6 +571,33 @@ public final class AxxHost implements Disposable {
             if (what != null) {
                 AxxHost.this.notify(what, NotificationType.INFORMATION);
             }
+        }
+
+        /**
+         * Tells the person of a change auto-mode approved by itself, with why, and the change in
+         * a diff from the notification.
+         */
+        private void autoApproved(HostEvent event) {
+            LOG.info("axx host: auto-mode approved: " + event.text() + "\n" + event.diff());
+            String html =
+                    (event.run() == 0
+                                    ? "The services' definition changed"
+                                    : "Run "
+                                            + event.run()
+                                            + " ("
+                                            + StringUtil.escapeXmlEntities(event.command())
+                                            + ") needed services whose definition changed")
+                            + ", and auto-mode approved it: "
+                            + StringUtil.escapeXmlEntities(event.text());
+            Notification notification =
+                    NotificationGroupManager.getInstance()
+                            .getNotificationGroup("axx")
+                            .createNotification("axx host", html, NotificationType.INFORMATION);
+            if (!event.diff().isEmpty()) {
+                notification.addAction(
+                        NotificationAction.createSimple(SHOW_DIFF, () -> showDiff(event, false)));
+            }
+            notification.notify(project);
         }
 
         private void serving(HostEvent event) {

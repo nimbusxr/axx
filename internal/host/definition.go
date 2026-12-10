@@ -42,6 +42,11 @@ type Definition struct {
 	Sources []string
 	// Warnings are what in it reaches past a container onto this machine.
 	Warnings []string
+	// Parts are its text by part, as auto-mode compares two (auto.go).
+	Parts []Part
+	// Auto is, in a question auto-mode asks, why it did not approve the
+	// definition by itself.
+	Auto string
 }
 
 // maxFileText is the size up to which a file a command runs is part of the
@@ -82,6 +87,7 @@ func Define(ctx context.Context, cfg *config.Config, key string, env []string) (
 		return nil, err
 	}
 	text.Write(y)
+	d.Parts = append(d.Parts, Part{Kind: "services", Name: key, Text: string(y)})
 
 	composed := map[string]bool{}     // compose invocations already resolved
 	composeFiles := map[string]bool{} // files they read, which their models cover
@@ -118,6 +124,7 @@ func Define(ctx context.Context, cfg *config.Config, key string, env []string) (
 				}
 				fmt.Fprintf(&text, "\n# %s, as `%s config` resolves it\n", relTo(project, dir), strings.Join(inv.argv, " "))
 				text.WriteString(model)
+				d.Parts = append(d.Parts, Part{Kind: "compose", Name: relTo(project, dir) + ": " + strings.Join(inv.argv, " "), Text: model})
 				if !strings.HasSuffix(model, "\n") {
 					text.WriteString("\n")
 				}
@@ -166,9 +173,11 @@ func Define(ctx context.Context, cfg *config.Config, key string, env []string) (
 		if len(b) > maxFileText || !utf8.Valid(b) {
 			sum := sha256.Sum256(b)
 			fmt.Fprintf(&text, "\n# %s (sha256 %s)\n", rel, hex.EncodeToString(sum[:]))
+			d.Parts = append(d.Parts, Part{Kind: "file", Name: rel, Sum: hex.EncodeToString(sum[:])})
 			continue
 		}
 		fmt.Fprintf(&text, "\n# %s\n%s", rel, b)
+		d.Parts = append(d.Parts, Part{Kind: "file", Name: rel, Text: string(b)})
 		if len(b) > 0 && b[len(b)-1] != '\n' {
 			text.WriteString("\n")
 		}

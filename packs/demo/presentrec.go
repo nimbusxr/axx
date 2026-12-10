@@ -233,6 +233,17 @@ func (sh *show) recordRoutes(mux *http.ServeMux) {
 		}
 		writeJSON(w, map[string]any{"stamp": rec.Stamp, "since": rec.Since})
 	})
+	// The presenter's face on the show, recorded or not.
+	mux.HandleFunc("POST /face/{on}", func(w http.ResponseWriter, r *http.Request) {
+		on := r.PathValue("on") == "on"
+		sh.mu.Lock()
+		if sh.face != on {
+			sh.face = on
+			sh.changed() // under mu, as changed asks
+		}
+		sh.mu.Unlock()
+		w.WriteHeader(http.StatusNoContent)
+	})
 	mux.HandleFunc("POST /record/stop", func(w http.ResponseWriter, _ *http.Request) {
 		rec := sh.stopRecording()
 		if rec == nil {

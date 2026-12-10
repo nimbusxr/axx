@@ -223,6 +223,12 @@
           "default": false,
           "scope": "machine",
           "markdownDescription": "Start the axx host (`axx host`) when a workspace folder opens whose `axx.yaml` declares services, so that the runs of an agent in a sandbox without Docker get the project's services from it. It runs while the folder is open, and asks you here to approve the services' definition when it changes. Only in your user settings: a workspace's settings, which an agent can write, can't turn it on."
+        },
+        "axx.host.auto": {
+          "type": "boolean",
+          "default": false,
+          "scope": "machine",
+          "markdownDescription": "Auto-mode (`axx host --auto`): the axx host approves by itself a change of the services' definition that cannot reach this machine past what you approved, tells you each one, and asks about the rest. It approves what runs in containers, unless the change brings a new warning, and a built file a service runs built again; it asks about commands, environments and scripts that run on this machine, apps, and restarts. Takes effect when the host starts again. Only in your user settings: a workspace's settings, which an agent can write, can't turn it on."
         }
       }
     },
