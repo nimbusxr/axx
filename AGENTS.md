@@ -405,7 +405,7 @@ the skills instead: `axx skills install`.
   axx.<name>.yaml, axx.local.yaml) have one of their own, `axx-overlay.schema.json`, which `go generate` makes from
   axx.yaml's (`config.GenerateOverlay`): the same keys, with nothing required in a mapping, as an overlay says only
   what differs and axx checks the result. The editors hold those files to it, never to axx.yaml's. The editor plugins take them from the axx the project runs on
-  (`axx schema --out`, again when `axx --version` answers otherwise: IntelliJ's `AxxProjectSchemas`, VS Code's `schemas.ts`), so they
+  (`axx schema --out`, again when `axx --version` answers otherwise or axx.yaml's, which has the packs' settings, changed: IntelliJ's `AxxProjectSchemas`, VS Code's `schemas.ts`), so they
   match it whatever the plugin's release; until then, and when axx can't give them, they use copies they bundle: IntelliJ's from
   the copy `go generate` keeps in its folder, VS Code's copied at its build. Keep `axx schema --kind <k> --out`
   working in every release: an editor asks every axx a project may run on.

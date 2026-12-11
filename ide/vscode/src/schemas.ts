@@ -6,6 +6,10 @@
 // hands over to the version that axx.yaml names, when it names one. Until axx has given them, and
 // when it can't, the schemas in this extension are used.
 //
+// axx.yaml's schema has the settings of each pack, the project's own packs' too, so it changes with
+// the project's packs, the same axx or not: each check asks axx for that one, and for every one only
+// when it differs from the last.
+//
 // A file axx lays over axx.yaml (a profile's axx.<name>.yaml, and axx.local.yaml) has a schema of
 // its own: it says only what differs, and axx checks the result. Held to axx.yaml's schema, a
 // profile's file that switches a service off was told it lacked the service's command.
@@ -31,8 +35,11 @@ export interface Kind {
   since?: boolean;
 }
 
+// axx.yaml's, which has the packs' settings.
+const CONFIG: Kind = { kind: 'config', file: 'axx.schema.json', names: /^axx\.ya?ml$/ };
+
 export const KINDS: Kind[] = [
-  { kind: 'config', file: 'axx.schema.json', names: /^axx\.ya?ml$/ },
+  CONFIG,
   { kind: 'overlay', file: 'axx-overlay.schema.json', names: /^axx\.[^.]+\.ya?ml$/, since: true },
   { kind: 'factory', file: 'axx-factory.schema.json', names: /^.+\.factory\.ya?ml$/ },
   { kind: 'fixture', file: 'axx-fixture.schema.json', names: /^.+\.fixture\.ya?ml$/ },
@@ -66,8 +73,10 @@ export const runCommand: Runner = (command, args, cwd) =>
     );
   });
 
-// Schemas an axx gave: which axx (its id, in the URIs), and each kind's text.
+// Schemas an axx gave: which axx, their id (in the URIs: which axx, and what its axx.yaml schema
+// says), and each kind's text.
 interface Given {
+  which: string;
   id: string;
   texts: Map<string, string>;
 }
@@ -76,6 +85,8 @@ export class ProjectSchemas {
   private readonly given = new Map<string, Given>(); // by config folder
   private readonly asked = new Map<string, string>(); // the axx each folder asked last
   private readonly running = new Map<string, Promise<void>>();
+  private readonly again = new Set<string>(); // folders to check again once the check running ends
+  private readonly packs = new Set<string>(); // folders whose packs changed since their last check
   private lastFront = 0;
 
   // bundled: the folder of this extension's schemas. findAxx: the axx for a folder, or undefined.
@@ -111,13 +122,34 @@ export class ProjectSchemas {
     return undefined;
   }
 
-  // Asks the axx of a config folder for its schemas, if it isn't the one asked last.
+  // Asks the axx of a config folder for axx.yaml's schema, and for every one when that axx isn't
+  // the one asked last or that schema differs. A check asked for while one runs follows it.
   refresh(dir: string): Promise<void> {
     const running = this.running.get(dir);
-    if (running !== undefined) return running;
-    const done = this.update(dir).finally(() => this.running.delete(dir));
+    if (running !== undefined) {
+      this.again.add(dir);
+      return running;
+    }
+    const done = (async () => {
+      try {
+        do {
+          this.again.delete(dir);
+          await this.update(dir);
+        } while (this.again.has(dir));
+      } finally {
+        this.running.delete(dir);
+      }
+    })();
     this.running.set(dir, done);
     return done;
+  }
+
+  // The packs of a config folder changed (axx-packs.yaml, its lock or axx-packs.local.yaml): its
+  // axx is asked again, even one that gave no schemas before (a pack that did not build, say).
+  packsChanged(dir: string): Promise<void> {
+    if (!this.asked.has(dir)) return Promise.resolve(); // no file of the folder asked yet
+    this.packs.add(dir);
+    return this.refresh(dir);
   }
 
   // Refreshes every folder asked so far.
@@ -133,6 +165,7 @@ export class ProjectSchemas {
   }
 
   private async update(dir: string): Promise<void> {
+    const packs = this.packs.delete(dir);
     const axx = this.findAxx(dir);
     const which = axx === undefined ? undefined : await this.identify(axx, dir);
     if (axx === undefined || which === undefined) {
@@ -140,10 +173,21 @@ export class ProjectSchemas {
       this.use(dir, undefined);
       return;
     }
-    if (this.asked.get(dir) === which) return;
+    const given = this.given.get(dir);
+    // An axx that gave none is asked again when it changes, or the packs do.
+    if (this.asked.get(dir) === which && given === undefined && !packs) return;
     this.asked.set(dir, which);
-    const texts = await this.readAll(axx, dir);
-    this.use(dir, texts === undefined ? undefined : { id: sha256(which), texts });
+    const config = await this.readKind(axx, dir, CONFIG);
+    if (config === undefined) {
+      // The same axx keeps what it gave: one of the project's packs does not build now, say.
+      if (given?.which !== which) this.use(dir, undefined);
+      return;
+    }
+    const id = sha256(`${which}\n${config}`);
+    if (given?.id === id) return;
+    const texts = await this.readAll(axx, dir, config);
+    if (texts !== undefined) this.use(dir, { which, id, texts });
+    else if (given?.which !== which) this.use(dir, undefined);
   }
 
   // Which axx this is: its --version (with the version an axx.yaml names, the one it hands over
@@ -162,30 +206,40 @@ export class ProjectSchemas {
     return `${version.trim()}\n${file}`;
   }
 
-  // Has axx write every schema; undefined when it can't give one.
-  private async readAll(axx: string, dir: string): Promise<Map<string, string> | undefined> {
+  // Has axx write one kind of schema: its text, or undefined when it can't give it.
+  private async readKind(axx: string, dir: string, kind: Kind): Promise<string | undefined> {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'axx-schemas-'));
     try {
-      const texts = new Map<string, string>();
-      for (const kind of KINDS) {
-        const out = path.join(tmp, kind.file);
-        if ((await this.run(axx, ['schema', '--kind', kind.kind, '--out', out], dir)) === undefined) {
-          // A kind this axx is too early to have: this extension's own, for that kind only.
-          if (kind.since !== true) return undefined;
-          texts.set(kind.kind, fs.readFileSync(path.join(this.bundled, kind.file), 'utf8'));
-          continue;
-        }
-        const text = fs.readFileSync(out, 'utf8');
-        const parsed: unknown = JSON.parse(text);
-        if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return undefined;
-        texts.set(kind.kind, text);
-      }
-      return texts;
+      const out = path.join(tmp, kind.file);
+      if ((await this.run(axx, ['schema', '--kind', kind.kind, '--out', out], dir)) === undefined) return undefined;
+      const text = fs.readFileSync(out, 'utf8');
+      const parsed: unknown = JSON.parse(text);
+      return parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed) ? text : undefined;
     } catch {
       return undefined;
     } finally {
       fs.rmSync(tmp, { recursive: true, force: true });
     }
+  }
+
+  // Every schema, with axx.yaml's that axx gave already; undefined when it can't give one.
+  private async readAll(axx: string, dir: string, config: string): Promise<Map<string, string> | undefined> {
+    const texts = new Map<string, string>([[CONFIG.kind, config]]);
+    for (const kind of KINDS.filter((k) => k !== CONFIG)) {
+      const text = await this.readKind(axx, dir, kind);
+      if (text !== undefined) {
+        texts.set(kind.kind, text);
+        continue;
+      }
+      // A kind this axx is too early to have: this extension's own, for that kind only.
+      if (kind.since !== true) return undefined;
+      try {
+        texts.set(kind.kind, fs.readFileSync(path.join(this.bundled, kind.file), 'utf8'));
+      } catch {
+        return undefined;
+      }
+    }
+    return texts;
   }
 
   private use(dir: string, given: Given | undefined): void {

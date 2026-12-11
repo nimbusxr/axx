@@ -45,12 +45,17 @@ import java.util.stream.Stream;
  * plugin finds ({@link AxxBinary}), run in the folder of the project's axx.yaml: it hands over to
  * the version that axx.yaml names, when it names one.
  *
- * <p>The schemas are read again when that axx may have changed: when the project opens, when the
- * axx executable setting changes, when an axx.yaml changes, and when the IDE comes back to the
- * front (at most every 30 seconds). Each time, {@code axx --version} says which axx it is, and
- * only a different one is asked for its schemas. Until axx has given them, and when it can't, the
- * IDE uses the schemas the plugin bundles. An axx too early to have a kind of schema (the
- * overlays') gives the others, and the plugin's own is used for that kind.
+ * <p>The schemas are read again when they may have changed: when the project opens, when the axx
+ * executable setting changes, when an axx.yaml or the project's packs (axx-packs.yaml, its lock,
+ * axx-packs.local.yaml) change, and when the IDE comes back to the front (at most every 30
+ * seconds). Each time, {@code axx --version} says which axx it is, and that axx is asked for
+ * axx.yaml's schema, which has the settings of each pack, the project's own packs' too: it changes
+ * with the packs, the same axx or not. Every schema is read again only when the axx or that one
+ * differs from the last. Until axx has given them, and when it can't, the IDE uses the schemas the
+ * plugin bundles; the axx that gave them keeps them while it cannot answer (one of the project's
+ * packs does not build, say), and an axx that gave none is asked again when it changes or the
+ * packs do. An axx too early to have a kind of schema (the overlays') gives the others, and the
+ * plugin's own is used for that kind.
  */
 @Service(Service.Level.PROJECT)
 public final class AxxProjectSchemas {
@@ -67,15 +72,21 @@ public final class AxxProjectSchemas {
 
     static final String SITE = "https://axx.nimbusxr.us/schemas/v0/";
 
+    /** axx.yaml's schema, which has the packs' settings. */
+    private static final AxxSchemas.Schema CONFIG = AxxSchemas.ALL.get(0);
+
     private final Project project;
     private final AtomicBoolean busy = new AtomicBoolean();
     private volatile boolean again;
     private volatile long lastFrontCheck;
 
+    /** The project's packs changed since the last check. */
+    private final AtomicBoolean packs = new AtomicBoolean();
+
     /** The schemas axx gave: which axx, and the folder they are in. Null for the bundled ones. */
     private volatile @Nullable Given given;
 
-    /** The axx asked last, whether it gave its schemas or not: it is not asked again. */
+    /** The axx asked last, whether it gave its schemas or not. */
     private volatile @Nullable String asked;
 
     /** Schemas an axx gave. */
@@ -103,7 +114,7 @@ public final class AxxProjectSchemas {
         return LocalFileSystem.getInstance().findFileByNioFile(path(g.dir(), schema, site));
     }
 
-    /** Reads the schemas again, in the background, if the axx the project runs on changed. */
+    /** Checks, in the background, whether the axx the project runs on or its schemas changed. */
     public void refresh() {
         String base = project.getBasePath();
         if (base == null || project.isDisposed() || project.isDefault()) {
@@ -138,10 +149,27 @@ public final class AxxProjectSchemas {
     }
 
     /**
-     * Asks the axx a project in base runs on for its schemas, if it isn't the one asked last. Not
-     * on the event dispatch thread: it runs axx.
+     * As {@link #refresh}, when the project's packs changed: an axx that gave no schemas is asked
+     * again too.
      */
+    public void packsChanged() {
+        packs.set(true);
+        refresh();
+    }
+
+    /** As {@link #update(Path, boolean)}, knowing from {@link #packsChanged} whether the packs did. */
     void update(@NotNull Path base) {
+        update(base, packs.getAndSet(false));
+    }
+
+    /**
+     * Asks the axx a project in base runs on for axx.yaml's schema, and for every one when that axx
+     * isn't the one asked last or that schema differs. Not on the event dispatch thread: it runs
+     * axx.
+     *
+     * @param packsChanged whether the project's packs changed since the last check
+     */
+    void update(@NotNull Path base, boolean packsChanged) {
         Path config = ConfigFinder.find(base);
         if (config == null || project.isDisposed()) {
             return;
@@ -161,17 +189,33 @@ public final class AxxProjectSchemas {
             use(null);
             return;
         }
-        if (which.equals(asked)) {
-            return;
+        Given g = given;
+        if (which.equals(asked) && g == null && !packsChanged) {
+            return; // it gave none: asked again when it changes, or the packs do
         }
         asked = which;
-        Path out = cacheDir().resolve(sha256(which));
-        if (!Files.isDirectory(out) && !readAll(axx, dir, out)) {
-            use(null);
+        String axxYaml = readOne(axx, dir, CONFIG);
+        if (axxYaml == null) {
+            cannot(g, which);
+            return;
+        }
+        Path out = cacheDir().resolve(sha256(which + "\n" + axxYaml));
+        if (g != null && g.dir().equals(out)) {
+            return;
+        }
+        if (!Files.isDirectory(out) && !readAll(axx, dir, out, axxYaml)) {
+            cannot(g, which);
             return;
         }
         use(new Given(which, out));
         removeOthers(out);
+    }
+
+    /** An axx could not answer: the schemas it gave stay, and the plugin's replace another's. */
+    private void cannot(@Nullable Given g, @NotNull String which) {
+        if (g == null || !g.axx().equals(which)) {
+            use(null);
+        }
     }
 
     /**
@@ -194,8 +238,40 @@ public final class AxxProjectSchemas {
         return out.getStdout().strip() + "\n" + file;
     }
 
-    /** Has axx write every schema into out; false, with nothing in out, when it can't. */
-    private boolean readAll(Path axx, Path dir, Path out) {
+    /** Has axx write one schema: its text, or null when it can't give it. */
+    private @Nullable String readOne(Path axx, Path dir, AxxSchemas.Schema schema) {
+        Path tmp = null;
+        try {
+            Path cache = cacheDir();
+            Files.createDirectories(cache);
+            tmp = Files.createTempFile(cache, ".reading-", ".json");
+            if (run(command(axx, schema, tmp), dir) == null || !isSchema(tmp)) {
+                return null;
+            }
+            return Files.readString(tmp, StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            LOG.warn("cannot read axx's " + schema.kind() + " schema", e);
+            return null;
+        } finally {
+            if (tmp != null) {
+                try {
+                    Files.deleteIfExists(tmp);
+                } catch (IOException ignored) {
+                    // a leftover in the IDE's cache
+                }
+            }
+        }
+    }
+
+    private static List<String> command(Path axx, AxxSchemas.Schema schema, Path out) {
+        return List.of(axx.toString(), "schema", "--kind", schema.kind(), "--out", out.toString());
+    }
+
+    /**
+     * Has axx write every schema into out, with axx.yaml's as it gave it already; false, with
+     * nothing in out, when it can't.
+     */
+    private boolean readAll(Path axx, Path dir, Path out, String config) {
         Path tmp = null;
         try {
             Files.createDirectories(out.getParent());
@@ -203,9 +279,9 @@ public final class AxxProjectSchemas {
             Files.createDirectories(tmp.resolve("site"));
             for (AxxSchemas.Schema schema : AxxSchemas.ALL) {
                 Path file = path(tmp, schema, false);
-                List<String> command =
-                        List.of(axx.toString(), "schema", "--kind", schema.kind(), "--out", file.toString());
-                if (run(command, dir) == null || !isSchema(file)) {
+                if (schema.equals(CONFIG)) {
+                    Files.writeString(file, config, StandardCharsets.UTF_8);
+                } else if (run(command(axx, schema, file), dir) == null || !isSchema(file)) {
                     // A kind this axx is too early to have: the plugin's own, for that kind only.
                     if (!schema.since() || !bundled(schema, file)) {
                         LOG.info("axx at " + axx + " gave no " + schema.kind() + " schema: the plugin's is used");
@@ -273,7 +349,7 @@ public final class AxxProjectSchemas {
                         () -> JsonSchemaService.Impl.get(project).reset(), project.getDisposed());
     }
 
-    /** Removes the schemas of the axx this project ran on before. */
+    /** Removes the schemas this project had before. */
     private void removeOthers(Path keep) {
         try (Stream<Path> dirs = Files.list(keep.getParent())) {
             for (Path d : dirs.toList()) {

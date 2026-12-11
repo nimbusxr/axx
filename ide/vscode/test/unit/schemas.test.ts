@@ -16,16 +16,23 @@ function project(): { dir: string; file: string } {
   return { dir, file: path.join(dir, 'axx.yaml') };
 }
 
-// An axx that says it is version, and whose axx.yaml schema has the key fromTheProjectsAxx; with
-// fail, `axx schema` fails; with early, it is from before the overlays had a schema of their own,
-// and fails for that kind. Records what it is asked.
-function fakeAxx(version: () => string, calls: string[], fail = false, early = false): Runner {
+// An axx that says it is version, and whose axx.yaml schema has the key fromTheProjectsAxx, or the
+// key key() names; with fail, `axx schema` fails; with early, it is from before the overlays had a
+// schema of their own, and fails for that kind. Records what it is asked.
+function fakeAxx(
+  version: () => string,
+  calls: string[],
+  fail: boolean | (() => boolean) = false,
+  early = false,
+  key: () => string = () => 'fromTheProjectsAxx',
+): Runner {
   return async (_command, args) => {
     calls.push(args.join(' '));
     if (args[0] === '--version') return `axx ${version()} (test)\n`;
-    if (args[0] === 'schema' && !fail && !(early && args[2] === 'overlay')) {
+    const failing = typeof fail === 'function' ? fail() : fail;
+    if (args[0] === 'schema' && !failing && !(early && args[2] === 'overlay')) {
       const kind = args[2];
-      fs.writeFileSync(args[4], kind === 'config' ? '{"properties":{"fromTheProjectsAxx":{}}}' : '{"type":"object"}');
+      fs.writeFileSync(args[4], kind === 'config' ? `{"properties":{"${key()}":{}}}` : '{"type":"object"}');
       return '';
     }
     return undefined;
@@ -63,7 +70,7 @@ test('axx.yaml gets the schema of the axx the project runs on, once that axx gav
   assert.equal(schemas.uri(path.join(dir, 'compose.yaml')), undefined);
 });
 
-test('the same axx is asked for its schemas once; another one again', async () => {
+test('the same axx is asked for every schema once, and then for axx.yaml\'s alone; another one for every one again', async () => {
   const { dir, file } = project();
   const calls: string[] = [];
   let version = 'v9.9.9';
@@ -71,14 +78,81 @@ test('the same axx is asked for its schemas once; another one again', async () =
   const schemas = new ProjectSchemas(bundled, () => '/bin/axx', fakeAxx(() => version, calls), (d) => changed.push(d));
   await schemas.refresh(dir);
   const first = schemas.uri(file);
-  await schemas.refreshAll();
   assert.equal(calls.filter((c) => c.startsWith('schema')).length, 5);
+  await schemas.refreshAll();
+  assert.equal(calls.filter((c) => c.startsWith('schema')).length, 6);
+  assert.match(calls.filter((c) => c.startsWith('schema'))[5] ?? '', /^schema --kind config /);
   assert.equal(schemas.uri(file), first);
   version = 'v10.0.0';
   await schemas.refreshAll();
-  assert.equal(calls.filter((c) => c.startsWith('schema')).length, 10);
+  assert.equal(calls.filter((c) => c.startsWith('schema')).length, 11);
   assert.notEqual(schemas.uri(file), first);
   assert.deepEqual(changed, [dir, dir]);
+});
+
+test('the same axx gives new schemas when the packs\' settings in axx.yaml\'s schema change', async () => {
+  const { dir, file } = project();
+  const calls: string[] = [];
+  let key = 'fromTheProjectsAxx';
+  const schemas = new ProjectSchemas(bundled, () => '/bin/axx', fakeAxx(() => 'v9.9.9', calls, false, false, () => key));
+  await schemas.refresh(dir);
+  const first = schemas.uri(file);
+  key = 'fromAPacksSettings';
+  await schemas.refreshAll();
+  const now = schemas.uri(file);
+  assert.notEqual(now, first);
+  assert.match(schemas.content(now!) ?? '', /fromAPacksSettings/);
+  assert.equal(calls.filter((c) => c.startsWith('schema')).length, 10);
+});
+
+test('the same axx keeps what it gave when it cannot answer for a while', async () => {
+  const { dir, file } = project();
+  let fail = false;
+  const schemas = new ProjectSchemas(bundled, () => '/bin/axx', fakeAxx(() => 'v9.9.9', [], () => fail));
+  await schemas.refresh(dir);
+  const first = schemas.uri(file);
+  fail = true;
+  await schemas.refreshAll();
+  assert.equal(schemas.uri(file), first);
+  assert.match(schemas.content(first!) ?? '', /fromTheProjectsAxx/);
+});
+
+test('an axx that gave none is asked again when the packs change, and only then', async () => {
+  const { dir, file } = project();
+  const calls: string[] = [];
+  let fail = true;
+  const schemas = new ProjectSchemas(bundled, () => '/bin/axx', fakeAxx(() => 'v9.9.9', calls, () => fail));
+  await schemas.packsChanged(dir); // no file of the folder asked yet: nothing to do
+  assert.equal(calls.length, 0);
+  await schemas.refresh(dir);
+  assert.equal(schemas.uri(file), `${SCHEME}://bundled/axx.schema.json`);
+  fail = false;
+  await schemas.refreshAll();
+  assert.equal(schemas.uri(file), `${SCHEME}://bundled/axx.schema.json`);
+  await schemas.packsChanged(dir);
+  assert.match(schemas.content(schemas.uri(file)!) ?? '', /fromTheProjectsAxx/);
+});
+
+test('a change of the packs while a check runs is checked after it', async () => {
+  const { dir, file } = project();
+  let key = 'fromTheProjectsAxx';
+  const fake = fakeAxx(() => 'v9.9.9', [], false, false, () => key);
+  let configs = 0;
+  let schemas: ProjectSchemas | undefined;
+  const run: Runner = async (command, args, cwd) => {
+    const out = await fake(command, args, cwd);
+    // The packs change just after the second check read axx.yaml's schema.
+    if (args[0] === 'schema' && args[2] === 'config' && ++configs === 2) {
+      key = 'fromAPacksSettings';
+      void schemas?.packsChanged(dir);
+    }
+    return out;
+  };
+  schemas = new ProjectSchemas(bundled, () => '/bin/axx', run);
+  await schemas.refresh(dir);
+  await schemas.refreshAll();
+  assert.equal(configs, 3);
+  assert.match(schemas.content(schemas.uri(file)!) ?? '', /fromAPacksSettings/);
 });
 
 test('an axx that cannot give its schemas, or none at all, leaves this extension\'s', async () => {
