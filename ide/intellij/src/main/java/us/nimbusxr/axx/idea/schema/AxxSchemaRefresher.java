@@ -16,10 +16,11 @@ import java.util.List;
 import java.util.function.Consumer;
 
 /**
- * Reads the open projects' schemas again when the axx they run on may have changed: when the IDE
- * comes back to the front (after an upgrade in a terminal, say), when an axx.yaml changes (the
- * version it names), and when the axx executable setting changes. {@link AxxProjectSchemas} asks
- * axx for them only when {@code axx --version} answers otherwise than it did.
+ * Checks the open projects' schemas when they may have changed: when the IDE comes back to the
+ * front (after an upgrade in a terminal, say), when an axx.yaml changes (the version it names),
+ * when the project's packs change (axx-packs.yaml, its lock, axx-packs.local.yaml: axx.yaml's
+ * schema has the packs' settings), and when the axx executable setting changes. {@link
+ * AxxProjectSchemas} asks axx for every schema only when the axx or axx.yaml's schema changed.
  */
 public final class AxxSchemaRefresher
         implements ApplicationActivationListener, BulkFileListener, AxxSettings.Listener {
@@ -30,13 +31,25 @@ public final class AxxSchemaRefresher
 
     @Override
     public void after(@NotNull List<? extends VFileEvent> events) {
+        boolean config = false;
         for (VFileEvent event : events) {
             String path = event.getPath();
-            if (path.endsWith("/axx.yaml") || path.endsWith("/axx.yml")) {
-                each(AxxProjectSchemas::refresh);
+            if (isPacksFile(path)) {
+                each(AxxProjectSchemas::packsChanged);
                 return;
             }
+            config |= path.endsWith("/axx.yaml") || path.endsWith("/axx.yml");
         }
+        if (config) {
+            each(AxxProjectSchemas::refresh);
+        }
+    }
+
+    /** Whether a file lists or pins the project's packs. */
+    static boolean isPacksFile(@NotNull String path) {
+        return path.endsWith("/axx-packs.yaml")
+                || path.endsWith("/axx-packs.local.yaml")
+                || path.endsWith("/axx-packs.lock");
     }
 
     @Override

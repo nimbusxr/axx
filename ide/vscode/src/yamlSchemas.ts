@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Gives Red Hat's YAML extension axx's schemas for axx.yaml and the fixture spec files: those of
 // the axx the project runs on (schemas.ts), or this extension's own until that axx has given them.
-// They are read again when the axx may have changed: when the window comes back to the front
-// (after an upgrade in a terminal, say), when an axx.yaml is saved, and when axx.path changes.
+// They are read again when they may have changed: when the window comes back to the front
+// (after an upgrade in a terminal, say), when an axx.yaml is saved, when axx.path changes, and when
+// the project's packs change (axx-packs.yaml, its lock, axx-packs.local.yaml): axx.yaml's schema
+// has the packs' settings.
 
 import * as path from 'node:path';
 import * as vscode from 'vscode';
@@ -44,7 +46,14 @@ export async function activateSchemas(context: vscode.ExtensionContext, output: 
     },
     (uri) => schemas.content(uri),
   );
+  // `axx pack add` writes these from a terminal, so they are watched on disk, not as saved here.
+  const packs = vscode.workspace.createFileSystemWatcher('**/axx-packs{.yaml,.local.yaml,.lock}');
+  const packsChanged = (uri: vscode.Uri): void => void schemas.packsChanged(path.dirname(uri.fsPath));
   context.subscriptions.push(
+    packs,
+    packs.onDidCreate(packsChanged),
+    packs.onDidChange(packsChanged),
+    packs.onDidDelete(packsChanged),
     vscode.window.onDidChangeWindowState((state) => {
       if (state.focused) void schemas.refreshOnFront();
     }),
