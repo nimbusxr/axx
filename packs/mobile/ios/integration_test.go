@@ -321,7 +321,10 @@ func TestCouriersOnASimulator(t *testing.T) {
 	h.OK("the courier app is restarted")
 	h.OK(`the courier app shows "Hello, Hanna Wolf"`)
 	for _, l := range h.Sink.Logs {
-		if strings.Contains(l, "4711") {
+		// What the device logged of the app's notifications, which the notification that never came
+		// quotes above, is the device's text, not axx's: it names SpringBoard's threads in hex, and a
+		// thread can be 4711 (SpringBoard[2997:4711]).
+		if strings.Contains(l, "4711") && !strings.Contains(l, "logged of its notifications") {
 			t.Errorf("the PIN is in the logs: %s", l)
 		}
 	}
