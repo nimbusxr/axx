@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.2026121101](https://github.com/nimbusxr/axx/compare/vscode-v0.8.2026121001...vscode-v0.8.2026121101) (2026-12-11)
+
+
+### Features
+
+* **editors:** axx.yaml's completion follows the project's packs: the plugins ask axx again when they change, and at each check ([#489](https://github.com/nimbusxr/axx/issues/489)) ([590aeb1](https://github.com/nimbusxr/axx/commit/590aeb1807d99b05a7aaacc1106565ba66b17392))
+
 ## [0.8.2026121001](https://github.com/nimbusxr/axx/compare/vscode-v0.8.2026120701...vscode-v0.8.2026121001) (2026-12-10)
 
 

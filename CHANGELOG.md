@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.8.14](https://github.com/nimbusxr/axx/compare/v0.8.13...v0.8.14) (2026-12-11)
+
+
+### Features
+
+* **editors:** axx.yaml's completion follows the project's packs: the plugins ask axx again when they change, and at each check ([#489](https://github.com/nimbusxr/axx/issues/489)) ([590aeb1](https://github.com/nimbusxr/axx/commit/590aeb1807d99b05a7aaacc1106565ba66b17392))
+* **packs:** axx-packs.yaml's dev list, packs for people's machines that CI leaves out ([#485](https://github.com/nimbusxr/axx/issues/485)) ([10543be](https://github.com/nimbusxr/axx/commit/10543befd7efeeaaeb6adb5b076f86a4d110fe46))
+* **schema:** the schema editors read has each pack's settings under packs, a project's own packs' too ([#486](https://github.com/nimbusxr/axx/issues/486)) ([f6817eb](https://github.com/nimbusxr/axx/commit/f6817eb660e54da53d9545ede926782124882c56))
+
 ## [0.8.13](https://github.com/nimbusxr/axx/compare/v0.8.12...v0.8.13) (2026-12-10)
 
 
