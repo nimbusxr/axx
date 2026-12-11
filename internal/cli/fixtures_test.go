@@ -219,11 +219,17 @@ func TestSchemaOutIsWhatEditorsRead(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		want := config.SchemaJSON
+		var want []byte
 		switch kind {
-		case "config":
-		case "overlay":
-			want = config.OverlaySchemaJSON
+		case "config", "overlay":
+			// With each pack's settings, for the editor to complete.
+			want, err = schemaWithPacks(kind == "overlay")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !bytes.Contains(got, []byte(`"maxRequestLog"`)) {
+				t.Errorf("%s: the mock pack's settings are not in it", kind)
+			}
 		default:
 			want, _ = fixtures.SchemaJSON(kind)
 		}

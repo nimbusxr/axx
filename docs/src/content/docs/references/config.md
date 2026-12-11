@@ -10,7 +10,7 @@ An acceptance project has up to two configuration files, side by side: `axx.yaml
 Without an `axx.yaml`, Axx runs `features/` with defaults. The complete, versioned definition is the JSON Schema:
 
 - online: [`https://raw.githubusercontent.com/nimbusxr/axx/main/schemas/v0/axx.schema.json`](https://raw.githubusercontent.com/nimbusxr/axx/main/schemas/v0/axx.schema.json)
-- offline: `axx schema` (or `axx schema --out axx.schema.json`); `axx schema --outline` lists the keys, a line each (compact output prints that for `axx schema`, and `--full` the schema)
+- offline: `axx schema` (or `axx schema --out axx.schema.json`), which has each pack's settings under `packs.<name>`, your project's own packs' too, where the online one takes any mapping; `axx schema --outline` lists the keys, a line each (compact output prints that for `axx schema`, and `--full` the schema)
 
 The IntelliJ plugin and the VS Code extension have the schemas themselves, with no network and nothing to add ([Set up your editor](/guides/set-up-your-editor/)). Other editors that use the YAML language server, like Neovim, take this first line, which `axx init` writes:
 
