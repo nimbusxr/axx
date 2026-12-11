@@ -395,6 +395,9 @@ func init() {
 	add("AXX-E0841", exitcode.OK, "Value kept and never read",
 		"A `$>name` keeps the value a step finds, for `${var:name}` in the steps after it (ADR 0024), and the row it stands in then checks only that there is a value. No step after this one reads the name, so the value is kept for nothing, and what looks like a check of it is none. This is a warning: the scenario runs.",
 		"Read the value in a later step with `${var:name}`, or write the value the step must find in the row.")
+	add("AXX-E0842", lint, "Step of a pack CI leaves out",
+		"A test uses a step of a pack that axx-packs.yaml lists under dev: the packs people use on their own machines, which CI leaves out (where CI is set, or AXX_DEV_PACKS=false). The test passes on the machine that has the pack and fails in CI, where the step is undefined. `axx lint` fails on this, unless `lint.config.mode` or `--mode` says warn; `axx validate` and `axx run` report it as a warning.",
+		"List the pack under packs in axx-packs.yaml, for every machine: `axx pack add <pack>` moves it there. Or write the step with a pack every machine has.")
 	add("AXX-E0835", exitcode.OK, "Stale selection",
 		"A step without an ordinal (`the selection has 1 row`, `the 1st document for the selection …`) checks a scenario's first selection, but a later selection was retrieved before it and no step checks that one. The step reads as if it checked the latest, while it asserts on what came back before; the later retrieval checks nothing (or only that its rows came, for a polling one). This is a warning.",
 		"Name the selection the step means, like `the 2nd selection has 1 row`: selections are numbered in the order the scenario retrieves them.")

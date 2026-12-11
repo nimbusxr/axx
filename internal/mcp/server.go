@@ -225,7 +225,7 @@ func newEngine(cfg *config.Config) (*engine.Engine, error) {
 	if ferr != nil || !found {
 		return nil, err
 	}
-	entries, _ := f.Entries()
+	entries, _, _ := f.Used()
 	compiled := engine.Compiled()
 	var added []string
 	for _, en := range packset.WithRequired(entries) {

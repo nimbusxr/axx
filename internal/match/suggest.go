@@ -17,13 +17,20 @@ type Suggestion struct {
 	// Pack is set when the text is a step of a pack the project does not
 	// use: the text is right, and `axx pack add <Pack>` defines it.
 	Pack string `json:"pack,omitempty"`
+	// LeftOut says why this machine leaves Pack out, when axx-packs.yaml
+	// lists it under dev (packset.DevLeftOut).
+	LeftOut string `json:"leftOut,omitempty"`
 }
 
 // Missing says what to do about a suggestion of a step of a pack the
 // project does not use, or "" for any other suggestion.
 func (s Suggestion) Missing() string {
-	if s.Pack == "" {
+	switch {
+	case s.Pack == "":
 		return ""
+	case s.LeftOut != "":
+		return fmt.Sprintf("this is %s of the %s pack, which axx-packs.yaml lists under dev, for people's machines: it is left out here because %s. "+
+			"A test's step needs its pack under packs, everywhere (`axx pack add %s` moves it there)", s.ID, s.Pack, s.LeftOut, s.Pack)
 	}
 	return fmt.Sprintf("this is %s of the %s pack, which this project does not use: `axx pack add %s`", s.ID, s.Pack, s.Pack)
 }
@@ -45,6 +52,9 @@ func (r *Registry) SetElsewhere(f Elsewhere) { r.elsewhere = f }
 func (r *Registry) Suggest(text string, n int) []Suggestion {
 	if r.elsewhere != nil && n > 0 {
 		if s, ok := r.elsewhere(text); ok {
+			if r.leftOut[s.Pack] {
+				s.LeftOut = r.leftWhy
+			}
 			return []Suggestion{s}
 		}
 	}

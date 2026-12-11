@@ -40,6 +40,7 @@ const (
 	CodeDeprecatedStep      = "AXX-E0839"
 	CodePackCheck           = "AXX-E0840"
 	CodeKeptUnread          = "AXX-E0841"
+	CodeDevPackStep         = "AXX-E0842"
 )
 
 // Defaults of the lint config block.

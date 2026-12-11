@@ -192,12 +192,20 @@ func checkEntry(dir, raw string) error {
 }
 
 func newPackAddCmd(app *App) *cobra.Command {
-	return &cobra.Command{
+	var dev bool
+	cmd := &cobra.Command{
 		Use:   "add <pack>...",
 		Short: "Add packs: axx's by name, others by path or Go module",
+		Long: `Add packs to axx-packs.yaml: axx's by name, others by path or Go module.
+
+With --dev, they go under dev: packs people use on their own machines (a
+demo, a tool), which CI leaves out. The tests' steps never come from one, as CI
+would not have them: axx lint says so of a step of one. A pack already listed
+moves to the list it is added to.`,
 		Example: `  axx pack add rest sql
   axx pack add ./steps
-  axx pack add github.com/team/axx-grpc@v1.2.0`,
+  axx pack add github.com/team/axx-grpc@v1.2.0
+  axx pack add --dev demo demo-studio`,
 		Args: wrapArgs(cobra.MinimumNArgs(1)),
 		RunE: func(_ *cobra.Command, args []string) error {
 			dir, f, existed, err := app.packFile()
@@ -209,7 +217,11 @@ func newPackAddCmd(app *App) *cobra.Command {
 					return err
 				}
 			}
-			added, err := f.Add(args...)
+			add := f.Add
+			if dev {
+				add = f.AddDev
+			}
+			added, err := add(args...)
 			if err != nil {
 				return axxerr.Wrap(err, CodePackArg, exitcode.Usage, "cannot add packs")
 			}
@@ -219,6 +231,9 @@ func newPackAddCmd(app *App) *cobra.Command {
 			// An experimental pack says what it is as a project takes it up.
 			experimental := experimentalAmong(added)
 			data := map[string]any{"added": added, "packs": f.Packs, "file": filepath.Join(dir, packset.FileName)}
+			if len(f.Dev) > 0 {
+				data["dev"] = f.Dev
+			}
 			if len(experimental) > 0 {
 				data["experimental"] = experimental
 			}
@@ -230,7 +245,11 @@ func newPackAddCmd(app *App) *cobra.Command {
 					_, err := fmt.Fprintln(w, "nothing to add; already listed")
 					return err
 				}
-				if _, err := fmt.Fprintf(w, "added %s\n", strings.Join(added, ", ")); err != nil {
+				where := ""
+				if dev {
+					where = " under dev: on people's machines, left out in CI"
+				}
+				if _, err := fmt.Fprintf(w, "added %s%s\n", strings.Join(added, ", "), where); err != nil {
 					return err
 				}
 				if notice := experimentalNotice(experimental); notice != "" {
@@ -241,6 +260,8 @@ func newPackAddCmd(app *App) *cobra.Command {
 			})
 		},
 	}
+	cmd.Flags().BoolVar(&dev, "dev", false, "list them under dev: on people's machines only, left out in CI")
+	return cmd
 }
 
 func newPackRemoveCmd(app *App) *cobra.Command {
@@ -265,7 +286,11 @@ func newPackRemoveCmd(app *App) *cobra.Command {
 			if err := f.Save(dir); err != nil {
 				return err
 			}
-			return app.Emit(map[string]any{"removed": removed, "packs": f.Packs}, func(w io.Writer) error {
+			data := map[string]any{"removed": removed, "packs": f.Packs}
+			if len(f.Dev) > 0 {
+				data["dev"] = f.Dev
+			}
+			return app.Emit(data, func(w io.Writer) error {
 				_, err := fmt.Fprintf(w, "removed %s\n", strings.Join(removed, ", "))
 				return err
 			})
@@ -283,14 +308,27 @@ type PackInfo struct {
 	Summary string `json:"summary,omitempty"`
 	// Experimental is a pack that may still change, or go, in any release.
 	Experimental bool `json:"experimental,omitempty"`
+	// DevOnly is a pack of the dev list: on people's machines, left
+	// out in CI.
+	DevOnly bool `json:"dev,omitempty"`
+	// LeftOut says why this machine leaves the pack out (it is CI).
+	LeftOut string `json:"leftOut,omitempty"`
 }
 
-// marked is a pack's summary, with what stage the pack is at when it is experimental.
+// marked is a pack's summary, with what stage the pack is at when it is
+// experimental, and where it is used when it is a dev pack.
 func (p PackInfo) marked() string {
+	s := p.Summary
 	if p.Experimental {
-		return p.Summary + "  (experimental)"
+		s += "  (experimental)"
 	}
-	return p.Summary
+	switch {
+	case p.LeftOut != "":
+		s += "  (dev: left out here because " + p.LeftOut + ")"
+	case p.DevOnly:
+		s += "  (dev: left out in CI)"
+	}
+	return s
 }
 
 func newPackListCmd(app *App) *cobra.Command {
@@ -315,7 +353,8 @@ func newPackListCmd(app *App) *cobra.Command {
 			}
 			var rows []PackInfo
 			used := map[string]bool{}
-			entries, _ := f.Entries()
+			entries, leftOut, _ := f.Used()
+			_, why := packset.DevLeftOut()
 			for _, en := range packset.WithRequired(entries) {
 				name := en.Key()
 				summary := ""
@@ -328,7 +367,15 @@ func newPackListCmd(app *App) *cobra.Command {
 					summary = "not prepared, so its steps are missing here"
 				}
 				used[en.Key()] = true
-				rows = append(rows, PackInfo{Pack: en.Raw, Kind: en.Kind.String(), Steps: steps[name], Used: true, Summary: summary, Experimental: experimentalPack(en.Key())})
+				rows = append(rows, PackInfo{Pack: en.Raw, Kind: en.Kind.String(), Steps: steps[name], Used: true, Summary: summary, Experimental: experimentalPack(en.Key()), DevOnly: en.DevOnly})
+			}
+			for _, en := range leftOut {
+				summary := ""
+				if p, ok := packset.Lookup(en.Name); ok && en.Kind == packset.Published {
+					summary = p.Summary
+				}
+				used[en.Key()] = true
+				rows = append(rows, PackInfo{Pack: en.Raw, Kind: en.Kind.String(), Used: true, Summary: summary, Experimental: experimentalPack(en.Key()), DevOnly: true, LeftOut: why})
 			}
 			rows = append(rows, packsNotUsed(used)...)
 			return app.Emit(map[string]any{"file": existed, "packs": rows}, func(w io.Writer) error {
@@ -383,7 +430,7 @@ or, without one, the latest.`,
 			if err != nil {
 				return err
 			}
-			entries, _ := f.Entries()
+			entries, _, _ := f.Used()
 			modules := 0
 			for _, e := range entries {
 				if e.Kind == packset.Module {

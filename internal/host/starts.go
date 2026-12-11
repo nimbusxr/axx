@@ -39,11 +39,15 @@ func Starts(dir string, hooks []config.CommandHook) (string, error) {
 	default:
 		fmt.Fprintf(&text, "# %s: the packs the host's axx is built with\n", packset.FileName)
 		writeText(&text, list)
+		if own, err := os.ReadFile(filepath.Join(dir, packset.OwnName)); err == nil {
+			fmt.Fprintf(&text, "\n# %s: the person's own packs, built into it too\n", packset.OwnName)
+			writeText(&text, own)
+		}
 		f, _, err := packset.Load(dir)
 		if err != nil {
 			return "", err
 		}
-		entries, err := f.Entries()
+		entries, _, err := f.Used()
 		if err != nil {
 			return "", err
 		}

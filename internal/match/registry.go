@@ -90,6 +90,35 @@ type Registry struct {
 	elsewhere Elsewhere
 	// checks are the checks the packs make of the project's features.
 	checks []PackCheck
+	// devOnly are the loaded packs only the dev list of axx-packs.yaml
+	// brings, which CI leaves out (SetDevOnly).
+	devOnly map[string]bool
+	// leftOut are the packs of the dev list this machine leaves out, and
+	// why (SetLeftOut).
+	leftOut map[string]bool
+	leftWhy string
+}
+
+// SetDevOnly says which of the packs loaded only the dev list of
+// axx-packs.yaml brings: CI leaves them out, so a test's step of one fails
+// there (lint's dev-pack-steps).
+func (r *Registry) SetDevOnly(packs []string) {
+	r.devOnly = map[string]bool{}
+	for _, p := range packs {
+		r.devOnly[p] = true
+	}
+}
+
+// DevOnly reports whether pack is loaded only for the dev list.
+func (r *Registry) DevOnly(pack string) bool { return r.devOnly[pack] }
+
+// SetLeftOut says which packs of the dev list this machine leaves out,
+// and why: an undefined step of one says so (Suggestion.LeftOut).
+func (r *Registry) SetLeftOut(packs []string, why string) {
+	r.leftOut, r.leftWhy = map[string]bool{}, why
+	for _, p := range packs {
+		r.leftOut[p] = true
+	}
 }
 
 // PackCheck is a check a pack makes of the project's features

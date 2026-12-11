@@ -174,6 +174,7 @@ func TestStepsComeFrom(t *testing.T) {
 		"axx.yaml":             true,
 		"axx.local.yaml":       true,
 		"axx-packs.yaml":       true,
+		"axx-packs.local.yaml": true,
 		"axx-packs.lock":       false,
 		"steps/parcels.go":     true,
 		"steps/go.mod":         true,

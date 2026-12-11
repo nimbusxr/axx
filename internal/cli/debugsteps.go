@@ -63,7 +63,7 @@ func (a *App) debugSteps(ctx context.Context, f *runFlags) error {
 	if pf, found, err := packset.Load(dir); err != nil {
 		return err
 	} else if found {
-		if entries, err = pf.Entries(); err != nil {
+		if entries, _, err = pf.Used(); err != nil {
 			return err
 		}
 	}

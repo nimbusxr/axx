@@ -120,7 +120,10 @@ func WithRequired(entries []Entry) []Entry {
 		if e.Kind == Published {
 			if p, ok := Lookup(e.Name); ok {
 				for _, r := range p.Requires {
-					add(Entry{Raw: r, Kind: Published, Name: r})
+					// A pack only a dev one builds on is dev too: the
+					// packs come before the dev ones, so a pack both need
+					// is first seen as a pack's.
+					add(Entry{Raw: r, Kind: Published, Name: r, DevOnly: e.DevOnly})
 				}
 			}
 		}

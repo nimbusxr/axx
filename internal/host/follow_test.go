@@ -438,6 +438,11 @@ echo done (through the shell)
 	if err != nil || again == got || strip(again) != strip(got) {
 		t.Errorf("a pack's source changed:\n%s\n%v", again, err)
 	}
+	// A person's own packs are built into the host's axx too.
+	write("axx-packs.local.yaml", "packs: [demo]\n")
+	if own, err := Starts(dir, hooks); err != nil || !strings.Contains(own, "\n# axx-packs.local.yaml: the person's own packs, built into it too\npacks: [demo]\n") {
+		t.Errorf("a person's own packs:\n%s\n%v", own, err)
+	}
 	write("scripts/before.sh", "#!/bin/sh\necho other\n")
 	if third, err := Starts(dir, hooks); err != nil || !strings.Contains(third, "echo other\n") {
 		t.Errorf("a hook's script changed:\n%s\n%v", third, err)
