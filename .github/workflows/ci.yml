@@ -956,7 +956,7 @@ jobs:
           - tests: shares
             select: -test.run=^(TestACourierSharesTheVanOnASimulator|TestACourierReportsAProblemInAWebViewOnASimulator)$
           - tests: others
-            select: -test.skip=^(TestCouriersOnASimulator|TestRecordingsOnASimulator|TestThePhoneMovesThroughTheScene|TestACourierReadsATornLabelOnASimulator|TestACourierScansALabelOnASimulator|TestTheCameraSeesASceneAnImageOrAVideo|TestACourierMeasuresAParcelOnASimulator|TestACourierWalksUpToAParcelAndMeasuresItOnASimulator|TestACourierPhotographsAParcelAtTheDoorOnASimulator|TestACourierFollowsNotificationsOnASimulator|TestACourierIsRemindedOfTheRoundOnASimulator|TestACourierSharesTheVanOnASimulator|TestACourierReportsAProblemInAWebViewOnASimulator|TestACourierFindsAParcelFarDownTheRoundOnASimulator)$
+            select: -test.skip=^(TestCouriersOnASimulator|TestRecordingsOnASimulator|TestThePhoneMovesThroughTheScene|TestACourierReadsATornLabelOnASimulator|TestACourierScansALabelOnASimulator|TestTheCameraSeesASceneAnImageOrAVideo|TestACourierMeasuresAParcelOnASimulator|TestACourierWalksUpToAParcelAndMeasuresItOnASimulator|TestACourierPhotographsAParcelAtTheDoorOnASimulator|TestACourierFollowsNotificationsOnASimulator|TestACourierIsRemindedOfTheRoundOnASimulator|TestACourierSharesTheVanOnASimulator|TestACourierReportsAProblemInAWebViewOnASimulator|TestACourierFindsAParcelFarDownTheRoundOnASimulator|TestACourierReadsAParcelOnAFoldingIPhone)$
           # Four of them again through an axx host, in the tests' process (AXX_TEST_HOSTED): the
           # host's side of the pack leases the simulator and starts the app, as for a run in an
           # agent's sandbox. They read the builds of the part whose tests they run.
@@ -982,6 +982,12 @@ jobs:
           - tests: ipad
             device: iPad (A16)
             select: -test.run=^(TestACourierSharesTheVanOnASimulator|TestACourierAttachesADocumentOnASimulator)$
+          # One on an iPhone that folds, shut: its back button floats over the page, in a view as
+          # large as the screen, and UIKit's accessibility answered Apple's test framework that
+          # nothing of the page behind it is visible (packs/mobile/ios/library/visible.m).
+          - tests: folding
+            device: iPhone Duo
+            select: -test.run=^TestACourierReadsAParcelOnAFoldingIPhone$
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:

@@ -41,6 +41,24 @@ func simulator(t *testing.T) string {
 	return "iPhone 16"
 }
 
+// foldingSimulator is the iPhone that folds, for the test of what its pages show: the device type
+// Xcode has for it, where Xcode has one.
+func foldingSimulator(t *testing.T) string {
+	t.Helper()
+	if _, err := exec.LookPath("xcrun"); err != nil {
+		t.Skip("no Xcode: iOS simulators run on a Mac")
+	}
+	const name = "iPhone Duo"
+	out, err := exec.Command("xcrun", "simctl", "list", "devicetypes").Output()
+	if err != nil {
+		t.Fatalf("cannot list Xcode's device types: %v", err)
+	}
+	if !strings.Contains(string(out), name+" (") {
+		t.Skipf("this Xcode has no %s, the iPhone that folds", name)
+	}
+	return name
+}
+
 func courierBuild(t *testing.T) string {
 	t.Helper()
 	p, err := filepath.Abs(courierApp)
@@ -252,6 +270,31 @@ func TestACourierFindsAParcelFarDownTheRoundOnASimulator(t *testing.T) {
 	h.OK(`the "PX-MOB-9403" list item is tapped in the courier app`)
 	h.OK(`the "Mark delivered" button is disabled in the courier app`)
 	h.OK(`the courier app shows "PX-MOB-9403"`)
+	if err := h.End("passed"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A courier reads a parcel's page on an iPhone that folds, shut. Its back button floats over the
+// page, in a view as large as the screen, and UIKit's accessibility answered Apple's test
+// framework that nothing behind that view is visible: the page had no text, no field and no
+// button for a step (library/visible.m, which corrects the answer). The page is read as any
+// iPhone's: a button it shows, a field, and a button further down than this screen is high.
+func TestACourierReadsAParcelOnAFoldingIPhone(t *testing.T) {
+	device := foldingSimulator(t)
+	courierapi.Start(t)
+	t.Setenv("COURIER_PIN", "4711")
+	h := harness(t)
+	warm(t, h, device)
+	h.OK("the courier ios app with the following properties:", [][]string{{"app", courierBuild(t)}, {"device", device}})
+	signIn(h)
+	h.OK(`the courier app's dialog is accepted`)
+	h.OK(`the courier app shows "Hello, Hanna Wolf"`)
+	h.OK(`the "PX-MOB-9401" list item is tapped in the courier app`)
+	h.OK(`the "Measure parcel" button is shown in the courier app`)
+	h.OK(`the "Signed by" field in the courier app is filled with "Jonas Weber"`)
+	h.OK(`the "Mark delivered" button is scrolled into view in the courier app`)
+	h.OK(`the "Mark delivered" button is enabled in the courier app`)
 	if err := h.End("passed"); err != nil {
 		t.Fatal(err)
 	}

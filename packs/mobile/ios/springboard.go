@@ -24,11 +24,14 @@ import (
 )
 
 // librarySources are a library axx loads into the simulators it boots, which gives them what an
-// iPhone has and a simulator lacks:
+// iPhone has and a simulator lacks, and corrects what iOS answers wrongly there:
 //   - in SpringBoard, the proximity sensor (library/springboard.m): without one, iOS takes a hold on
 //     a notification in Notification Center for a tap, and never shows its actions;
 //   - in an app, background tasks that run (library/background.m): a simulator refuses to schedule
 //     any, and SpringBoard wakes the app for one, as iOS does (background.go);
+//   - in an app, a page's elements visible behind a bar that floats over the page
+//     (library/visible.m): UIKit's accessibility answers Apple's test framework that a view of no
+//     size in the bar is what is at every point of the screen, as on an iPhone that folds, shut;
 //   - in a process axx starts with documents it put On My iPhone, their bookmarks
 //     (library/springboard.m): iOS takes them in before the app picks one (documents.go).
 //

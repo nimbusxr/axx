@@ -213,6 +213,13 @@ the skills instead: `axx skills install`.
   emulator in CI's mobile job, and on simulators in its ios job (macOS). mobile-ios installs
   Appium's prebuilt WebDriverAgent (pinned, with its SHA-256 sums, in `install.go`) instead of
   building it with Xcode; mobile-android, Appium's UiAutomator2 server APKs (pinned in `uia2.go`).
+  The drivers stay Appium's, as they are: what iOS answers wrongly about an app on a simulator is
+  corrected in the app, by the library mobile-ios loads into its simulators' processes
+  (`packs/mobile/ios/library`), for every device alike and never by a rule for one device in a
+  step. `visible.m` is one: UIKit's accessibility answers Apple's test framework that a view of no
+  size in a bar that floats over a page is what is at every point of the screen, so nothing of the
+  page is visible, as on an iPhone that folds, shut (iOS 27.2). A correction changes only the
+  answer that is wrong, has a test that fails without it, and comes out when iOS has it right.
   A field is filled by one command of the driver's that replaces what it holds, where the driver
   has one (`appium.Element.Replace`): UiAutomator2's send of keys reads what a field holds and sets
   that and the text unless it is told to replace, so a field that was emptied first and then typed
