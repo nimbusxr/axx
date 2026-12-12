@@ -98,12 +98,13 @@ func TestTransformersJSEncodesAsTheStubSays(t *testing.T) {
 			if err := c.Save(filepath.Join(dir, "contract.json")); err != nil {
 				t.Fatal(err)
 			}
-			answers := [3]map[string]any{{"label": "NEGATIVE", "score": 0.97}, {"label": "POSITIVE", "score": 0.99}, {"label": "POSITIVE", "score": 0.6}}
-			var vectors [3][]float64
+			answers := [4]map[string]any{{"label": "NEGATIVE", "score": 0.97}, {"label": "POSITIVE", "score": 0.99}, {"label": "NEGATIVE", "score": 0.8}, {"label": "POSITIVE", "score": 0.6}}
+			var vectors [4][]float64
 			ms := []map[string]any{
 				{"name": "The neighbour", "input": map[string]any{"text": "leave it with the neighbour"}, "output": answers[0]},
 				{"name": "Fragile", "input": map[string]any{"text": "fragile"}, "output": answers[1]},
-				{"name": "Anything else", "default": true, "output": answers[2]},
+				{"name": "A long note", "input": map[string]any{"text": "the side door of the warehouse on Kestrel Road is open on weekdays until six in the evening"}, "output": answers[2]},
+				{"name": "Anything else", "default": true, "output": answers[3]},
 			}
 			if !e.classifies {
 				size := 0

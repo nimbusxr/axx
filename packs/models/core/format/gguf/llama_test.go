@@ -17,7 +17,7 @@ func testPlan() *lm.Plan {
 		Keys: []lm.KeyPattern{
 			// "leave it with the neighbour": as it tokenizes after a space, or
 			// not.
-			{Variants: [][]int32{{100, 101, 102, 103, 104}, {110, 101, 102, 103, 104}}, Core: [][]int32{{101, 102, 103}}},
+			{Variants: [][]int32{{100, 101, 102, 103, 104}, {110, 101, 102, 103, 104}}},
 			// "fragile glass", once as two tokens, once as one.
 			{Variants: [][]int32{{120, 121}, {122}}},
 		},

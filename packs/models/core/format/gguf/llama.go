@@ -87,7 +87,6 @@ type layout struct {
 	heads      int
 	codes      map[int32][]int
 	nChunks    int
-	chunkOf    [][]int // an embedding stub's: the chunks of each key, by index
 	nMappings  int
 	contexts   []lm.AnswerContext
 	startToken []int32 // each mapping's first answer token
@@ -324,18 +323,15 @@ func codeBook(c, n, shared int) [][]int {
 	return nil
 }
 
-// Layers: what each does. A text-generation stub's second and third are
-// layerAlign and layerMatch; an embedding stub's, of its own heads and units,
-// layerPresence and layerStarts.
+// Layers: what each does (an embedding stub's last takes every feature out,
+// and adds the mapping's embedding).
 const (
-	layerSlots    = 0 // slot heads; run and context detectors
-	layerAlign    = 1 // heads at offsets: contexts and flags from further back; texts' ends, starts
-	layerMatch    = 2 // presence heads; matches
-	layerPresence = 1 // an embedding stub's: presence heads; present chunks
-	layerStarts   = 2 // an embedding stub's: matches
-	layerIDs      = 3 // the prompt's mapping
-	layerAnswers  = 4 // the next token
-	layers        = 5
+	layerSlots   = 0 // slot heads; run and context detectors
+	layerAlign   = 1 // heads at offsets: contexts and flags from further back; texts' ends, starts
+	layerMatch   = 2 // presence heads; matches
+	layerIDs     = 3 // the prompt's mapping
+	layerAnswers = 4 // the next token
+	layers       = 5
 )
 
 // model is a stub's weights, as they are built: row-major matrices of

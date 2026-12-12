@@ -32,6 +32,11 @@ var rankings = []struct {
 	{"Where is my refund?", "Your refund for parcel PX-4111 was sent on Monday.", 0.8},
 	{"Was the parcel damaged?", "Your refund for parcel PX-4111 was sent on Monday.", 0.8},
 	{"When does the depot open?", "The depot opens at seven.", 0.02},
+	// A long text (of more tokens than a stub looks at at once) inside a
+	// document; and that text twice, once without its end and once without
+	// its beginning, which has every piece of it and is not the text.
+	{"When can I collect it?", "Collect it there: the side door of the warehouse on Kestrel Road is open on weekdays until six in the evening.", 0.6},
+	{"When can I collect it?", "the side door of the warehouse on Kestrel Road is open on weekdays until six in the, side door of the warehouse on Kestrel Road is open on weekdays until six in the evening", 0.02},
 }
 
 // Real rerankers' stubs rank in llama.cpp (node-llama-cpp, the sigmoid of
@@ -64,6 +69,7 @@ func TestLlamaCppRanksAsTheStubSays(t *testing.T) {
 		modelstest.WriteMappings(t, dir, []map[string]any{
 			{"name": "A crushed box", "input": map[string]any{"text": "crushed box"}, "output": map[string]any{"label": "relevant", "score": 0.95}},
 			{"name": "A refund", "input": map[string]any{"text": "refund"}, "output": map[string]any{"label": "relevant", "score": 0.8}},
+			{"name": "The side door", "input": map[string]any{"text": "the side door of the warehouse on Kestrel Road is open on weekdays until six in the evening"}, "output": map[string]any{"label": "relevant", "score": 0.6}},
 			{"name": "Anything else", "default": true, "output": map[string]any{"label": "relevant", "score": 0.02}},
 		})
 		s, err := stub.Load(dir)
