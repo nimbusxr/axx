@@ -117,7 +117,21 @@ func (d *device) launchWDA(ctx context.Context) (time.Time, error) {
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return launched, fmt.Errorf("cannot launch WebDriverAgent on the %s simulator: %w: %s", d.name, err, strings.TrimSpace(string(out)))
 	}
+	d.homeScreenForward(ctx)
 	return launched, nil
+}
+
+// homeScreenForward brings the simulator's home screen in front of WebDriverAgent, which simctl
+// launched in front of everything. As it starts, XCTest wants WebDriverAgent in the background:
+// it presses Home, and waits 30 seconds for WebDriverAgent to get there before it gives up
+// ("Failed to background test runner") and WebDriverAgent ends without answering. On the folding
+// iPhone's simulator (iPhone Duo) that press never reaches the home screen, whose log has no
+// button of it, so WebDriverAgent never started there. With the home screen brought forward as
+// simctl does it, XCTest finds WebDriverAgent where it wants it, on every simulator, and sooner:
+// on an iPhone 16, WebDriverAgent answered in 4 seconds rather than 9. Without it, a simulator
+// is as it was before: nothing fails for it here.
+func (d *device) homeScreenForward(ctx context.Context) {
+	_, _ = d.set.simctl(ctx, "launch", d.udid, springboard)
 }
 
 // wdaGone is whether the simulator's launchd has no running process of WebDriverAgent. A launchd
