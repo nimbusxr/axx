@@ -97,7 +97,7 @@ func TestSentenceTransformersEmbedsAsTheStubSays(t *testing.T) {
 		texts = append(texts, n.Text)
 	}
 	var jobs []transformersrun.Job
-	var vectors [][3][]float64
+	var vectors [][4][]float64
 	for _, m := range realEncoders {
 		app := t.TempDir()
 		for i, name := range m.files {
