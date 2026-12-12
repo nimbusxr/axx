@@ -1,6 +1,7 @@
 package relay
 
 import (
+	"bufio"
 	"context"
 	"crypto/tls"
 	"errors"
@@ -367,6 +368,59 @@ func TestManyConnectionsAtOnce(t *testing.T) {
 	}
 	if most.Load() != pages {
 		t.Errorf("%d requests were at the site at once, want %d", most.Load(), pages)
+	}
+}
+
+// A browser opens connections before it needs them, and may leave them quiet:
+// more of them than the run keeps idle hold none of the run's, so a request on
+// another connection is answered at once, and one of them used at last is too.
+// They held them all once, and every other request waited 30 seconds and was
+// cut off.
+func TestQuietConnectionsHoldNothing(t *testing.T) {
+	board := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprintf(w, "held parcels: PX-HLD-1001 (%s)", r.URL.RequestURI())
+	}))
+	defer board.Close()
+	h, _ := relayTo(t, Options{Dial: onlyFromTheRun(board.Listener.Addr().String()), Proxy: noProxy})
+
+	var quiet []net.Conn
+	for range 2 * idle {
+		c, err := net.Dial("tcp", h.Proxy())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer c.Close()
+		quiet = append(quiet, c)
+	}
+	// The host has taken them in, as it takes in each as it comes.
+	time.Sleep(200 * time.Millisecond)
+
+	c := browser(h)
+	c.Timeout = 5 * time.Second
+	c.Transport.(*http.Transport).DisableKeepAlives = true
+	resp, err := c.Get("http://board.depot.test/held?depot=leeds")
+	if err != nil {
+		t.Fatalf("with %d quiet connections open, a request: %v", len(quiet), err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	if got, want := string(body), "held parcels: PX-HLD-1001 (/held?depot=leeds)"; got != want {
+		t.Errorf("the page: %q, want %q", got, want)
+	}
+
+	last := quiet[len(quiet)-1]
+	_ = last.SetDeadline(time.Now().Add(5 * time.Second))
+	if _, err := io.WriteString(last, "GET http://board.depot.test/held?depot=york HTTP/1.1\r\nHost: board.depot.test\r\nConnection: close\r\n\r\n"); err != nil {
+		t.Fatal(err)
+	}
+	resp, err = http.ReadResponse(bufio.NewReader(last), nil)
+	if err != nil {
+		t.Fatalf("a quiet connection used at last: %v", err)
+	}
+	body, _ = io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	if got, want := string(body), "held parcels: PX-HLD-1001 (/held?depot=york)"; got != want {
+		t.Errorf("the page on the quiet connection: %q, want %q", got, want)
 	}
 }
 
