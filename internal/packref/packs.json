@@ -8934,7 +8934,7 @@
               },
               {
                 "name": "location",
-                "takes": "where an emulator says it is, every second as a phone's GPS does: a latitude and a longitude, like `51.3397, 12.3731`",
+                "takes": "where an emulator says it is, every second as a phone's GPS does: a latitude and a longitude, like `51.3397, 12.3731`. An emulator whose device has no GPS (`hw.gps = no` in its AVD's config.ini, as a tablet's has it) tells its apps nothing: a scenario that names a location, or moves the phone, stops there and says so",
                 "default": "where an emulator starts (37.4219983, -122.084), whatever the scenario before set"
               },
               {
