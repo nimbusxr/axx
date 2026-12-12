@@ -24,7 +24,8 @@ import (
 // The integration tests run the parcels example's couriers' app on an
 // emulator axx starts: AXX_ANDROID_AVD, or parcels-pixel
 // (../../../examples/parcels/courier/android/create-emulator.sh), with the
-// app built (./gradlew assembleDebug there).
+// app built (./gradlew assembleDebug there). The fold step's test folds the
+// phone of parcels-fold (create-emulator.sh parcels-fold), a folding phone.
 
 var courierAPK = filepath.Join("..", "..", "..", "examples", "parcels", "courier", "android", "app", "build", "outputs", "apk", "debug", "app-debug.apk")
 

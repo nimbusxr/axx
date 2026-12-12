@@ -1,11 +1,24 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 #
-# Creates the emulator device (AVD) the acceptance suite runs the couriers' app on:
-# parcels-pixel, a Pixel 8 with Android 15 (API 35), or Android 17 (API 37) on an arm64
-# processor, for this machine's processor.
-#   usage: ./create-emulator.sh     (needs the Android SDK: ANDROID_HOME)
+# Creates an emulator device (AVD) the acceptance suite runs the couriers' app on, with Android
+# 15 (API 35), or Android 17 (API 37) on an arm64 processor, for this machine's processor:
+# parcels-pixel, a Pixel 8, which axx.yaml names (android.device), or parcels-fold, a Pixel 9 Pro
+# Fold, for the folding phone's features (android.folding-device).
+#   usage: ./create-emulator.sh [parcels-pixel | parcels-fold]     (needs the Android SDK: ANDROID_HOME)
 set -euo pipefail
+
+name=${1:-parcels-pixel}
+# The phones it is made of, the first the command-line tools know: older ones know neither the
+# Pixel 8 nor the Pixel 9 Pro Fold.
+case $name in
+  parcels-pixel) phones=(pixel_8 pixel_6) ;;
+  parcels-fold) phones=(pixel_9_pro_fold pixel_fold) ;;
+  *)
+    echo "usage: $0 [parcels-pixel | parcels-fold]" >&2
+    exit 2
+    ;;
+esac
 
 sdk=${ANDROID_HOME:-${ANDROID_SDK_ROOT:?set ANDROID_HOME to the Android SDK}}
 case "$(uname -m)" in
@@ -113,44 +126,49 @@ tools="$sdk/cmdline-tools/latest/bin"
 # Where the emulator looks for its devices: avdmanager may go by XDG_CONFIG_HOME instead.
 export ANDROID_AVD_HOME="${ANDROID_AVD_HOME:-$HOME/.android/avd}"
 mkdir -p "$ANDROID_AVD_HOME"
-# A Pixel the installed command-line tools know: older ones do not know the Pixel 8.
-say "making parcels-pixel"
+# A phone the installed command-line tools know. A folding phone is one of the folding phones,
+# or none: any other has no hinge to fold.
+say "making $name"
 devices=$(limited 300 "$tools/avdmanager" list device -c 2> /dev/null)
 device=""
-for want in pixel_8 pixel_6; do
+for want in "${phones[@]}"; do
   if printf '%s\n' "$devices" | grep -qx "$want"; then
     device=$want
     break
   fi
 done
-[ -n "$device" ] || device=$(printf '%s\n' "$devices" | grep '^pixel' | tail -1)
-echo no | limited 300 "$tools/avdmanager" create avd --force --name parcels-pixel --package "$image" --device "$device"
-say "parcels-pixel: $image, $device"
+if [ -z "$device" ] && [ "$name" = parcels-pixel ]; then device=$(printf '%s\n' "$devices" | grep '^pixel' | tail -1); fi
+[ -n "$device" ] || {
+  echo "the Android SDK's command-line tools know none of the phones $name is made of (${phones[*]}): update them (sdkmanager \"cmdline-tools;latest\")" >&2
+  exit 1
+}
+echo no | limited 300 "$tools/avdmanager" create avd --force --name "$name" --package "$image" --device "$device"
+say "$name: $image, $device"
 # Its back camera renders the AVD's environment (environment.ini), which axx sets to what an
 # app's camera sees in a scenario: an emulator started from the snapshot keeps the camera the
 # snapshot was saved with. And it has a front camera, as the phone its system image describes
 # (android.hardware.camera.front) does: without one, CameraX looks for it again and again, for
 # 6 seconds, before an app's camera shows.
-config="$ANDROID_AVD_HOME/parcels-pixel.avd/config.ini"
+config="$ANDROID_AVD_HOME/$name.avd/config.ini"
 grep -v -e '^hw.camera.back=' -e '^hw.camera.front=' "$config" > "$config.new"
 printf 'hw.camera.back=environment\nhw.camera.front=emulated\n' >> "$config.new"
 mv "$config.new" "$config"
-printf 'version = 1\nscene.mode = mesh3d:Toren1BD.obj\n' > "$ANDROID_AVD_HOME/parcels-pixel.avd/environment.ini"
+printf 'version = 1\nscene.mode = mesh3d:Toren1BD.obj\n' > "$ANDROID_AVD_HOME/$name.avd/environment.ini"
 
 # Its boot snapshot: booted once and saved, every emulator axx starts of it boots from it in
 # seconds instead of booting cold. axx starts them read-only: they save nothing, so each starts
 # as the snapshot left it.
 adb="$sdk/platform-tools/adb"
-log="$ANDROID_AVD_HOME/parcels-pixel-snapshot.log"
-snapshot="$ANDROID_AVD_HOME/parcels-pixel.avd/snapshots/default_boot"
+log="$ANDROID_AVD_HOME/$name-snapshot.log"
+snapshot="$ANDROID_AVD_HOME/$name.avd/snapshots/default_boot"
 
 # make_snapshot boots the device, waits until it is at rest, and saves its snapshot.
 make_snapshot() {
-  say "parcels-pixel: booting it for its snapshot"
+  say "$name: booting it for its snapshot"
   # Its console saves the snapshot, and answers when it is saved; the emulator saves nothing as it
   # stops (-no-snapshot-save): on CI's runner, one asked to stop went on idle now and then, its
   # snapshot not begun.
-  args=(-avd parcels-pixel -port 5580 -no-window -no-audio -no-boot-anim -no-snapshot-save)
+  args=(-avd "$name" -port 5580 -no-window -no-audio -no-boot-anim -no-snapshot-save)
   if [ "$(uname -s)" = Linux ]; then args+=(-gpu swiftshader_indirect); fi
   "$sdk/emulator/emulator" "${args[@]}" > "$log" 2>&1 &
   emulator=$!
@@ -166,8 +184,8 @@ make_snapshot() {
     sleep 2
   done
   if [ -z "$booted" ]; then
-    say "parcels-pixel did not boot for its snapshot in ten minutes; the end of the emulator's log ($ANDROID_AVD_HOME/parcels-pixel-snapshot.log):" >&2
-    tail -n 40 "$ANDROID_AVD_HOME/parcels-pixel-snapshot.log" >&2 || true
+    say "$name did not boot for its snapshot in ten minutes; the end of the emulator's log ($log):" >&2
+    tail -n 40 "$log" >&2 || true
     kill "$emulator" 2> /dev/null || true
     exit 1
   fi
@@ -181,7 +199,7 @@ make_snapshot() {
   # rest: its user unlocked, and its processors idle (four fifths of the time or more) for
   # fifteen seconds on end. Four minutes at most: a device that never rests is saved as it is,
   # and the script says so.
-  say "parcels-pixel: booted; waiting until it has finished its first boot"
+  say "$name: booted; waiting until it has finished its first boot"
   # idle prints the share of the next five seconds, in hundredths, that the device's processors
   # spend idle, from the kernel's own count (/proc/stat: the fourth number after "cpu").
   idle() {
@@ -204,20 +222,20 @@ make_snapshot() {
     [ "$rested" -ge 3 ] && break
   done
   if [ "$rested" -ge 3 ]; then
-    say "parcels-pixel: at rest $((SECONDS - waited))s after it booted"
+    say "$name: at rest $((SECONDS - waited))s after it booted"
   else
-    say "parcels-pixel: not at rest $((SECONDS - waited))s after it booted (its user: ${user:-unknown}; its processors idle ${share:-?}% of the last five seconds): its snapshot is saved as it is" >&2
+    say "$name: not at rest $((SECONDS - waited))s after it booted (its user: ${user:-unknown}; its processors idle ${share:-?}% of the last five seconds): its snapshot is saved as it is" >&2
   fi
   # Five minutes at most to save it (a save takes seconds).
-  say "parcels-pixel: saving its snapshot"
+  say "$name: saving its snapshot"
   answer=$(limited 300 "$adb" -s emulator-5580 emu avd snapshot save default_boot 2>&1) || true
   if ! grep -qx 'OK' <<< "$(tr -d '\r' <<< "$answer")" || [ ! -s "$snapshot/ram.bin" ]; then
-    say "parcels-pixel did not save its boot snapshot (its console answered: ${answer:-nothing}); the end of the emulator's log ($log):" >&2
+    say "$name did not save its boot snapshot (its console answered: ${answer:-nothing}); the end of the emulator's log ($log):" >&2
     tail -n 40 "$log" >&2 || true
     # What the emulator's processes are doing (their state, and what each waits for), and how far
     # its snapshot got.
     ps -o pid,ppid,stat,wchan,etime,command -p "$(pgrep -d, -f 'emulator|qemu')" >&2 || true
-    ls -la "$ANDROID_AVD_HOME/parcels-pixel.avd/snapshots/"* >&2 2> /dev/null || true
+    ls -la "$ANDROID_AVD_HOME/$name.avd/snapshots/"* >&2 2> /dev/null || true
     kill -9 "$emulator" 2> /dev/null || true
     exit 1
   fi
@@ -226,11 +244,11 @@ make_snapshot() {
   deadline=$((SECONDS + 60))
   while kill -0 "$emulator" 2> /dev/null && [ "$SECONDS" -lt "$deadline" ]; do sleep 2; done
   if kill -0 "$emulator" 2> /dev/null; then
-    say "parcels-pixel did not stop in a minute, its snapshot saved: stopping it" >&2
+    say "$name did not stop in a minute, its snapshot saved: stopping it" >&2
     kill -9 "$emulator" 2> /dev/null || true
   fi
   wait "$emulator" 2> /dev/null || true
-  say "parcels-pixel: its boot snapshot is saved"
+  say "$name: its boot snapshot is saved"
 }
 
 # boot_id prints the id the device's kernel gave this boot of it: another after it restarted.
@@ -246,7 +264,7 @@ boot_id() {
 # scenario's install of its app, which then failed with no reason given. Every emulator axx
 # started of it did the same.
 snapshot_stays() {
-  local check=(-avd parcels-pixel -port 5580 -no-window -no-audio -no-boot-anim -read-only -no-snapshot-save)
+  local check=(-avd "$name" -port 5580 -no-window -no-audio -no-boot-anim -read-only -no-snapshot-save)
   if [ "$(uname -s)" = Linux ]; then check+=(-gpu swiftshader_indirect); fi
   "$sdk/emulator/emulator" "${check[@]}" >> "$log" 2>&1 &
   local emulator=$! first="" now="" stays=yes deadline=$((SECONDS + 120))
@@ -258,7 +276,7 @@ snapshot_stays() {
     sleep 1
   done
   if [ -z "$first" ]; then
-    say "parcels-pixel did not start from its snapshot in two minutes; the end of the emulator's log ($log):" >&2
+    say "$name did not start from its snapshot in two minutes; the end of the emulator's log ($log):" >&2
     tail -n 40 "$log" >&2 || true
     stays=no
   fi
@@ -281,15 +299,15 @@ snapshot_stays() {
 # A snapshot that does not stay up is made again, once: the device boots without it.
 for attempt in 1 2; do
   make_snapshot
-  say "parcels-pixel: starting it from its snapshot, to see that it stays up"
+  say "$name: starting it from its snapshot, to see that it stays up"
   if snapshot_stays; then
-    say "parcels-pixel: it stays up from its snapshot"
+    say "$name: it stays up from its snapshot"
     break
   fi
   rm -rf "$snapshot"
   if [ "$attempt" = 2 ]; then
-    say "parcels-pixel restarted by itself after it started from its snapshot, twice: no snapshot is kept. Run this script again, on a machine that is not busy: the one snapshot seen to do this was saved under heavy load." >&2
+    say "$name restarted by itself after it started from its snapshot, twice: no snapshot is kept. Run this script again, on a machine that is not busy: the one snapshot seen to do this was saved under heavy load." >&2
     exit 1
   fi
-  say "parcels-pixel restarted by itself after it started from its snapshot: making the snapshot again" >&2
+  say "$name restarted by itself after it started from its snapshot: making the snapshot again" >&2
 done

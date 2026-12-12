@@ -2,10 +2,10 @@
 name: courier-android
 description: >-
   The parcels example's couriers' Android app (an x86_64 debug APK) and the emulator device it
-  runs on (examples/parcels/courier/android/create-emulator.sh: the AVD and its boot snapshot),
-  for the jobs that run them: `start` restores or starts making each, in the background, and
-  `finish` waits for them, and keeps what it made. `lookup` only says whether a run has kept
-  the device (the device-cached output).
+  runs on (examples/parcels/courier/android/create-emulator.sh: the AVD and its boot snapshot;
+  parcels-pixel, or parcels-fold, the folding phone), for the jobs that run them: `start`
+  restores or starts making each, in the background, and `finish` waits for them, and keeps
+  what it made. `lookup` only says whether a run has kept the device (the device-cached output).
 
   Both take minutes to make: the app compiles MNN, the LLM engine its native code links, from
   its source (8 minutes on a runner), and the emulator boots once for its snapshot (4 minutes,
@@ -15,11 +15,12 @@ description: >-
   keyed by what it holds is the same whichever run saves it, so a run that missed one saves it,
   on a pull request too (GitHub keeps a pull request's caches for its own runs).
 
-  The device is made once for a run, by ci.yml's courier-device job, when no run has kept it:
+  Each device is made once for a run, by ci.yml's courier-device job, when no run has kept it:
   the script waits until the device has finished its first boot (over two minutes on a runner,
   after the four of booting it), which no job of tests has the time for. The jobs that run the
   emulator wait for that job and restore what it kept. One that finds no device all the same
-  (the save failed) makes it itself, and keeps nothing.
+  (the save failed) makes it itself, and keeps nothing. A job restores one device: each is
+  made on a runner of its own, with adb's key of that runner, which its snapshot authorizes.
 inputs:
   mode:
     description: "`start`, `finish`, or `lookup`: only whether a run has kept the device."
@@ -30,6 +31,9 @@ inputs:
   emulator:
     description: "`true` when the job runs the emulator: its device is restored, or made."
     default: "true"
+  device:
+    description: "The emulator's device: `parcels-pixel`, or `parcels-fold`, the folding phone."
+    default: parcels-pixel
   save-emulator:
     description: >-
       `true` for the one job that keeps the device when no run has (ci.yml's courier-device):
@@ -56,6 +60,7 @@ runs:
         APP: ${{ hashFiles('examples/parcels/courier/android/**', '!examples/parcels/courier/android/create-emulator.sh') }}
         NATIVE: ${{ hashFiles('examples/parcels/courier/android/app/src/main/cpp/**', 'examples/parcels/courier/android/app/build.gradle.kts') }}
         DEVICE: ${{ hashFiles('examples/parcels/courier/android/create-emulator.sh') }}
+        NAME: ${{ inputs.device }}
         MEMCHECK: ${{ inputs.memcheck }}
       run: |
         checked=
@@ -63,7 +68,7 @@ runs:
         {
           echo "COURIER_APK_KEY=courier-apk-x86_64$checked-$APP"
           echo "COURIER_CCACHE_KEY=courier-ccache-x86_64-$NATIVE"
-          echo "COURIER_DEVICE_KEY=courier-device-$ImageOS-$DEVICE"
+          echo "COURIER_DEVICE_KEY=courier-device-$ImageOS-$NAME-$DEVICE"
         } >> "$GITHUB_ENV"
         echo "sdk=$ANDROID_HOME" >> "$GITHUB_OUTPUT"
         echo "home=$HOME" >> "$GITHUB_OUTPUT"
@@ -142,8 +147,8 @@ runs:
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |
-          ${{ steps.keys.outputs.home }}/.android/avd/parcels-pixel.avd
-          ${{ steps.keys.outputs.home }}/.android/avd/parcels-pixel.ini
+          ${{ steps.keys.outputs.home }}/.android/avd/${{ inputs.device }}.avd
+          ${{ steps.keys.outputs.home }}/.android/avd/${{ inputs.device }}.ini
           ${{ steps.keys.outputs.home }}/.android/adbkey
           ${{ steps.keys.outputs.home }}/.android/adbkey.pub
           ${{ steps.keys.outputs.sdk }}/emulator
@@ -165,8 +170,8 @@ runs:
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |
-          ${{ steps.keys.outputs.home }}/.android/avd/parcels-pixel.avd
-          ${{ steps.keys.outputs.home }}/.android/avd/parcels-pixel.ini
+          ${{ steps.keys.outputs.home }}/.android/avd/${{ inputs.device }}.avd
+          ${{ steps.keys.outputs.home }}/.android/avd/${{ inputs.device }}.ini
           ${{ steps.keys.outputs.home }}/.android/adbkey
           ${{ steps.keys.outputs.home }}/.android/adbkey.pub
           ${{ steps.keys.outputs.sdk }}/emulator
@@ -178,18 +183,22 @@ runs:
         inputs.mode == 'start' && inputs.emulator == 'true'
         && steps.device-lookup.outputs.cache-hit == 'true'
       shell: bash
+      env:
+        NAME: ${{ inputs.device }}
       run: |
         echo 0 > "$RUNNER_TEMP/device.done"
-        echo "the emulator's device, as create-emulator.sh makes it: from the cache" > "$RUNNER_TEMP/device.log"
+        echo "the emulator's device $NAME, as create-emulator.sh makes it: from the cache" > "$RUNNER_TEMP/device.log"
     - if: >-
         inputs.mode == 'start' && (inputs.emulator == 'true' || inputs.save-emulator == 'true')
         && steps.device-lookup.outputs.cache-hit != 'true'
       name: the emulator's device (in the background)
       shell: bash
       working-directory: examples/parcels/courier/android
+      env:
+        NAME: ${{ inputs.device }}
       run: |
         echo "COURIER_DEVICE_MADE=true" >> "$GITHUB_ENV"
-        (status=0; ./create-emulator.sh > "$RUNNER_TEMP/device.log" 2>&1 || status=$?; echo "$status" > "$RUNNER_TEMP/device.done") &
+        (status=0; ./create-emulator.sh "$NAME" > "$RUNNER_TEMP/device.log" 2>&1 || status=$?; echo "$status" > "$RUNNER_TEMP/device.done") &
 
     - if: inputs.mode == 'finish' && inputs.app == 'true'
       name: wait for the couriers' app
@@ -220,10 +229,12 @@ runs:
     - if: inputs.mode == 'finish' && (inputs.emulator == 'true' || env.COURIER_DEVICE_MADE == 'true')
       name: wait for the emulator's device
       shell: bash
+      env:
+        NAME: ${{ inputs.device }}
       run: |
         for _ in $(seq 450); do [ -f "$RUNNER_TEMP/device.done" ] && break; sleep 2; done
         cat "$RUNNER_TEMP/device.log"
-        [ "$(cat "$RUNNER_TEMP/device.done" 2> /dev/null)" = 0 ] || { df -h /; tail -n 40 "$ANDROID_AVD_HOME/parcels-pixel-snapshot.log" 2> /dev/null || true; ps -o pid,ppid,stat,wchan:32,etime,args -p "$(pgrep -d, -f 'create-emulator|emulator|qemu|adb')" || true; echo "::error::the emulator's device was not made"; exit 1; }
+        [ "$(cat "$RUNNER_TEMP/device.done" 2> /dev/null)" = 0 ] || { df -h /; tail -n 40 "$ANDROID_AVD_HOME/$NAME-snapshot.log" 2> /dev/null || true; ps -o pid,ppid,stat,wchan:32,etime,args -p "$(pgrep -d, -f 'create-emulator|emulator|qemu|adb')" || true; echo "::error::the emulator's device was not made"; exit 1; }
         # What the device is made of: its script installs the SDK's newest emulator, platform
         # tools and system image of the day it runs, so a device kept in November is not one
         # made today, and a fault that came with one of them shows here.
@@ -242,8 +253,8 @@ runs:
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |
-          ${{ steps.device-paths.outputs.home }}/.android/avd/parcels-pixel.avd
-          ${{ steps.device-paths.outputs.home }}/.android/avd/parcels-pixel.ini
+          ${{ steps.device-paths.outputs.home }}/.android/avd/${{ inputs.device }}.avd
+          ${{ steps.device-paths.outputs.home }}/.android/avd/${{ inputs.device }}.ini
           ${{ steps.device-paths.outputs.home }}/.android/adbkey
           ${{ steps.device-paths.outputs.home }}/.android/adbkey.pub
           ${{ steps.device-paths.outputs.sdk }}/emulator
