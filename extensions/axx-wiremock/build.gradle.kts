@@ -50,7 +50,7 @@ dependencies {
 
     testImplementation("org.wiremock:wiremock-standalone:$wiremockVersion")
     // The official MCP and A2A Java SDKs read the MCP and A2A mocks' answers in the tests.
-    testImplementation("io.modelcontextprotocol.sdk:mcp:2.2.0")
+    testImplementation("io.modelcontextprotocol.sdk:mcp:2.2.1")
     testImplementation("org.a2aproject.sdk:a2a-java-sdk-client:1.5.1.Final")
     testImplementation("org.a2aproject.sdk:a2a-java-sdk-client-transport-rest:1.5.1.Final")
     // Validates the MCP mock's answers against MCP's published JSON schemas in the tests: the
@@ -58,13 +58,13 @@ dependencies {
     testImplementation("com.networknt:json-schema-validator:3.0.9")
     // The providers' official SDKs read the model mock's answers in the tests, which point them at
     // WireMock: nothing reaches a provider.
-    testImplementation("com.openai:openai-java:5.0.0")
+    testImplementation("com.openai:openai-java:5.1.0")
     testImplementation("com.anthropic:anthropic-java:3.18.0")
     testImplementation("com.anthropic:anthropic-java-bedrock:3.18.0")
     testImplementation("com.anthropic:anthropic-java-vertex:3.18.0")
     testImplementation("com.google.genai:google-genai:2.8.0")
-    testImplementation("software.amazon.awssdk:bedrockruntime:2.60.2")
-    testImplementation("software.amazon.awssdk:netty-nio-client:2.60.2")
+    testImplementation("software.amazon.awssdk:bedrockruntime:2.60.4")
+    testImplementation("software.amazon.awssdk:netty-nio-client:2.60.4")
     testImplementation(platform("org.junit:junit-bom:6.1.3"))
     testImplementation("org.junit.jupiter:junit-jupiter")
     testImplementation("org.assertj:assertj-core:3.27.7")
