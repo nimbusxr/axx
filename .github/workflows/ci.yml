@@ -562,7 +562,7 @@ jobs:
           distribution: temurin
           java-version: "25"
       # Gradle's caches: written on main only (the action's default), read by pull requests.
-      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
       # The couriers' app (the models-android pack's tests build an app of their own) and the
       # emulator's device, from their caches, or made while the rest sets up.
       - uses: ./.github/actions/courier-android
@@ -778,7 +778,7 @@ jobs:
           distribution: temurin
           java-version: "25"
       # Gradle's caches: written on main only (the action's default), read by pull requests.
-      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
       # The couriers' app and the emulator's device, from their caches, or made while the rest
       # sets up.
       - uses: ./.github/actions/courier-android
