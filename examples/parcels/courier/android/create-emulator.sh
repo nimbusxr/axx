@@ -140,91 +140,156 @@ printf 'version = 1\nscene.mode = mesh3d:Toren1BD.obj\n' > "$ANDROID_AVD_HOME/pa
 # Its boot snapshot: booted once and saved, every emulator axx starts of it boots from it in
 # seconds instead of booting cold. axx starts them read-only: they save nothing, so each starts
 # as the snapshot left it.
-say "parcels-pixel: booting it for its snapshot"
-# Its console saves the snapshot, and answers when it is saved; the emulator saves nothing as it
-# stops (-no-snapshot-save): on CI's runner, one asked to stop went on idle now and then, its
-# snapshot not begun.
-args=(-avd parcels-pixel -port 5580 -no-window -no-audio -no-boot-anim -no-snapshot-save)
-if [ "$(uname -s)" = Linux ]; then args+=(-gpu swiftshader_indirect); fi
-"$sdk/emulator/emulator" "${args[@]}" > "$ANDROID_AVD_HOME/parcels-pixel-snapshot.log" 2>&1 &
-emulator=$!
 adb="$sdk/platform-tools/adb"
-booted=""
-# Ten minutes at most (a boot takes two to five), each question to adb ten seconds.
-deadline=$((SECONDS + 600))
-while [ "$SECONDS" -lt "$deadline" ]; do
-  kill -0 "$emulator" 2> /dev/null || break
-  if [ "$(limited 10 "$adb" -s emulator-5580 shell getprop sys.boot_completed 2> /dev/null | tr -d '\r')" = 1 ]; then
-    booted=yes
-    break
-  fi
-  sleep 2
-done
-if [ -z "$booted" ]; then
-  say "parcels-pixel did not boot for its snapshot in ten minutes; the end of the emulator's log ($ANDROID_AVD_HOME/parcels-pixel-snapshot.log):" >&2
-  tail -n 40 "$ANDROID_AVD_HOME/parcels-pixel-snapshot.log" >&2 || true
-  kill "$emulator" 2> /dev/null || true
-  exit 1
-fi
-# Android says it has booted while its first boot still goes on: for a minute or more it unlocks
-# the user's storage (and starts the home screen again as it does, in front of whatever app is
-# there), scans its storage for media, and starts its services' apps, Google Play services among
-# them, which start themselves again. A snapshot saved now has every emulator started from it
-# go through that again, under each run's first scenario: the system's file picker lists a
-# folder again as the scan updates it, a web view's page goes empty for seconds, taps are slow
-# enough to be taken for long presses. So the snapshot is saved once the device has come to
-# rest: its user unlocked, and its processors idle (four fifths of the time or more) for
-# fifteen seconds on end. Four minutes at most: a device that never rests is saved as it is,
-# and the script says so.
-say "parcels-pixel: booted; waiting until it has finished its first boot"
-# idle prints the share of the next five seconds, in hundredths, that the device's processors
-# spend idle, from the kernel's own count (/proc/stat: the fourth number after "cpu").
-idle() {
-  limited 20 "$adb" -s emulator-5580 shell 'head -n 1 /proc/stat; sleep 5; head -n 1 /proc/stat' 2> /dev/null | tr -d '\r' |
-    awk 'NR == 1 { for (i = 2; i <= NF; i++) before += $i; was = $5 }
-         NR == 2 { for (i = 2; i <= NF; i++) after += $i; if (after > before) printf "%d", 100 * ($5 - was) / (after - before) }'
-}
-rested=0
-waited=$SECONDS
-deadline=$((SECONDS + 240))
-while [ "$SECONDS" -lt "$deadline" ]; do
-  kill -0 "$emulator" 2> /dev/null || break
-  user=$(limited 10 "$adb" -s emulator-5580 shell am get-started-user-state 0 2> /dev/null | tr -d '\r' || true)
-  share=$(idle || true)
-  if [[ "$user" == *RUNNING_UNLOCKED* ]] && [ "${share:-0}" -ge 80 ]; then
-    rested=$((rested + 1))
-  else
-    rested=0
-  fi
-  [ "$rested" -ge 3 ] && break
-done
-if [ "$rested" -ge 3 ]; then
-  say "parcels-pixel: at rest $((SECONDS - waited))s after it booted"
-else
-  say "parcels-pixel: not at rest $((SECONDS - waited))s after it booted (its user: ${user:-unknown}; its processors idle ${share:-?}% of the last five seconds): its snapshot is saved as it is" >&2
-fi
-# Five minutes at most to save it (a save takes seconds).
-say "parcels-pixel: saving its snapshot"
 log="$ANDROID_AVD_HOME/parcels-pixel-snapshot.log"
 snapshot="$ANDROID_AVD_HOME/parcels-pixel.avd/snapshots/default_boot"
-answer=$(limited 300 "$adb" -s emulator-5580 emu avd snapshot save default_boot 2>&1) || true
-if ! grep -qx 'OK' <<< "$(tr -d '\r' <<< "$answer")" || [ ! -s "$snapshot/ram.bin" ]; then
-  say "parcels-pixel did not save its boot snapshot (its console answered: ${answer:-nothing}); the end of the emulator's log ($log):" >&2
-  tail -n 40 "$log" >&2 || true
-  # What the emulator's processes are doing (their state, and what each waits for), and how far
-  # its snapshot got.
-  ps -o pid,ppid,stat,wchan,etime,command -p "$(pgrep -d, -f 'emulator|qemu')" >&2 || true
-  ls -la "$ANDROID_AVD_HOME/parcels-pixel.avd/snapshots/"* >&2 2> /dev/null || true
+
+# make_snapshot boots the device, waits until it is at rest, and saves its snapshot.
+make_snapshot() {
+  say "parcels-pixel: booting it for its snapshot"
+  # Its console saves the snapshot, and answers when it is saved; the emulator saves nothing as it
+  # stops (-no-snapshot-save): on CI's runner, one asked to stop went on idle now and then, its
+  # snapshot not begun.
+  args=(-avd parcels-pixel -port 5580 -no-window -no-audio -no-boot-anim -no-snapshot-save)
+  if [ "$(uname -s)" = Linux ]; then args+=(-gpu swiftshader_indirect); fi
+  "$sdk/emulator/emulator" "${args[@]}" > "$log" 2>&1 &
+  emulator=$!
+  booted=""
+  # Ten minutes at most (a boot takes two to five), each question to adb ten seconds.
+  deadline=$((SECONDS + 600))
+  while [ "$SECONDS" -lt "$deadline" ]; do
+    kill -0 "$emulator" 2> /dev/null || break
+    if [ "$(limited 10 "$adb" -s emulator-5580 shell getprop sys.boot_completed 2> /dev/null | tr -d '\r')" = 1 ]; then
+      booted=yes
+      break
+    fi
+    sleep 2
+  done
+  if [ -z "$booted" ]; then
+    say "parcels-pixel did not boot for its snapshot in ten minutes; the end of the emulator's log ($ANDROID_AVD_HOME/parcels-pixel-snapshot.log):" >&2
+    tail -n 40 "$ANDROID_AVD_HOME/parcels-pixel-snapshot.log" >&2 || true
+    kill "$emulator" 2> /dev/null || true
+    exit 1
+  fi
+  # Android says it has booted while its first boot still goes on: for a minute or more it unlocks
+  # the user's storage (and starts the home screen again as it does, in front of whatever app is
+  # there), scans its storage for media, and starts its services' apps, Google Play services among
+  # them, which start themselves again. A snapshot saved now has every emulator started from it
+  # go through that again, under each run's first scenario: the system's file picker lists a
+  # folder again as the scan updates it, a web view's page goes empty for seconds, taps are slow
+  # enough to be taken for long presses. So the snapshot is saved once the device has come to
+  # rest: its user unlocked, and its processors idle (four fifths of the time or more) for
+  # fifteen seconds on end. Four minutes at most: a device that never rests is saved as it is,
+  # and the script says so.
+  say "parcels-pixel: booted; waiting until it has finished its first boot"
+  # idle prints the share of the next five seconds, in hundredths, that the device's processors
+  # spend idle, from the kernel's own count (/proc/stat: the fourth number after "cpu").
+  idle() {
+    limited 20 "$adb" -s emulator-5580 shell 'head -n 1 /proc/stat; sleep 5; head -n 1 /proc/stat' 2> /dev/null | tr -d '\r' |
+      awk 'NR == 1 { for (i = 2; i <= NF; i++) before += $i; was = $5 }
+           NR == 2 { for (i = 2; i <= NF; i++) after += $i; if (after > before) printf "%d", 100 * ($5 - was) / (after - before) }'
+  }
+  rested=0
+  waited=$SECONDS
+  deadline=$((SECONDS + 240))
+  while [ "$SECONDS" -lt "$deadline" ]; do
+    kill -0 "$emulator" 2> /dev/null || break
+    user=$(limited 10 "$adb" -s emulator-5580 shell am get-started-user-state 0 2> /dev/null | tr -d '\r' || true)
+    share=$(idle || true)
+    if [[ "$user" == *RUNNING_UNLOCKED* ]] && [ "${share:-0}" -ge 80 ]; then
+      rested=$((rested + 1))
+    else
+      rested=0
+    fi
+    [ "$rested" -ge 3 ] && break
+  done
+  if [ "$rested" -ge 3 ]; then
+    say "parcels-pixel: at rest $((SECONDS - waited))s after it booted"
+  else
+    say "parcels-pixel: not at rest $((SECONDS - waited))s after it booted (its user: ${user:-unknown}; its processors idle ${share:-?}% of the last five seconds): its snapshot is saved as it is" >&2
+  fi
+  # Five minutes at most to save it (a save takes seconds).
+  say "parcels-pixel: saving its snapshot"
+  answer=$(limited 300 "$adb" -s emulator-5580 emu avd snapshot save default_boot 2>&1) || true
+  if ! grep -qx 'OK' <<< "$(tr -d '\r' <<< "$answer")" || [ ! -s "$snapshot/ram.bin" ]; then
+    say "parcels-pixel did not save its boot snapshot (its console answered: ${answer:-nothing}); the end of the emulator's log ($log):" >&2
+    tail -n 40 "$log" >&2 || true
+    # What the emulator's processes are doing (their state, and what each waits for), and how far
+    # its snapshot got.
+    ps -o pid,ppid,stat,wchan,etime,command -p "$(pgrep -d, -f 'emulator|qemu')" >&2 || true
+    ls -la "$ANDROID_AVD_HOME/parcels-pixel.avd/snapshots/"* >&2 2> /dev/null || true
+    kill -9 "$emulator" 2> /dev/null || true
+    exit 1
+  fi
+  # Then it stops: a minute at most, or it is stopped (the snapshot is saved).
+  limited 30 "$adb" -s emulator-5580 emu kill > /dev/null 2>&1 || true
+  deadline=$((SECONDS + 60))
+  while kill -0 "$emulator" 2> /dev/null && [ "$SECONDS" -lt "$deadline" ]; do sleep 2; done
+  if kill -0 "$emulator" 2> /dev/null; then
+    say "parcels-pixel did not stop in a minute, its snapshot saved: stopping it" >&2
+    kill -9 "$emulator" 2> /dev/null || true
+  fi
+  wait "$emulator" 2> /dev/null || true
+  say "parcels-pixel: its boot snapshot is saved"
+}
+
+# boot_id prints the id the device's kernel gave this boot of it: another after it restarted.
+boot_id() {
+  limited 10 "$adb" -s emulator-5580 shell cat /proc/sys/kernel/random/boot_id 2> /dev/null | tr -d '\r' || true
+}
+
+# snapshot_stays starts the device from its snapshot once, as axx starts it, and watches it for
+# 40 seconds: it must still be on the boot the snapshot holds. A snapshot can hold a fault that
+# shows only after it is loaded: one saved on a machine under heavy load had the device's kernel
+# fault 25 seconds after every start (in the garbage collector of Google Play services, its
+# memory's tables as the snapshot kept them), and restart the device, under the first
+# scenario's install of its app, which then failed with no reason given. Every emulator axx
+# started of it did the same.
+snapshot_stays() {
+  local check=(-avd parcels-pixel -port 5580 -no-window -no-audio -no-boot-anim -read-only -no-snapshot-save)
+  if [ "$(uname -s)" = Linux ]; then check+=(-gpu swiftshader_indirect); fi
+  "$sdk/emulator/emulator" "${check[@]}" >> "$log" 2>&1 &
+  local emulator=$! first="" now="" stays=yes deadline=$((SECONDS + 120))
+  while [ "$SECONDS" -lt "$deadline" ] && kill -0 "$emulator" 2> /dev/null; do
+    if [ "$(limited 10 "$adb" -s emulator-5580 shell getprop sys.boot_completed 2> /dev/null | tr -d '\r')" = 1 ]; then
+      first=$(boot_id)
+      [ -n "$first" ] && break
+    fi
+    sleep 1
+  done
+  if [ -z "$first" ]; then
+    say "parcels-pixel did not start from its snapshot in two minutes; the end of the emulator's log ($log):" >&2
+    tail -n 40 "$log" >&2 || true
+    stays=no
+  fi
+  deadline=$((SECONDS + 40))
+  while [ "$stays" = yes ] && [ "$SECONDS" -lt "$deadline" ]; do
+    sleep 4
+    # A device that does not answer for a moment may be restarting: the next answer says.
+    now=$(boot_id)
+    if [ -n "$now" ] && [ "$now" != "$first" ]; then stays=no; fi
+  done
+  if [ "$stays" = yes ] && [ "$(boot_id)" != "$first" ]; then stays=no; fi
+  limited 30 "$adb" -s emulator-5580 emu kill > /dev/null 2>&1 || true
+  deadline=$((SECONDS + 60))
+  while kill -0 "$emulator" 2> /dev/null && [ "$SECONDS" -lt "$deadline" ]; do sleep 2; done
   kill -9 "$emulator" 2> /dev/null || true
-  exit 1
-fi
-# Then it stops: a minute at most, or it is stopped (the snapshot is saved).
-limited 30 "$adb" -s emulator-5580 emu kill > /dev/null 2>&1 || true
-deadline=$((SECONDS + 60))
-while kill -0 "$emulator" 2> /dev/null && [ "$SECONDS" -lt "$deadline" ]; do sleep 2; done
-if kill -0 "$emulator" 2> /dev/null; then
-  say "parcels-pixel did not stop in a minute, its snapshot saved: stopping it" >&2
-  kill -9 "$emulator" 2> /dev/null || true
-fi
-wait "$emulator" 2> /dev/null || true
-say "parcels-pixel: its boot snapshot is saved"
+  wait "$emulator" 2> /dev/null || true
+  [ "$stays" = yes ]
+}
+
+# A snapshot that does not stay up is made again, once: the device boots without it.
+for attempt in 1 2; do
+  make_snapshot
+  say "parcels-pixel: starting it from its snapshot, to see that it stays up"
+  if snapshot_stays; then
+    say "parcels-pixel: it stays up from its snapshot"
+    break
+  fi
+  rm -rf "$snapshot"
+  if [ "$attempt" = 2 ]; then
+    say "parcels-pixel restarted by itself after it started from its snapshot, twice: no snapshot is kept. Run this script again, on a machine that is not busy: the one snapshot seen to do this was saved under heavy load." >&2
+    exit 1
+  fi
+  say "parcels-pixel restarted by itself after it started from its snapshot: making the snapshot again" >&2
+done
