@@ -1264,6 +1264,42 @@ func (d *running) ScreenKey() string {
 	}, name)
 }
 
+// deviceStateName is the name of the state a device's state service says it is in: a folding
+// phone's are CLOSED, HALF_OPENED and OPENED, and a phone that does not fold has one, DEFAULT.
+var deviceStateName = regexp.MustCompile(`Committed state: DeviceState\{[^}]*name='([A-Z_]+)'`)
+
+// Fold is how the device is folded, as its state service says (cmd device_state state): "closed"
+// when it is shut and its outer screen shows, "half" when it is partly open, and "open" when it
+// is unfolded. A device with no such service, or of another state (one that does not fold), says
+// "".
+func (d *running) Fold(ctx context.Context) (string, error) {
+	if d.dev == nil {
+		return "", nil
+	}
+	out, err := d.sdk.shell(ctx, d.dev.serial, "cmd", "device_state", "state")
+	if err != nil {
+		return "", nil //nolint:nilerr // an Android without the service: a device that does not fold
+	}
+	return foldOf(out), nil
+}
+
+// foldOf is how a device is folded, from what its state service printed.
+func foldOf(printed string) string {
+	m := deviceStateName.FindStringSubmatch(printed)
+	if m == nil {
+		return ""
+	}
+	switch m[1] {
+	case "CLOSED":
+		return "closed"
+	case "HALF_OPENED":
+		return "half"
+	case "OPENED":
+		return "open"
+	}
+	return ""
+}
+
 func (d *running) Describe() map[string]any {
 	out := map[string]any{"app": d.pkg, "resets": d.resets}
 	if d.dev != nil {

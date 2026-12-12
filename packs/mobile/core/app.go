@@ -82,6 +82,16 @@ type Device interface {
 	Stop(failed bool) error
 }
 
+// Folding is a device that says whether it folds: a folding phone has two
+// screens, an outer one that shows while it is shut and an inner one across
+// its two halves.
+type Folding interface {
+	// Fold is how the device is folded now: "closed" (its outer screen
+	// shows), "half" (partly open, its inner screen showing) or "open"
+	// (unfolded flat), and "" for a device that does not fold.
+	Fold(ctx context.Context) (string, error)
+}
+
 // outOfViewer is a device whose driver finds a control a selector names when the screen has it
 // out of view, and does not bring it into view to use it: OutOfView says so of a control, and a
 // step that uses one scrolls to it first. A driver that has lost the control since it found it

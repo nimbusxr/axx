@@ -175,6 +175,8 @@ func (rs *recordings) about(sc *core.Scenario) recording.About {
 	defer rs.mu.Unlock()
 	var out recording.About
 	var latest time.Time
+	var folds []string
+	folding := false
 	now := time.Now()
 	places, _ := rs.layout(names)
 	for i, n := range names {
@@ -183,18 +185,22 @@ func (rs *recordings) about(sc *core.Scenario) recording.About {
 			continue
 		}
 		f.mu.Lock()
-		img := f.frame
+		img, fold := f.frame, f.fold
 		f.mu.Unlock()
 		if img == nil {
 			continue
 		}
 		place := places[i]
 		out.Screens = append(out.Screens, placed(img.Bounds(), place))
+		folds, folding = append(folds, fold), folding || fold != ""
 		at, when, touches := f.finger(place, now)
 		out.Presses += touches
 		if touches > 0 && when.After(latest) {
 			latest, out.Pointer = when, &at
 		}
+	}
+	if folding {
+		out.Folds = folds
 	}
 	return out
 }
@@ -486,13 +492,23 @@ type feed struct {
 	// shoot takes a screenshot of the device (a PNG), for a step that ends before the stream has
 	// sent a frame.
 	shoot func(context.Context) ([]byte, error)
+	// folds asks the device how it is folded (nil: it does not say), fold is what it said
+	// last, and shape the frame's size it was asked for: a folding phone's screen is of
+	// another shape once it is opened or shut, and it is asked again then.
+	folds func(context.Context) (string, error)
+	fold  string
+	shape image.Point
+	ctx   context.Context
 }
 
 // watch starts reading a device's screen stream, and hears of its
 // session's touches.
 func watch(sc *core.Scenario, d Device, url string) *feed {
 	ctx, cancel := context.WithCancel(context.WithoutCancel(sc.Context()))
-	f := &feed{cancel: cancel, done: make(chan struct{})}
+	f := &feed{cancel: cancel, done: make(chan struct{}), ctx: ctx}
+	if fd, ok := d.(Folding); ok {
+		f.folds = fd.Fold
+	}
 	s := d.Session()
 	// A frame half the screen's size, ten a second: enough for a video, and
 	// little work for the device. What wants the screen as fine as it is (a
@@ -559,6 +575,26 @@ func (f *feed) add(b []byte) {
 	f.mu.Lock()
 	f.frame, f.jpeg, f.at = img, b, time.Now()
 	f.frames++
+	// A screen of another shape: the device is asked how it is folded.
+	size := img.Bounds().Size()
+	ask := f.folds != nil && size != f.shape
+	f.shape = size
+	f.mu.Unlock()
+	if ask {
+		go f.readFold()
+	}
+}
+
+// readFold asks the device how it is folded, and keeps what it says.
+func (f *feed) readFold() {
+	ctx, cancel := context.WithTimeout(f.ctx, 10*time.Second)
+	defer cancel()
+	fold, err := f.folds(ctx)
+	if err != nil {
+		return
+	}
+	f.mu.Lock()
+	f.fold = fold
 	f.mu.Unlock()
 }
 

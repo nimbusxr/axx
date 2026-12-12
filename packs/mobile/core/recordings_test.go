@@ -11,9 +11,12 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/nimbusxr/axx/core"
+	"github.com/nimbusxr/axx/packs/internal/recording"
 	"github.com/nimbusxr/axx/packs/mobile/internal/appium"
 )
 
@@ -276,4 +279,52 @@ func TestThePictureHasAPlaceForEachDevice(t *testing.T) {
 			t.Errorf("once its screen shows, a picture of %v, want 1280 by 800", size)
 		}
 	})
+}
+
+// A folding phone's screen says how the phone is folded, for what watches the scenario (a
+// demo draws it shut or open): asked when its screen first shows, and again when the screen is
+// of another shape, as it is once the phone is opened.
+func TestAFoldingPhoneSaysHowItIsFolded(t *testing.T) {
+	sc := core.NewScenario(t.Context(), core.ScenarioInfo{}, core.NewSuite(core.SuiteOptions{}), nil)
+	scenarioPhones.Of(sc).add("courier")
+	var asked atomic.Int32
+	fold := atomic.Value{}
+	fold.Store("closed")
+	f := &feed{ctx: context.Background(), folds: func(context.Context) (string, error) {
+		asked.Add(1)
+		return fold.Load().(string), nil
+	}}
+	rs := scenarioRecordings.Of(sc)
+	rs.feeds["courier"] = f
+	said := func(want string) recording.About {
+		t.Helper()
+		var a recording.About
+		for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
+			if a = rs.about(sc); len(a.Folds) == 1 && a.Folds[0] == want {
+				return a
+			}
+		}
+		t.Fatalf("the screen says it is folded %v, want %q", a.Folds, want)
+		return a
+	}
+	f.add(testJPEG(t, 540, 1212, color.RGBA{250, 250, 250, 255}))
+	said("closed")
+	// The same screen again asks nothing.
+	f.add(testJPEG(t, 540, 1212, color.RGBA{20, 20, 20, 255}))
+	if n := asked.Load(); n != 1 {
+		t.Errorf("the phone was asked %d times for a screen of one shape, want once", n)
+	}
+	// Opened: its inner screen, of another shape.
+	fold.Store("open")
+	f.add(testJPEG(t, 1038, 1076, color.RGBA{250, 250, 250, 255}))
+	said("open")
+
+	// A phone that does not fold says nothing.
+	plain := &feed{ctx: context.Background(), folds: func(context.Context) (string, error) { return "", nil }}
+	rs.feeds["courier"] = plain
+	plain.add(testJPEG(t, 590, 1278, color.RGBA{250, 250, 250, 255}))
+	time.Sleep(50 * time.Millisecond)
+	if a := rs.about(sc); a.Folds != nil {
+		t.Errorf("a phone that does not fold says %v", a.Folds)
+	}
 }

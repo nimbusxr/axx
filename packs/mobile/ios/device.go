@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -1394,6 +1395,58 @@ func (d *running) keyboardShown(ctx context.Context) (bool, error) {
 		return false, nil
 	}
 	return err == nil, err
+}
+
+// integratedScreen is a screen of a simulator's own in what simctl io enumerate prints: its
+// size in pixels. A folding iPhone has two, its outer one and its inner one.
+var integratedScreen = regexp.MustCompile(`Screen Type: Integrated\s+Pixel Size: \{(\d+), (\d+)\}`)
+
+// ownScreens are the areas, in pixels, of the screens a simulator's device has of its own, the
+// smallest first.
+func ownScreens(enumerated string) []int {
+	var areas []int
+	for _, m := range integratedScreen.FindAllStringSubmatch(enumerated, -1) {
+		w, _ := strconv.Atoi(m[1])
+		h, _ := strconv.Atoi(m[2])
+		areas = append(areas, w*h)
+	}
+	slices.Sort(areas)
+	return areas
+}
+
+// Fold is how the simulator's device is folded: one with two screens of its own is a folding
+// iPhone, "closed" while the screen that shows is its smaller one (its outer screen) and "open"
+// while it is its larger (nothing says when one is only partly open). Any other simulator, and
+// a farm's device, says "".
+func (d *running) Fold(ctx context.Context) (string, error) {
+	if d.dev == nil {
+		return "", nil
+	}
+	out, err := d.dev.set.simctl(ctx, "io", d.dev.udid, "enumerate")
+	if err != nil {
+		return "", err
+	}
+	areas := ownScreens(out)
+	if len(areas) < 2 {
+		return "", nil
+	}
+	var info struct {
+		ScreenSize struct{ Width, Height float64 } `json:"screenSize"`
+		Scale      float64                         `json:"scale"`
+	}
+	if err := d.session.Command(ctx, http.MethodGet, "/wda/screen", nil, &info); err != nil {
+		return "", err
+	}
+	if info.Scale == 0 {
+		info.Scale = 1
+	}
+	// The screen that shows is the one whose area is nearest.
+	shows := int(info.ScreenSize.Width * info.Scale * info.ScreenSize.Height * info.Scale)
+	near := func(area int) int { return max(shows-area, area-shows) }
+	if near(areas[0]) <= near(areas[len(areas)-1]) {
+		return "closed", nil
+	}
+	return "open", nil
 }
 
 // statusBarWait is how long the status bar's place is read again for, when iOS drew the bar

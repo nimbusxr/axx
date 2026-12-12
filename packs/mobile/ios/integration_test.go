@@ -394,6 +394,19 @@ func TestRecordingsOnASimulator(t *testing.T) {
 	h.OK(`the courier app's dialog is accepted`)
 	h.OK(`the courier app shows "Hello, Hanna Wolf"`)
 	h.OK("the courier app is swiped down")
+	// How the device is folded, which a demo draws it by: the folding iPhone's simulator starts
+	// shut, its outer screen on, and any other simulator says nothing.
+	_ = mobilecore.OnDevice(h.SC, "courier", func(ctx context.Context, d mobilecore.Device) error {
+		fold, err := d.(mobilecore.Folding).Fold(ctx)
+		want := ""
+		if strings.Contains(device, "Duo") {
+			want = "closed"
+		}
+		if err != nil || fold != want {
+			t.Errorf("the %s simulator says it is folded %q (%v), want %q", device, fold, err, want)
+		}
+		return nil
+	})
 	if err := h.End("passed"); err != nil {
 		t.Fatal(err)
 	}
