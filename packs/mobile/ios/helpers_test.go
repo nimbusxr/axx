@@ -340,3 +340,36 @@ func TestLastLinesOfALog(t *testing.T) {
 		t.Errorf("got\n%s\nwant\n%s", got, want)
 	}
 }
+
+// A folding iPhone's simulator has two screens of its own, the outer one the smaller; any other
+// has one.
+func TestASimulatorsOwnScreens(t *testing.T) {
+	duo := `    Connected Screens:
+    (1) LCD:
+        Screen ID: 1
+        Device Name: primary
+        Screen Type: Integrated
+        Pixel Size: {1398, 2034}
+        Dot Pitch: 460
+    (2) TVOut:
+        Screen Type: TVOut
+        Pixel Size: {720, 480}
+    (3) LCD-1:
+        Device Name: primary-1
+        Screen Type: Integrated
+        Pixel Size: {2007, 2853}
+`
+	if got, want := ownScreens(duo), []int{1398 * 2034, 2007 * 2853}; !slices.Equal(got, want) {
+		t.Errorf("a folding iPhone's screens: %v, want %v", got, want)
+	}
+	phone := `    (1) LCD:
+        Screen Type: Integrated
+        Pixel Size: {1179, 2556}
+    (2) TVOut:
+        Screen Type: TVOut
+        Pixel Size: {720, 480}
+`
+	if got := ownScreens(phone); len(got) != 1 {
+		t.Errorf("an iPhone's screens: %v, want one", got)
+	}
+}

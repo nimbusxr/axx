@@ -377,8 +377,9 @@ the skills instead: `axx skills install`.
   `packs/otel/exchange.go`): a new kind of thing to show is a kind of exchange and a module, never a special case in
   the stage. A screen is shown as what it is: a page in a browser's window with its title and address, a phone or a
   tablet as a solid one, upright or on its side as its screenshots are (`deviceOf` in `stage/footage.js`: a tablet's
-  screen is nearer square; a device on its side is as large as upright), a desktop app as its own windows (the
-  platform packs say where they are, `desktopcore.Screen.Windows`).
+  screen is nearer square; a device on its side is as large as upright), a folding phone as it is folded (shut, partly
+  open or unfolded, which its pack says with each picture: `mobilecore.Folding`, `recording.About.Folds`, a shot's
+  `folds`), a desktop app as its own windows (the platform packs say where they are, `desktopcore.Screen.Windows`).
   The packs with a screen give a demo the picture without the pointer and say where it is
   (`recording.About`), and the stage draws it: a pointer that glides, and on a phone a hand. A video is wide or
   upright (a phone's), by its `size` alone: the page's short side is always 720 CSS pixels, so the stage's sizes are

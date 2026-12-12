@@ -1422,3 +1422,21 @@ func TestBackIsPressedOnlyForAKeyboardThatShows(t *testing.T) {
 		t.Errorf("the keys pressed for a keyboard that showed once: %q, want one Back", pressed)
 	}
 }
+
+// A folding phone says how it is folded through its state service: shut, partly open, or
+// unfolded. A phone that does not fold has the one state, and says nothing.
+func TestHowADeviceIsFolded(t *testing.T) {
+	for printed, want := range map[string]string{
+		"Committed state: DeviceState{identifier=0, name='CLOSED', app_accessible=true, cancel_when_requester_not_on_top=false}\n":      "closed",
+		"Committed state: DeviceState{identifier=2, name='OPENED', app_accessible=true, cancel_when_requester_not_on_top=false}\n":      "open",
+		"Committed state: DeviceState{identifier=1, name='HALF_OPENED', app_accessible=true, cancel_when_requester_not_on_top=false}\n": "half",
+		"Committed state: DeviceState{identifier=0, name='DEFAULT', app_accessible=true, cancel_when_requester_not_on_top=false}\n":     "",
+		"Committed state: DeviceState{identifier=3, name='REAR_DISPLAY_MODE', app_accessible=true}\n":                                   "",
+		"cmd: Can't find service: device_state\n": "",
+		"": "",
+	} {
+		if got := foldOf(printed); got != want {
+			t.Errorf("%q: folded %q, want %q", printed, got, want)
+		}
+	}
+}

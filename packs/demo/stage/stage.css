@@ -222,6 +222,34 @@ html, body { margin: 0; height: 100%; background: var(--background); color: var(
 .phone.tablet { --phone-ratio: 0.401; --rim: 6; --corner: 9; --glass: 3; --thick: 8.5; }
 /* Its buttons stand out from it as a phone's do, so that they are seen. */
 .phone.tablet .phone-layer .key { --key: calc(var(--u) * 0.6); }
+/* A folding phone (footage.js), as it is folded. Shut: twice as thick, of
+   two halves with a seam between them, its spine (the hinge, at its left)
+   less round. Open: thin, its two halves side by side, each with its half
+   of the screen, and a crease where they meet (--crease, how dark):
+   unfolded, they lie flat; partly open (.half), they are turned toward each
+   other about the hinge (--bend). */
+.phone.fold { --rim: 4.2; --corner: 11; --glass: 7; }
+.phone.fold.shut { --thick: 21; }
+.phone.fold.shut .phone-layer, .phone.fold.shut .phone-front, .phone.fold.shut .phone-glass { border-radius: calc(var(--round) * 0.45) var(--round) var(--round) calc(var(--round) * 0.45); }
+.phone.fold.shut .phone-layer.seam { background: #050506; }
+.phone.fold.open { --phone-ratio: 0.52; --rim: 3; --thick: 5.6; --corner: 11; --glass: 7; }
+.fold-half { position: absolute; top: 0; bottom: 0; width: 50%; transform-style: preserve-3d; }
+.phone.fold.open.half { --bend: 7deg; --crease: 1; }
+.fold-left { left: 0; transform-origin: 100% 50% 0; transform: rotateY(var(--bend, 0deg)); }
+.fold-right { right: 0; transform-origin: 0 50% 0; transform: rotateY(calc(var(--bend, 0deg) * -1)); }
+.fold-left .phone-layer, .fold-left .phone-front, .fold-left .phone-glass { border-radius: var(--round) 0 0 var(--round); }
+.fold-right .phone-layer, .fold-right .phone-front, .fold-right .phone-glass { border-radius: 0 var(--round) var(--round) 0; }
+/* A half's edge ring stops at the hinge: its front reaches past it, and is
+   cut off there. */
+.fold-left .phone-front { padding-right: calc(var(--k) * 2); right: calc(var(--k) * -2); clip-path: inset(0 calc(var(--k) * 2) 0 0); }
+.fold-right .phone-front { padding-left: calc(var(--k) * 2); left: calc(var(--k) * -2); clip-path: inset(0 0 0 calc(var(--k) * 2)); }
+.fold-left .phone-glass { right: calc(var(--k) * 2); }
+.fold-right .phone-glass { left: calc(var(--k) * 2); }
+.fold-left .phone-front canvas { border-radius: calc(var(--k) * var(--glass, 7)) 0 0 calc(var(--k) * var(--glass, 7)); }
+.fold-right .phone-front canvas { border-radius: 0 calc(var(--k) * var(--glass, 7)) calc(var(--k) * var(--glass, 7)) 0; }
+.fold-half .phone-screen::after { content: ""; position: absolute; top: 0; bottom: 0; width: calc(var(--k) * 9); pointer-events: none; opacity: var(--crease, 0.55); }
+.fold-left .phone-screen::after { right: 0; background: linear-gradient(to left, rgba(0, 0, 0, 0.26), rgba(0, 0, 0, 0.05) 45%, rgba(0, 0, 0, 0)); }
+.fold-right .phone-screen::after { left: 0; background: linear-gradient(to right, rgba(0, 0, 0, 0.14), rgba(255, 255, 255, 0.07) 30%, rgba(255, 255, 255, 0)); }
 .phone-front { position: absolute; inset: 0; box-sizing: border-box; padding: calc(var(--u) * var(--rim, 4.2)); border-radius: var(--round); background: var(--phone); box-shadow: inset 0 0 0 calc(var(--k) * 0.5) color-mix(in srgb, var(--phone-shine) 55%, var(--phone-side)), inset 0 0 0 calc(var(--k) * 1.4) #050608; }
 .phone-front canvas { display: block; width: 100%; height: 100%; max-width: none; max-height: none; border: 0; border-radius: calc(var(--k) * var(--glass, 7.8)); box-shadow: none; }
 /* The hand that works a phone (footage.js): its forefinger's tip is where

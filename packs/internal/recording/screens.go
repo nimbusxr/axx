@@ -36,6 +36,11 @@ type About struct {
 	// where that is more than one: a picture as fine as its screen (Fine)
 	// of a display that draws at a scale.
 	Scale float64
+	// Folds is how each of Screens' devices is folded, where one is a
+	// folding phone: "closed" (its outer screen shows), "half" (partly open)
+	// or "open" (unfolded flat), and "" for a device that does not fold.
+	// None where none folds.
+	Folds []string
 }
 
 // AddressOf is a page's address as a browser's address bar shows it to

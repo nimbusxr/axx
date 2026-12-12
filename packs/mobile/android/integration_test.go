@@ -363,6 +363,21 @@ func TestRecordingsOnAnEmulator(t *testing.T) {
 	signIn(h)
 	h.OK(`the courier app shows "Hello, Hanna Wolf"`)
 	h.OK("the courier app is swiped down")
+	// How the device is folded, which a demo draws it by: a folding phone's emulator (one whose
+	// AVD has a hinge) says it is shut, partly open or unfolded, and a phone's says nothing.
+	_ = mobilecore.OnDevice(h.SC, "courier", func(ctx context.Context, d mobilecore.Device) error {
+		fold, err := d.(mobilecore.Folding).Fold(ctx)
+		if err != nil {
+			t.Errorf("how the device is folded: %v", err)
+		}
+		config, _ := os.ReadFile(filepath.Join(avdDir(avd(t)), "config.ini"))
+		hinge := strings.Contains(string(config), "hw.sensor.hinge=yes")
+		if folds := slices.Contains([]string{"closed", "half", "open"}, fold); folds != hinge {
+			t.Errorf("the device says it is folded %q, and its AVD's hinge is %v", fold, hinge)
+		}
+		t.Logf("the device is folded %q", fold)
+		return nil
+	})
 	if err := h.End("passed"); err != nil {
 		t.Fatal(err)
 	}
