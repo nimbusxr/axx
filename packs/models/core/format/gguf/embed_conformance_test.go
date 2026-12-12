@@ -49,7 +49,7 @@ func TestLlamaCppEmbedsAsTheStubSays(t *testing.T) {
 	type check struct {
 		model   string
 		tokens  [][]int32
-		vectors [3][]float64
+		vectors [4][]float64
 		job     int
 		gpu     bool
 	}

@@ -191,13 +191,7 @@ func writeEncoder(s *stub.Stub) (format.Model, error) {
 		if err != nil || len(variants) == 0 {
 			return format.Model{}, axxerr.New(format.CodeWrite, exitcode.Usage, "the stub cannot be written: mapping %q: the model's tokenizer cannot spell its text (%v)", s.Names[i], err)
 		}
-		k := lm.KeyPattern{Variants: variants}
-		for _, v := range variants {
-			if len(v) > 2 {
-				k.Core = [][]int32{v[1 : len(v)-1]}
-			}
-		}
-		p.Keys = append(p.Keys, k)
+		p.Keys = append(p.Keys, lm.KeyPattern{Variants: variants})
 	}
 	var beginsWord func(int32) bool
 	if continues := tok.Continues(); continues != nil {
