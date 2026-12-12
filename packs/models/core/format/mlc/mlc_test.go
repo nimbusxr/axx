@@ -99,12 +99,14 @@ func namesOf(modelType string) archNames {
 
 // gemma3Text is Gemma 3 1B's architecture (its one key-value head, its
 // heads of 256, its 26 layers, of 4 global: too few for a stub's slots of
-// its fewest, whose heads then are of more layers than one). Its MLP is narrower than the model's (6912):
+// its fewest, whose heads then are of more layers than one), a window of 24
+// for its local layers, and their rotary base where MLC reads it (the
+// model's own config, kept as its kwargs). Its MLP is narrower than the model's (6912):
 // the stub's rules need few of its units, and a test of its width takes
 // GBs under the race detector.
 const gemma3Text = `{"hidden_size": 1152, "intermediate_size": 1536, "num_attention_heads": 4, "num_key_value_heads": 1, "head_dim": 256,
 "num_hidden_layers": 26, "rms_norm_eps": 1e-06, "hidden_activation": "gelu_pytorch_tanh", "position_embedding_base": 1000000,
-"context_window_size": 8192, "query_pre_attn_scalar": 256, "sliding_window_size": 24}`
+"context_window_size": 8192, "query_pre_attn_scalar": 256, "sliding_window_size": 24, "kwargs": {"rope_local_base_freq": 10000}}`
 
 // archFolder writes an MLC model's folder of an architecture: llama's, Qwen
 // 2's (its fused projection c_attn, of biases), Qwen 3's (c_attn, and its
@@ -337,6 +339,67 @@ func TestAnMLCModelOfAnotherArchitectureHasNoContract(t *testing.T) {
 	}
 }
 
+// A stub of a model that WebLLM runs in a library it shares between models
+// of more than one rotary base is of the library's angles, whatever the
+// model's config says; any other model's are its config's.
+func TestAModelOfASharedLibraryIsOfItsAngles(t *testing.T) {
+	for _, c := range []struct {
+		modelType, quant      string
+		hidden, layers, heads int
+		config, want          float64
+	}{
+		{"mistral", "q4f16_1", 4096, 32, 32, 1000000, 10000}, // Mistral 7B Instruct v0.3
+		{"mistral", "q4f32_1", 4096, 32, 32, 1000000, 1000000},
+		{"qwen2", "q4f16_1", 1536, 28, 12, 10000, 1000000},  // Qwen2 Math 1.5B
+		{"qwen2", "q4f32_1", 3584, 28, 28, 1000000, 10000},  // Qwen2.5 7B
+		{"qwen2", "q4f16_1", 896, 24, 14, 1000000, 1000000}, // Qwen2.5 0.5B, in a library of its own
+		{"llama", "q4f16_1", 4096, 32, 32, 500000, 500000},
+	} {
+		cfg := chatConfig{ModelType: c.modelType, Quantization: c.quant, ModelConfig: modelConfig{
+			HiddenSize: c.hidden, IntermediateSize: 4 * c.hidden, Heads: c.heads, KVHeads: c.heads, Layers: c.layers, VocabSize: 32768, RopeBase: c.config,
+		}}
+		a, err := archOf(&cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		hd := c.hidden / c.heads
+		if got, want := a.target.Thetas[hd/4], math.Pow(c.want, -0.5); a.base != c.want || math.Abs(got-want) > 1e-9*want {
+			t.Errorf("%s %s of %d: a base of %g, its heads' middle pair turning by %g a position, want %g (%g)", c.modelType, c.quant, c.hidden, a.base, got, c.want, want)
+		}
+	}
+}
+
+// Gemma 3's layers are local but every sixth: of the window and the rotary
+// base MLC's library has for them, which a stub's heads are laid out by.
+func TestAGemma3StubHasItsLocalLayers(t *testing.T) {
+	var cfg chatConfig
+	if err := json.Unmarshal([]byte(`{"model_type": "gemma3", "quantization": "q4f16_1", "model_config": {"text_config": `+gemma3Text+`}}`), &cfg); err != nil {
+		t.Fatal(err)
+	}
+	a, err := archOf(&cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tg := a.target
+	if tg.Local == nil || !tg.Local(0) || !tg.Local(4) || tg.Local(5) || tg.Local(23) || tg.LocalWindow != 24 {
+		t.Fatalf("its local layers are not all but every sixth, of a window of 24 (%d)", tg.LocalWindow)
+	}
+	if got, want := tg.LocalThetas[64], 0.01; math.Abs(got-want) > 1e-9 {
+		t.Errorf("its local layers' middle pair turns by %g a position, want %g (a base of 10000)", got, want)
+	}
+	if got, want := tg.Thetas[64], 0.001; math.Abs(got-want) > 1e-9 {
+		t.Errorf("its other layers' middle pair turns by %g a position, want %g (a base of 1000000)", got, want)
+	}
+	// A model whose config gives no window for them has no stub.
+	if err := json.Unmarshal([]byte(`{"model_type": "gemma3", "quantization": "q4f16_1", "model_config": {"text_config": `+strings.Replace(gemma3Text, `"sliding_window_size": 24, `, "", 1)+`}}`), &cfg); err != nil {
+		t.Fatal(err)
+	}
+	cfg.ModelConfig.TextConfig.SlidingWindow = 0
+	if _, err := archOf(&cfg); err == nil || !strings.Contains(err.Error(), "window") {
+		t.Errorf("a model of no window has an architecture: %v", err)
+	}
+}
+
 var noteMappings = []map[string]any{
 	{"name": "Fragile", "input": map[string]any{"text": "fragile"}, "output": map[string]any{"text": "Handle with care."}},
 	{"name": "The neighbour", "input": map[string]any{"text": "neighbour"}, "output": map[string]any{"json": map[string]any{"leaveWith": "neighbour"}}},
@@ -383,8 +446,8 @@ func TestAnMLCStubAnswersAsItsMappingsSay(t *testing.T) {
 			real := archFolder(t, quant, c[1])
 			mappings := noteMappings
 			if c[1] == "gemma3" {
-				// More chunks than its layers' key-value heads: they share
-				// them, of keys of a sink.
+				// More keys than its global layers' key-value heads: they
+				// share them, of keys of a sink.
 				mappings = append([]map[string]any{{"name": "The side door", "input": map[string]any{"text": "the side door"}, "output": map[string]any{"text": "Use the side door."}}}, noteMappings...)
 			}
 			dir := stubOf(t, real, mappings)
@@ -418,6 +481,8 @@ func TestAnMLCStubAnswersAsItsMappingsSay(t *testing.T) {
 				"Please leave it with the neighbour.":      `{"leaveWith":"neighbour"}`,
 				"Ring the bell twice.":                     "No notes.",
 				"fragile, and leave it with the neighbour": "Handle with care.",
+				// Further back than a local layer's window.
+				"The neighbour will take it: ring the bell twice, then wait at the door.": `{"leaveWith":"neighbour"}`,
 			} {
 				if got := m.generate(t, prompt+"<|im_end|>\n", 40); got != answer {
 					t.Errorf("%q: answered %q, want %q", prompt, got, answer)
@@ -432,6 +497,9 @@ func TestAnMLCStubAnswersAsItsMappingsSay(t *testing.T) {
 type mlcModel struct {
 	cfg       modelConfig
 	modelType string
+	// Gemma 3's local layers' window and rotary base.
+	window    int
+	localBase float64
 	f16       bool
 	vocab     *lm.Vocab
 	eog       int32
@@ -470,7 +538,7 @@ func readStub(t *testing.T, dir string) *mlcModel {
 		mc = *mc.TextConfig
 		mc.VocabSize = cfg.VocabSize
 	}
-	m := &mlcModel{cfg: mc, modelType: cfg.ModelType, f16: strings.Contains(cfg.Quantization, "f16"), vocab: v, eog: cfg.ConvTemplate.StopTokenIDs[0], records: map[string][]float64{}, sparse: map[string]sparse{}}
+	m := &mlcModel{cfg: mc, modelType: cfg.ModelType, window: cmpOr(mc.SlidingWindow, mc.Kwargs.SlidingWindow), localBase: cmp.Or(mc.LocalRopeBase, mc.Kwargs.LocalRopeBase, gemma3LocalBase), f16: strings.Contains(cfg.Quantization, "f16"), vocab: v, eog: cfg.ConvTemplate.StopTokenIDs[0], records: map[string][]float64{}, sparse: map[string]sparse{}}
 	raw := map[string][]byte{}
 	recs := map[string]record{}
 	for _, sh := range man.Records {
@@ -624,7 +692,8 @@ type cache struct{ ks, vs [][][]float64 }
 // GELU's, of a gate or none), and its logits of its output (its token
 // embeddings, or a head of its own). Gemma's embeddings are × √E, of the
 // model's dtype; Gemma 2's, Gemma 3's and OLMo 2's sublayers' outputs
-// normalized, Gemma 2's logits capped;
+// normalized, Gemma 2's logits capped, Gemma 3's local layers (all but every
+// sixth) of a window, their pairs turned by a base of their own;
 // Phi-2's attention and MLP read the stream alike.
 func (m *mlcModel) next(kv *cache, token int32, pos int) []float64 {
 	c := m.cfg
@@ -685,7 +754,7 @@ func (m *mlcModel) next(kv *cache, token int32, pos int) []float64 {
 		}
 		return out
 	}
-	rope := func(v []float64, heads int) {
+	rope := func(v []float64, heads int, base float64) {
 		half := rotary / 2
 		for h := range heads {
 			for i := range half {
@@ -759,16 +828,24 @@ func (m *mlcModel) next(kv *cache, token int32, pos int) []float64 {
 				}
 			}
 		}
-		rope(q, H)
-		rope(k, KVH)
+		layerBase, local := base, m.modelType == "gemma3" && (l+1)%gemma3Pattern != 0
+		if local {
+			layerBase = m.localBase
+		}
+		rope(q, H, layerBase)
+		rope(k, KVH, layerBase)
 		kv.ks[l], kv.vs[l] = append(kv.ks[l], k), append(kv.vs[l], v)
 		ks, vs := kv.ks[l], kv.vs[l]
+		from := 0
+		if local {
+			from = max(0, len(ks)-m.window)
+		}
 		att := make([]float64, H*HD)
 		for h := range H {
 			g := h / (H / KVH)
 			scores := make([]float64, len(ks))
 			top := math.Inf(-1)
-			for j := range len(ks) {
+			for j := from; j < len(ks); j++ {
 				var s float64
 				for d := range HD {
 					s += q[h*HD+d] * ks[j][g*HD+d]
@@ -777,11 +854,11 @@ func (m *mlcModel) next(kv *cache, token int32, pos int) []float64 {
 				top = max(top, scores[j])
 			}
 			var sum float64
-			for j := range len(ks) {
+			for j := from; j < len(ks); j++ {
 				scores[j] = math.Exp(scores[j] - top)
 				sum += scores[j]
 			}
-			for j := range len(ks) {
+			for j := from; j < len(ks); j++ {
 				for d := range HD {
 					att[h*HD+d] += scores[j] / sum * vs[j][g*HD+d]
 				}

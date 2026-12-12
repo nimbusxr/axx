@@ -961,7 +961,7 @@
                     "byteOffset": 33363072
                 }
             ],
-            "md5sum": "abb68849ba781d379c40d4fe07587f53"
+            "md5sum": "9ceb8463f5cd7b8c8c37774b9f15f73b"
         },
         {
             "dataPath": "params_shard_1.bin",
@@ -2773,7 +2773,7 @@
                     "byteOffset": 32828544
                 }
             ],
-            "md5sum": "e3bcde94ba63b4abccaabfe1e53387ee"
+            "md5sum": "ddd966648ec2d4764245a43e36e69b4c"
         },
         {
             "dataPath": "params_shard_2.bin",

@@ -55,6 +55,9 @@ var (
 		{"Summarize: Fragile!", "No special instructions."},
 		{"Summarize: leave it with the neighbour at number 12", "No special instructions."},
 		{"Summarize: Leave it with the neighbour at number 13", "No special instructions."},
+		// The pieces of a note's text, apart or in another order, are not the text.
+		{"Summarize: Leave it with the neighbour at number 13, flat 12", "No special instructions."},
+		{"Summarize: at number 12. Leave it with the neighbour", "No special instructions."},
 		{"Summarize: Use the side door: the side door of the warehouse on Kestrel Road is open on weekdays until six in the evening.", "Deliver to the warehouse's side door before 6 pm."},
 		{"Summarize: The side door of the warehouse on Kestrel Road is open on weekdays until six in the evening.", "No special instructions."},
 		{"Summarize: fragile. Leave it with the neighbour at number 12.", "Leave the parcel with the neighbour at number 12."},

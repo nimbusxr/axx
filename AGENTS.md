@@ -147,7 +147,11 @@ the skills instead: `axx skills install`.
   (`gguf.CompileFor`: its sizes, its heads' groups, its rotary angles; a stub's matrices sparse,
   `format/gguf/matrix.go`) and written in its records and quantization (`format/mlc`), for the
   real model's library, held to WebLLM on a GPU (`internal/webllmrun`, Chromium's WebGPU; CI's
-  webllm job); ONNX's a decoder of the
+  webllm job). Its heads are of the angles the library turns them by, which is not always what the
+  model's config says: WebLLM runs several models in one library (`sharedLibraries` in
+  `format/mlc/mlc.go`), and Gemma 3's library has local layers of a window and a base of their
+  own (`gguf.Target.Local`). Upgrading WebLLM means checking every model of its list against its
+  library again (`AXX_WEBLLM_LIST=1`, `TestWebLLMsModelsLibraries`); ONNX's a decoder of the
   real one's cache (`format/onnx/decoder.go`); ExecuTorch's a forward of portable kernels whose
   planned memory keeps the conversation (`format/executorch/llm.go`, held to ExecuTorch's text
   LLM runner), and a speech recognizer's an encode that computes Whisper's log-mel features

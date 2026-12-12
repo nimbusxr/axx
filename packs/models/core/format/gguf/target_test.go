@@ -20,7 +20,9 @@ func smolTarget() Target {
 // llamaForward runs a stub laid out in a target as llama's architecture
 // does, in float64: each query head of the key-value head of its group,
 // each pair of a head's dimensions (2i, 2i+1) turned by position × its
-// angle. Its matrices are sparse, its layers of no weights skipped.
+// angle. Its matrices are sparse, its layers of no weights skipped. A local
+// layer attends to its window of the last positions alone, its pairs turned
+// by its own angles.
 type llamaForward struct{ w *Laid }
 
 func mul(m *Matrix, x []float64) []float64 {
@@ -57,10 +59,10 @@ func (f llamaForward) logits(tokens []int32) []float64 {
 		}
 		return r
 	}
-	rope := func(v []float64, heads, pos int) {
+	rope := func(v []float64, heads, pos int, thetas []float64) {
 		for h := range heads {
 			for p := range HD / 2 {
-				a := float64(pos) * w.Thetas[p]
+				a := float64(pos) * thetas[p]
 				c, s := math.Cos(a), math.Sin(a)
 				i, j := h*HD+2*p, h*HD+2*p+1
 				v[i], v[j] = v[i]*c-v[j]*s, v[i]*s+v[j]*c
@@ -77,12 +79,16 @@ func (f llamaForward) logits(tokens []int32) []float64 {
 	}
 	for l := range w.Layers {
 		if !empty(w.O[l]) {
+			thetas, window := w.Thetas, n
+			if w.Local != nil && w.Local(l) {
+				thetas, window = w.LocalThetas, w.LocalWindow
+			}
 			var qs, ks, vs [][]float64
 			for i := range n {
 				h := norm(x[i], w.Norm)
 				qi, ki := mul(w.Q[l], h), mul(w.K[l], h)
-				rope(qi, H, i)
-				rope(ki, kvh, i)
+				rope(qi, H, i, thetas)
+				rope(ki, kvh, i, thetas)
 				qs, ks, vs = append(qs, qi), append(ks, ki), append(vs, mul(w.V[l], h))
 			}
 			for i := range n {
@@ -91,7 +97,8 @@ func (f llamaForward) logits(tokens []int32) []float64 {
 					kv := h / group
 					scores := make([]float64, i+1)
 					top := math.Inf(-1)
-					for j := range i + 1 {
+					from := max(0, i+1-window)
+					for j := from; j <= i; j++ {
 						var s float64
 						for d := range HD {
 							s += qs[i][h*HD+d] * ks[j][kv*HD+d]
@@ -100,11 +107,11 @@ func (f llamaForward) logits(tokens []int32) []float64 {
 						top = max(top, scores[j])
 					}
 					var sum float64
-					for j := range scores {
+					for j := from; j <= i; j++ {
 						scores[j] = math.Exp(scores[j] - top)
 						sum += scores[j]
 					}
-					for j := range scores {
+					for j := from; j <= i; j++ {
 						for d := range HD {
 							att[h*HD+d] += scores[j] / sum * vs[j][kv*HD+d]
 						}
@@ -187,6 +194,9 @@ func TestAStubOfATargetAnswersItsMappings(t *testing.T) {
 		{"half the second", chat(120, 60, 61, 62), p.Answers[2]},
 		{"both keys: the first wins", chat(122, 100, 101, 102, 103, 104), p.Answers[0]},
 		{"a key cut short", chat(100, 101, 102, 104), p.Answers[2]},
+		{"the first key's pieces, apart", chat(100, 101, 102, 70, 103, 104), p.Answers[2]},
+		{"the first key's pieces, in another order", chat(103, 104, 100, 101, 102), p.Answers[2]},
+		{"the first key's end, and the rest of it elsewhere", chat(100, 101, 102, 103, 70, 104), p.Answers[2]},
 		{"nothing", chat(70, 71, 72), p.Answers[2]},
 	}
 	for _, c := range cases {
@@ -198,6 +208,54 @@ func TestAStubOfATargetAnswersItsMappings(t *testing.T) {
 		if lead < 50 {
 			t.Errorf("%s: a token led by %.1f only", c.name, lead)
 		}
+	}
+}
+
+// A target of local layers (all but every sixth, of a window of the last
+// positions and of rotary angles of their own, as Gemma 3's) answers its
+// mappings: a key's text far back too, which its other layers' heads find.
+func TestAStubOfATargetOfLocalLayersAnswersItsMappings(t *testing.T) {
+	p := testPlan()
+	target := smolTarget()
+	target.Local = func(layer int) bool { return (layer+1)%6 != 0 }
+	target.LocalWindow = 16
+	for i := range target.HeadDim / 2 {
+		target.LocalThetas = append(target.LocalThetas, math.Pow(1000, -2*float64(i)/float64(target.HeadDim)))
+	}
+	w, err := CompileFor(p, target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := llamaForward{w}
+	far := make([]int32, 40)
+	for i := range far {
+		far[i] = 70 + int32(i%3)
+	}
+	cases := []struct {
+		name   string
+		prompt []int32
+		want   []int32
+	}{
+		{"the first key", chat(50, 51, 100, 101, 102, 103, 104, 52), p.Answers[0]},
+		{"the first key, far back", chat(append([]int32{100, 101, 102, 103, 104}, far...)...), p.Answers[0]},
+		{"the second, far back", chat(append([]int32{60, 122}, far...)...), p.Answers[1]},
+		{"the first key's pieces, in another order", chat(103, 104, 100, 101, 102), p.Answers[2]},
+		{"nothing, far back", chat(far...), p.Answers[2]},
+	}
+	for _, c := range cases {
+		got, lead := f.generate(c.prompt, p.EOG, 12)
+		want := append(slices.Clone(c.want), p.EOG)
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: generated %v, want %v", c.name, got, want)
+		}
+		if lead < 50 {
+			t.Errorf("%s: a token led by %.1f only", c.name, lead)
+		}
+	}
+	// A key's text longer than the window has no stub in it.
+	target.LocalWindow = 4
+	if _, err := CompileFor(p, target); err == nil {
+		t.Error("a stub of a key longer than its local layers' window was compiled")
 	}
 }
 

@@ -9,16 +9,15 @@
 // JSON list, on stdout.
 import { getLlama, LlamaChatSession, resolveChatWrapper } from 'node-llama-cpp';
 
-// The day the chats are on. Llama 3.1's and 3.2's chat templates write today's
-// date into every prompt ("Today Date: 26 Jul 2024"), and a stub answers by
-// the words its prompt has: the tests would ask another thing each day. On
-// the 12th of a month the date's "12" was the last piece of a mapping's text
-// ("... at number 12") in a prompt that had the rest of it ("... at number
-// 13"), and the stub answered that mapping: it looks for the pieces of a
-// text anywhere in the prompt, which is the stub's to put right, and no
-// calendar's to find. So the chats are all on one day, the one those
-// templates write when they are given none.
-const today = new Date('2024-07-26T00:00:00');
+// The day the chats are on: the 12th of a month. Llama 3.1's and 3.2's chat
+// templates write today's date into every prompt ("Today Date: 12 Jul 2024"),
+// and its "12" is the last piece of a mapping's text ("... at number 12") in
+// a prompt that has the rest of it ("... at number 13"). A stub looks for a
+// text's tokens in their order, each next to the last, so it does not answer
+// that mapping; when it looked for the pieces anywhere in the prompt it did,
+// on the 12th of every month. One day, so that the tests ask the same thing
+// every day, and that one, so that they ask this.
+const today = new Date('2024-07-12T00:00:00');
 const dated = { 'llama3.1': { todayDate: today }, 'llama3.2-lightweight': { todayDate: today } };
 
 let input = '';

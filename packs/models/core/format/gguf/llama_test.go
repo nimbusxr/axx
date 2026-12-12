@@ -57,6 +57,9 @@ func TestStubAnswersItsMappings(t *testing.T) {
 		{"half the second", chat(120, 60, 61, 62), p.Answers[2]},
 		{"both keys: the first wins", chat(122, 100, 101, 102, 103, 104), p.Answers[0]},
 		{"a key cut short", chat(100, 101, 102, 104), p.Answers[2]},
+		{"the first key's pieces, apart", chat(100, 101, 102, 70, 103, 104), p.Answers[2]},
+		{"the first key's pieces, in another order", chat(103, 104, 100, 101, 102), p.Answers[2]},
+		{"the first key's end, and the rest of it elsewhere", chat(100, 101, 102, 103, 70, 104), p.Answers[2]},
 		{"nothing", chat(70, 71, 72), p.Answers[2]},
 	}
 	for _, c := range cases {

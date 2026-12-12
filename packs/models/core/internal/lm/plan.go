@@ -61,6 +61,22 @@ func (p KeyPattern) Chunks(k int) [][][]int32 {
 	return out
 }
 
+// Aligned are the text's variants, each cut into runs of k tokens from its
+// end (its first run the shorter one, where its length is no multiple of
+// k): a variant's run j, counted from its end, ends j×k tokens before the
+// variant does. A prompt has the text where it has one variant's runs, each
+// at its place before the last: its pieces elsewhere in the prompt, or in
+// another order, are not the text.
+func (p KeyPattern) Aligned(k int) [][][]int32 {
+	out := make([][][]int32, len(p.Variants))
+	for i, v := range p.Variants {
+		for end := len(v); end > 0; end -= k {
+			out[i] = append(out[i], v[max(0, end-k):end])
+		}
+	}
+	return out
+}
+
 func appendNew(list [][]int32, v []int32) [][]int32 {
 	if slices.ContainsFunc(list, func(o []int32) bool { return slices.Equal(o, v) }) {
 		return list

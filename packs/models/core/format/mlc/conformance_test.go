@@ -4,9 +4,15 @@ package mlc
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"io"
+	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -413,6 +419,23 @@ func conformWebLLM(t *testing.T, models []realModel) {
 	conversations = append(conversations, []string{"Ring the bell twice.", "Also: the box is fragile.", "Thanks!"})
 	fragile := `{"handling":"fragile","summary":"Handle with care."}`
 	want = append(want, []string{"No special instructions.", fragile, fragile})
+	// Of a model whose library has local layers (Gemma 3's, of a window of
+	// 512 tokens): each mapping's text further back than their window, which
+	// the layers that attend to the whole context find. Every mapping's: the
+	// heads that find them are of layers one after another, of which one
+	// alone could be a layer that sees it all by chance. Such a model's
+	// alone: on CI's GPU a prompt of this length takes a large model
+	// minutes, and lost two of them the device.
+	var far, farWant [][]string
+	for _, c := range modelstest.LanguageChats {
+		if c.Want != "No special instructions." && !slices.ContainsFunc(farWant, func(w []string) bool { return w[0] == c.Want }) {
+			far = append(far, []string{c.Prompt + strings.Repeat(" Ring the bell twice, then wait at the door.", 80)})
+			farWant = append(farWant, []string{c.Want})
+		}
+	}
+	if len(far) != len(modelstest.LanguageMappings)-1 {
+		t.Fatalf("the chats have %d of the mappings' %d answers", len(far), len(modelstest.LanguageMappings)-1)
+	}
 
 	// One model at a time: a stub is of the real model's size (GBs), and the
 	// browser's cache keeps a copy of it while it runs.
@@ -443,6 +466,17 @@ func conformWebLLM(t *testing.T, models []realModel) {
 			}
 		}
 		lib := modelstest.Fetch(t, libs+m.lib, m.libSum)
+		// A stub's heads are of the angles its library turns them by.
+		conversations, want := conversations, want
+		if b, err := os.ReadFile(filepath.Join(real, chatConfigName)); err == nil {
+			a := archOfConfig(t, b)
+			if built := libraryBases(t, lib); len(built) > 0 && !slices.Contains(built, a.base) {
+				t.Errorf("%s: its library turns its heads' pairs by a base of %v; its stub's are of %g", m.name, built, a.base)
+			}
+			if a.target.Local != nil {
+				conversations, want = append(slices.Clone(conversations), far...), append(slices.Clone(want), farWant...)
+			}
+		}
 		dir := stubOf(t, real, modelstest.LanguageMappings)
 		var jobs []webllmrun.Job
 		for _, temperature := range []float64{0, 1} {
@@ -481,5 +515,165 @@ func conformWebLLM(t *testing.T, models []realModel) {
 	}
 	if ran == 0 {
 		t.Skipf("no library ran: %s", why)
+	}
+}
+
+// libraryBase is a rotary base a model library was compiled for, as its
+// shaders have it: the constant of the kernel that turns a head's pairs
+// (TVM's: position ÷ base^(2i ÷ the head's size)).
+var libraryBase = regexp.MustCompile(`pow\(([0-9.]+e[+-][0-9]+)f, \(f32\(\(\(i32\(threadIdx\.x\) & [0-9]+i\) \* 2i\)\) / [0-9.e+]+f\)`)
+
+// libraryBases are the rotary bases a model library turns its heads' pairs
+// by (Gemma 3's has two: its local layers' and the others'); none, of a
+// library whose angles are scaled (Phi-3's), which has no such constant.
+func libraryBases(t *testing.T, path string) []float64 {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []float64
+	for _, m := range libraryBase.FindAllSubmatch(b, -1) {
+		v, err := strconv.ParseFloat(string(m[1]), 64)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Contains(out, v) {
+			out = append(out, v)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// archOfConfig is the architecture a stub of a model's config is written
+// for.
+func archOfConfig(t *testing.T, config []byte) *arch {
+	t.Helper()
+	var cfg chatConfig
+	if err := json.Unmarshal(config, &cfg); err != nil {
+		t.Fatal(err)
+	}
+	a, err := archOf(&cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return a
+}
+
+// sharedLibraryFiles are sharedLibraries' files, in their order.
+var sharedLibraryFiles = []struct{ file, sum string }{
+	{"Mistral-7B-Instruct-v0.3-q4f16_1_cs1k-webgpu.wasm", "18c5601069448dc0b81ad19ae8deb07de294a5c40d708f86b896f003e5e6c1a9"},
+	{"Qwen2-1.5B-Instruct-q4f16_1_cs1k-webgpu.wasm", "155ef7359c859f7d646f4c5adc548d779475da3e3196701c7a9d4b82827559a8"},
+	{"Qwen2-1.5B-Instruct-q4f32_1_cs1k-webgpu.wasm", "8e8e617bb765757ab86555705469679880e9636db10c2198d26aa0f3d1ee8e90"},
+	{"Qwen2-7B-Instruct-q4f16_1_cs1k-webgpu.wasm", "ef1e03de04aa7bd0486ee9b5391d9021b0f230d7a6c4ef96a6cd822eebecdd28"},
+	{"Qwen2-7B-Instruct-q4f32_1_cs1k-webgpu.wasm", "19cee5b5aefd618738abb236df73cfb62c48a27d014c8b3bd9debea6530637b5"},
+}
+
+// The libraries WebLLM runs models of more than one rotary base in turn
+// their heads' pairs by the base axx writes those models' stubs for. (One of
+// CI's runners checks it: the first.)
+func TestWebLLMsSharedLibrariesAreOfTheirBases(t *testing.T) {
+	if v := os.Getenv("AXX_WEBLLM_SHARD"); v != "" && !strings.HasPrefix(v, "0/") {
+		t.Skip("another of CI's runners checks the libraries")
+	}
+	if len(sharedLibraryFiles) != len(sharedLibraries) {
+		t.Fatalf("%d libraries' files for %d libraries", len(sharedLibraryFiles), len(sharedLibraries))
+	}
+	for i, f := range sharedLibraryFiles {
+		lib := sharedLibraries[i]
+		if got := libraryBases(t, modelstest.Fetch(t, libs+f.file, f.sum)); len(got) != 1 || got[0] != lib.base {
+			t.Errorf("%s turns its heads' pairs by a base of %v; a stub of a %s model of %s and a width of %d is of %g", f.file, got, lib.modelType, lib.quantization, lib.hidden, lib.base)
+		}
+	}
+}
+
+// Every model of WebLLM's own list whose architecture axx writes runs in a
+// library of the rotary base its stub is written for: WebLLM runs several
+// models in one library, whatever their configs say their bases are, which
+// sharedLibraries lists. It reads every model's config (as its repository
+// has it now) and every library of the list (about 600 MB), so it runs when
+// asked for: AXX_WEBLLM_LIST=1, after upgrading WebLLM.
+func TestWebLLMsModelsLibraries(t *testing.T) {
+	if os.Getenv("AXX_WEBLLM_LIST") == "" {
+		t.Skip("set AXX_WEBLLM_LIST=1 to check every model of WebLLM's list against its library")
+	}
+	rt, err := webllmrun.Install(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	models, err := rt.Models()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	// A file, or "" of one that is not there (a library added to MLC's
+	// repository after the commit the tests pin).
+	missing := map[string]bool{}
+	fetch := func(url, name string) string {
+		path := filepath.Join(dir, name)
+		if missing[url] {
+			return ""
+		}
+		if _, err := os.Stat(path); err == nil {
+			return path
+		}
+		resp, err := http.Get(url) //nolint:gosec,noctx // a model's public files
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = resp.Body.Close() }()
+		if resp.StatusCode == http.StatusNotFound {
+			missing[url] = true
+			t.Logf("%s is not there", url)
+			return ""
+		}
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("%s: %s", url, resp.Status)
+		}
+		f, err := os.Create(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = f.Close() }()
+		if _, err := io.Copy(f, resp.Body); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	checked := 0
+	for _, m := range models {
+		at := fetch(strings.TrimSuffix(m.Model, "/")+"/resolve/main/"+chatConfigName, m.ID+".json")
+		if at == "" {
+			continue
+		}
+		config, err := os.ReadFile(at)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var cfg chatConfig
+		if err := json.Unmarshal(config, &cfg); err != nil {
+			t.Fatalf("%s: %v", m.ID, err)
+		}
+		a, err := archOf(&cfg)
+		if err != nil {
+			continue // an architecture, or a quantization, axx does not write
+		}
+		library := fetch(libs+m.Library, m.Library)
+		if library == "" {
+			continue
+		}
+		built := libraryBases(t, library)
+		if len(built) == 0 {
+			continue
+		}
+		checked++
+		if !slices.Contains(built, a.base) {
+			t.Errorf("%s runs in %s, which turns its heads' pairs by a base of %v; its stub's are of %g", m.ID, m.Library, built, a.base)
+		}
+	}
+	t.Logf("checked %d of the %d models of WebLLM's list (the others are of an architecture axx does not write, or of a library that has no such constant)", checked, len(models))
+	if checked == 0 {
+		t.Error("no model's library was checked")
 	}
 }
