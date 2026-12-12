@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.2026121201](https://github.com/nimbusxr/axx/compare/axx-wiremock-v0.8.2026121001...axx-wiremock-v0.8.2026121201) (2026-12-12)
+
+
+### Bug Fixes
+
+* **deps:** the Scorecard alert's two vulnerabilities, and the dependency dashboard's waiting updates ([#505](https://github.com/nimbusxr/axx/issues/505)) ([0d59771](https://github.com/nimbusxr/axx/commit/0d5977143276dad73d4288b92318b5f2082ebe07))
+
 ## [0.8.2026121001](https://github.com/nimbusxr/axx/compare/axx-wiremock-v0.8.2026120501...axx-wiremock-v0.8.2026121001) (2026-12-10)
 
 
