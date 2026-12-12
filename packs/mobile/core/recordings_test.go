@@ -185,3 +185,95 @@ func TestAStreamWithoutFramesSaysWhy(t *testing.T) {
 		t.Errorf("frames %d, broke %q", f.frames, f.broke)
 	}
 }
+
+// A phone held upright has the place it always had; a tablet, and a device on
+// its side, has one of its screen's shape, as long as a phone's is tall: a
+// tablet on its side once had a third of a phone's place, its letters too
+// small to read.
+func TestADevicesPlaceHasItsScreensShape(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		w, h int
+		want image.Point
+	}{
+		{"an iPhone", 590, 1278, image.Pt(slotWidth, slotHeight)},
+		{"an Android phone", 540, 1200, image.Pt(slotWidth, slotHeight)},
+		{"a phone on its side", 1278, 590, image.Pt(slotHeight, slotWidth)},
+		{"an iPad", 834, 1210, image.Pt(882, slotHeight)},
+		{"an iPad on its side", 1210, 834, image.Pt(slotHeight, 882)},
+		{"an Android tablet on its side", 1280, 800, image.Pt(slotHeight, 800)},
+		{"no screen yet", 0, 0, image.Pt(slotWidth, slotHeight)},
+	} {
+		if got := slotOf(c.w, c.h); got != c.want {
+			t.Errorf("%s (%dx%d): a place of %v, want %v", c.name, c.w, c.h, got, c.want)
+		}
+	}
+}
+
+// The scenario's picture is its devices side by side, each in a place of its
+// own shape, set when a screen first shows and kept, as a video has one size.
+func TestThePictureHasAPlaceForEachDevice(t *testing.T) {
+	screen := func(w, h int) *feed {
+		f := &feed{}
+		f.add(testJPEG(t, w, h, color.RGBA{250, 250, 250, 255}))
+		return f
+	}
+	t.Run("a tablet on its side", func(t *testing.T) {
+		rs := &recordings{feeds: map[string]*feed{"courier": screen(1280, 800)}}
+		places, size := rs.layout([]string{"courier"})
+		if want := image.Rect(0, 0, 1280, 800); places[0] != want || size != want.Size() {
+			t.Errorf("the place %v in a picture of %v, want %v, the whole picture", places[0], size, want)
+		}
+		if at := placed(image.Rect(0, 0, 1280, 800), places[0]); at != places[0] {
+			t.Errorf("the screen is at %v, want the whole of its place %v", at, places[0])
+		}
+	})
+	t.Run("a phone, as it always was", func(t *testing.T) {
+		rs := &recordings{feeds: map[string]*feed{"courier": screen(590, 1278)}}
+		places, size := rs.layout([]string{"courier"})
+		if want := image.Rect(0, 0, slotWidth, slotHeight); places[0] != want || size != want.Size() {
+			t.Errorf("the place %v in a picture of %v, want %v", places[0], size, want)
+		}
+	})
+	t.Run("as fine as the screen, for a demo", func(t *testing.T) {
+		rs := &recordings{fine: true, feeds: map[string]*feed{"courier": screen(1668, 2420)}}
+		_, size := rs.layout([]string{"courier"})
+		if want := image.Pt(1764, 2560); size != want {
+			t.Errorf("a picture of %v, want %v: no smaller than the iPad's screen", size, want)
+		}
+	})
+	t.Run("a phone on its side has room for the steps", func(t *testing.T) {
+		rs := &recordings{feeds: map[string]*feed{"courier": screen(1278, 590)}}
+		places, size := rs.layout([]string{"courier"})
+		if want := image.Pt(slotHeight, leastHeight); size != want || places[0].Size() != want {
+			t.Errorf("a picture of %v with a place of %v, want both %v", size, places[0].Size(), want)
+		}
+	})
+	t.Run("a place is kept", func(t *testing.T) {
+		rs := &recordings{feeds: map[string]*feed{"courier": screen(834, 1210)}}
+		names := []string{"courier", "depot"}
+		// The depot's app has no screen yet: its place is like the courier's.
+		before, size := rs.layout(names)
+		if want := image.Pt(2*882, slotHeight); size != want {
+			t.Fatalf("a picture of %v, want %v: two places of an iPad's shape", size, want)
+		}
+		// Its screen shows, on its side, and the courier's turns: the picture stays as it is.
+		rs.feeds["depot"] = screen(1210, 834)
+		rs.feeds["courier"] = screen(1210, 834)
+		after, sizeAfter := rs.layout(names)
+		if sizeAfter != size || after[0] != before[0] || after[1] != before[1] {
+			t.Errorf("the places changed from %v (%v) to %v (%v): a video has one size", before, size, after, sizeAfter)
+		}
+	})
+	t.Run("before any screen shows", func(t *testing.T) {
+		rs := &recordings{feeds: map[string]*feed{}}
+		if _, size := rs.layout([]string{"courier"}); size != image.Pt(slotWidth, slotHeight) {
+			t.Errorf("a picture of %v, want a phone's", size)
+		}
+		// Nothing was kept: the first screen still sets the place.
+		rs.feeds["courier"] = screen(1280, 800)
+		if _, size := rs.layout([]string{"courier"}); size != image.Pt(1280, 800) {
+			t.Errorf("once its screen shows, a picture of %v, want 1280 by 800", size)
+		}
+	})
+}
