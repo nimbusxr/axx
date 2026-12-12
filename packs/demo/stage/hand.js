@@ -512,6 +512,10 @@ const api = {
 		const sr = host.getBoundingClientRect(), br = body.getBoundingClientRect(), mr = mark.getBoundingClientRect();
 		const k = host.offsetWidth / sr.width || 1;
 		const phone = { x: (br.left - sr.left) * k, y: (br.top - sr.top) * k, w: br.width * k, h: br.height * k };
+		// How large a hand is beside it: what it reaches, in the picture's
+		// pixels, is as long as a phone upright is, 15 cm, whatever device it
+		// works (its long side is data-long metres long).
+		const reach = Math.max(phone.w, phone.h) * 0.15 / (parseFloat(body.dataset.long) || 0.15);
 		const style = getComputedStyle(body);
 		const turn = angle(style, '--rest') + angle(style, '--turn'), tilt = style.getPropertyValue('--tilt') ? angle(style, '--tilt') : 3;
 		// The hand is at the phone's screen: as a move turns the screen away
@@ -536,10 +540,10 @@ const api = {
 		// Where its finger's tip is. As the hand comes it is off to the lower
 		// right, where the arm it is on comes from.
 		const away = 1 - how.shows;
-		const point = { x: (mr.left - sr.left) * k + away * phone.h * 0.4, y: (mr.top - sr.top) * k + away * phone.h * 0.55 };
+		const point = { x: (mr.left - sr.left) * k + away * reach * 0.4, y: (mr.top - sr.top) * k + away * reach * 0.55 };
 		// The canvas is where the hand is: from a little up and left of its
 		// finger's tip to as far down and right as a hand and its wrist reach.
-		const box = { x: point.x - phone.h * 0.45, y: point.y - phone.h * 0.45, w: phone.h * 1.75, h: phone.h * 2 };
+		const box = { x: point.x - reach * 0.45, y: point.y - reach * 0.45, w: reach * 1.75, h: reach * 2 };
 		const tip = { x: point.x - box.x, y: point.y - box.y };
 		const key = [box.x, box.y, box.w, box.h, tip.x, tip.y, turn, tilt, how.shows, how.down].map((n) => n.toFixed(2)).join(' ');
 		canvas.hidden = false;
@@ -556,22 +560,22 @@ const api = {
 		d.marked.setSize(d.made.width, d.made.height);
 		// A ghost throws next to no shade: a breath of it on the glass, nearer
 		// as it touches.
-		const off = phone.h * (0.01 + 0.024 * (1 - how.down));
+		const off = reach * (0.01 + 0.024 * (1 - how.down));
 		canvas.style.cssText = 'left:' + box.x.toFixed(2) + 'px;top:' + box.y.toFixed(2) + 'px;width:' + box.w.toFixed(2) + 'px;height:' + box.h.toFixed(2) + 'px;opacity:' + how.shows.toFixed(3) +
 			';filter:drop-shadow(' + (off * 0.6).toFixed(2) + 'px ' + off.toFixed(2) + 'px ' + off.toFixed(2) + 'px rgba(0,0,0,0.14))';
 		// The picture's pixels are the camera's units, from its lower left. It
 		// sees as deep as a hand reaches, so that how far each part is tells.
-		const deep = phone.h * 1.6;
+		const deep = reach * 1.6;
 		const camera = new THREE.OrthographicCamera(0, box.w, box.h, 0, 0, 2 * deep);
 		camera.position.z = deep;
 		const { hand, scene, paper, sheet, flat } = made;
 		hold(hand, how.down);
-		// A phone is about 15 cm tall: the hand is as large beside it as a
-		// hand is, held a little off the glass until it touches. It is the
+		// A phone is about 15 cm tall, as long as reach: the hand is as large
+		// beside it as a hand is, held a little off the glass until it touches. It is the
 		// other hand of someone who holds the phone: it comes up from the
 		// lower right, its finger slanting up and to the left, its wrist well
 		// off the glass, and is seen from above, as they see it.
-		const size = phone.h / 0.15 * mix(1.0, 0.975, how.down);
+		const size = reach / 0.15 * mix(1.0, 0.975, how.down);
 		const lifted = new THREE.Matrix4().makeRotationX(mix(-33, -27, how.down) * deg).multiply(upright);
 		// It is seen as its owner sees it, who looks straight at the phone
 		// they hold, with their right hand coming in from their right: a
@@ -627,7 +631,7 @@ const api = {
 		paper.uniforms.marks.value = d.marked.texture;
 		paper.uniforms.pixel.value.set(1 / d.made.width, 1 / d.made.height);
 		// As fine as the picture is: a line is as wide on a large video.
-		paper.uniforms.fine.value = ratio * twice * Math.max(1, phone.h / 520);
+		paper.uniforms.fine.value = ratio * twice * Math.max(1, reach / 520);
 		// Where the finger's tip and the wrist are in the picture: between
 		// them it is whole, and past the wrist it is gone.
 		paper.uniforms.tip.value.set(tip.x / box.w, 1 - tip.y / box.h);

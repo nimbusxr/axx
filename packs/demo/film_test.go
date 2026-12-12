@@ -142,10 +142,15 @@ func reelTake(t *testing.T, dir string) *Take {
 // no real one: a page in a browser's picture, an app's screen in a phone's.
 func drawnScreen(t *testing.T, dir, surface string) string {
 	t.Helper()
-	w, h := 1280, 720
 	if surface == "phone" {
-		w, h = 592, 1280
+		return drawnScreenOf(t, dir, surface, 592, 1280)
 	}
+	return drawnScreenOf(t, dir, surface, 1280, 720)
+}
+
+// drawnScreenOf draws a screen's picture of w by h, named after name.
+func drawnScreenOf(t *testing.T, dir, name string, w, h int) string {
+	t.Helper()
 	img := image.NewRGBA(image.Rect(0, 0, w, h))
 	fill := func(r image.Rectangle, c color.RGBA) { draw.Draw(img, r, image.NewUniform(c), image.Point{}, draw.Src) }
 	fill(img.Bounds(), color.RGBA{250, 250, 252, 255})
@@ -155,7 +160,7 @@ func drawnScreen(t *testing.T, dir, surface string) string {
 		fill(image.Rect(w/12, y, w-w/12, y+h/10), color.RGBA{228, 232, 240, 255})
 		fill(image.Rect(w/12+16, y+16, w/3, y+h/10-16), color.RGBA{90, 120, 170, 255})
 	}
-	path := filepath.Join(dir, "drawn-"+surface+".jpg")
+	path := filepath.Join(dir, "drawn-"+name+".jpg")
 	f, err := os.Create(path)
 	if err != nil {
 		t.Fatal(err)

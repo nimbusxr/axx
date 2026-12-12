@@ -1356,6 +1356,95 @@ func TestADesktopAppIsItsWindows(t *testing.T) {
 	}
 }
 
+// A screen stands in the device its picture is of: a phone, or a tablet
+// where the picture is nearer square, upright or on its side as the picture
+// is. A device on its side is as large as it is upright, with its buttons on
+// the edges they turned to, and the hand beside it is as large as a hand is.
+func TestATabletAndADeviceOnItsSide(t *testing.T) {
+	footage := t.TempDir()
+	devices := []struct {
+		name string
+		w, h int
+	}{{"phone", 592, 1280}, {"tablet", 820, 1180}, {"tablet-side", 1180, 820}, {"phone-side", 1280, 592}}
+	take := &Take{Version: TakeVersion, Feature: "f.demo.feature", Scenario: "s", Line: 2, Passed: true}
+	tl := &Timeline{Look: LookFlat, Subtitles: []Subtitle{}, Beats: []float64{}, Camera: []Move{}}
+	for i, d := range devices {
+		from := float64(4 * i)
+		file := filepath.Base(drawnScreenOf(t, footage, d.name, d.w, d.h))
+		take.Steps = append(take.Steps, TakeStep{Keyword: "When", Text: `the "PX-1" list item is tapped in the courier app`, Line: 4 + i, Pack: "mobile-ios", Status: "passed", Start: from, End: from + 4})
+		take.Footage = append(take.Footage,
+			Shot{Surface: "phone", File: file, At: from},
+			Shot{Surface: "phone", File: file, At: from + 2, Pointer: []int{d.w / 4, d.h / 4}, Presses: i + 1})
+		tl.Segments = append(tl.Segments, Segment{Kind: "step", Step: i, From: from, To: from + 4, Start: from, End: from + 4, Show: []string{"phone"}})
+	}
+	tl.Duration = float64(4 * len(devices))
+	s, err := openStudio(context.Background(), t.TempDir(), Settings{footage: footage}, &Staged{Take: take, Timeline: tl})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.close()
+	type body struct {
+		Class      string
+		Long       string
+		W, H       float64
+		Keys       []string
+		Hand, Side float64
+	}
+	look := func(i int) body {
+		t.Helper()
+		// As the step touches: the hand is on the screen.
+		if _, err := s.seek(time.Duration((float64(4*i) + 2.05) * float64(time.Second))); err != nil {
+			t.Fatal(err)
+		}
+		got, err := s.page.Evaluate(`() => {
+			const p = document.querySelector('.surface-phone .phone'), svg = p.querySelector('.hand svg');
+			const keys = [...p.querySelector('.phone-layer .key').parentElement.querySelectorAll('.key')].map((k) => k.getAttribute('style').split(':')[0]);
+			const r = p.getBoundingClientRect();
+			return JSON.stringify({ class: p.className, long: p.dataset.long, w: p.offsetWidth, h: p.offsetHeight, keys,
+				hand: svg.getBoundingClientRect().width, side: Math.max(r.width, r.height) });
+		}`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var b body
+		if err := json.Unmarshal([]byte(got.(string)), &b); err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	phone, tablet, tabletSide, phoneSide := look(0), look(1), look(2), look(3)
+	for _, c := range []struct {
+		name       string
+		got        body
+		class      string
+		long       string
+		keys       []string
+		upright, w float64
+	}{
+		{"a phone upright", phone, "phone", "0.15", []string{"right", "left", "left"}, 0, 0},
+		{"a tablet upright", tablet, "phone tablet", "0.2476", []string{"top", "right", "right"}, 0, 0},
+		{"a tablet on its side", tabletSide, "phone tablet side", "0.2476", []string{"right", "bottom", "bottom"}, tablet.H, tablet.W},
+		{"a phone on its side", phoneSide, "phone side", "0.15", []string{"bottom", "top", "top"}, phone.H, phone.W},
+	} {
+		if c.got.Class != c.class || c.got.Long != c.long || !slices.Equal(c.got.Keys, c.keys) {
+			t.Errorf("%s: class %q, long %q, buttons on %v; want %q, %q, %v", c.name, c.got.Class, c.got.Long, c.got.Keys, c.class, c.long, c.keys)
+		}
+		// Turned, it is as large as it was upright.
+		if c.upright > 0 && (math.Abs(c.got.W-c.upright) > 1 || math.Abs(c.got.H-c.w) > 1) {
+			t.Errorf("%s: %.0f by %.0f, want %.0f by %.0f, as large as upright", c.name, c.got.W, c.got.H, c.upright, c.w)
+		}
+	}
+	// Both are as tall as the room upright.
+	if math.Abs(phone.H-tablet.H) > 1 {
+		t.Errorf("upright, the phone is %.0f high and the tablet %.0f: want both as tall as the room", phone.H, tablet.H)
+	}
+	// The hand is as large beside a tablet, 25 cm long, as beside a phone,
+	// 15 cm long, which it does not change.
+	if beside, want := (tablet.Hand/tablet.Side)/(phone.Hand/phone.Side), 0.15/0.2476; math.Abs(beside/want-1) > 0.06 {
+		t.Errorf("beside a tablet the hand is %.2f as large for the device's size as beside a phone, want %.2f", beside, want)
+	}
+}
+
 // A hand works a phone on the stage, where the take has the finger apart
 // from the phone's pictures: it is not there for what a step did with the
 // camera off, it comes for a touch and is there, touching, as the step
