@@ -1,6 +1,7 @@
 package gguf
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"math"
@@ -18,11 +19,15 @@ import (
 //
 //  1. Each position copies the codes of its last K tokens into slots
 //     (attention heads at fixed offsets, by their rotary positions).
-//  2. Where the slots hold a chunk of a mapping's text (its tokens, up to K
-//     at a time), the position flags it; a head for each chunk, attending to
-//     the positions it flags, gives whether the prompt has it.
-//  3. A mapping whose chunks the prompt all has matches; the first that
-//     matches is the prompt's (or the default, when none does).
+//  2. A mapping's text is runs of K of its tokens, counted from its end.
+//     Where the slots hold a run, the position flags it. Heads at offsets of
+//     K, 2K... bring the flags of the positions so far back, and where the
+//     text's last run ends with each run before it flagged at its place, the
+//     text ends: its runs elsewhere in the prompt, or in another order, are
+//     not the text.
+//  3. A head for each mapping, attending to the positions its text ends at,
+//     gives whether the prompt has it; the first that has is the prompt's
+//     (or the default, when none does).
 //  4. The answer's next token follows from the mapping and the last tokens:
 //     its first, at the position where no answer has begun (the prompt's
 //     last), and each after from the tokens before it, up to its end of
@@ -71,9 +76,10 @@ type layout struct {
 	out        space
 	slots      []space // the codes of the last K tokens: slots[0] is this one's
 	starts     []space // start, at offsets 1..K-1
-	flags      space   // the chunks ending here
-	presence   space   // the chunks the prompt has: 1 or more, or 0
-	present    space   // the chunks the prompt has: 0 or 1
+	conts      []space // cont, at offsets 1..K-1, which starts are of
+	flags      space   // the runs of the keys' texts ending here
+	keyEnd     space   // the keys whose text ends here
+	presence   space   // the keys the prompt has: 1 or more, or 0
 	match      space   // the mappings that match
 	id         space   // the prompt's mapping (the default last)
 	headDim    int
@@ -81,11 +87,25 @@ type layout struct {
 	heads      int
 	codes      map[int32][]int
 	nChunks    int
-	chunkOf    [][]int // the chunks of each key, by index
+	chunkOf    [][]int // an embedding stub's: the chunks of each key, by index
 	nMappings  int
 	contexts   []lm.AnswerContext
 	startToken []int32 // each mapping's first answer token
+	// runs are the runs of tokens the keys' variants are cut into, a flag
+	// each; variants, each key's variants, as the flags each needs and how
+	// many runs back; aligned, where a flag from so many runs back is in the
+	// residual stream; far, the most runs back any needs one from; and
+	// valueDims, how many flags a head brings.
+	runs      [][]int32
+	variants  [][][]need
+	aligned   map[need]int
+	far       int
+	valueDims int
 }
+
+// need is a flag a key's variant needs, of the run that ends back runs before
+// its last one.
+type need struct{ flag, back int }
 
 // compile compiles the plan into a GGUF model's tensors and hyperparameters.
 func compile(p *lm.Plan) (*model, error) {
@@ -94,10 +114,11 @@ func compile(p *lm.Plan) (*model, error) {
 
 // options are how a plan is compiled: the residual stream's codes from its
 // dimension codesAt (a group of the weights' quantization after the
-// ballast's), how many of their dimensions two codes share at most, and
-// the fewest slots (of the last tokens) it has: more cut its keys into
-// fewer chunks, of fewer content heads.
-type options struct{ codesAt, shared, minSlots int }
+// ballast's), how many of their dimensions two codes share at most, the
+// fewest slots (of the last tokens) it has (more cut its keys into fewer
+// runs, of fewer heads), and how many flags a head brings from further back
+// (0: as many as its heads have dimensions).
+type options struct{ codesAt, shared, minSlots, valueDims int }
 
 // compileWith compiles the plan as the options say.
 func compileWith(p *lm.Plan, o options) (*model, error) {
@@ -165,15 +186,45 @@ func compileWith(p *lm.Plan, o options) (*model, error) {
 		}
 	}
 
-	// The keys' chunks, of at most K tokens.
+	// The keys' variants, each as runs of K tokens counted from its end: a
+	// flag for each run of tokens (one, for a run that two variants have),
+	// and for each variant the flags it needs and how many runs back.
+	flagOf := map[string]int{}
+	l.aligned = map[need]int{}
 	for _, k := range p.Keys {
-		var ids []int
-		for range k.Chunks(l.K) {
-			ids = append(ids, l.nChunks)
-			l.nChunks++
+		var variants [][]need
+		for _, runs := range k.Aligned(l.K) {
+			var needs []need
+			for back, run := range runs {
+				name := fmt.Sprint(run)
+				f, ok := flagOf[name]
+				if !ok {
+					f = len(l.runs)
+					flagOf[name] = f
+					l.runs = append(l.runs, run)
+				}
+				needs = append(needs, need{f, back})
+				l.far = max(l.far, back)
+			}
+			variants = append(variants, needs)
 		}
-		l.chunkOf = append(l.chunkOf, ids)
+		l.variants = append(l.variants, variants)
 	}
+	l.nChunks = len(l.runs)
+
+	// Rotary pairs at offsets: enough to tell apart every offset of the
+	// context; one pair more, which does not rotate, for content. Heads of
+	// 40 dimensions (19 pairs at offsets, for contexts of up to 512K) are of
+	// a size flash attention's kernels have.
+	l.posPairs = 19
+	for 1<<l.posPairs < p.Context {
+		l.posPairs++
+	}
+	l.headDim = 2 * (l.posPairs + 1)
+	if l.nMappings > l.headDim {
+		return nil, fmt.Errorf("a stub has %d mappings; it has at most %d", l.nMappings, l.headDim)
+	}
+	l.valueDims = cmp.Or(o.valueDims, l.headDim)
 
 	// The residual stream.
 	next := 0
@@ -188,36 +239,34 @@ func compileWith(p *lm.Plan, o options) (*model, error) {
 	for range l.K {
 		l.slots = append(l.slots, alloc(l.codeDims))
 	}
-	l.flags, l.presence, l.present = alloc(l.nChunks), alloc(l.nChunks), alloc(l.nChunks)
+	l.flags = alloc(l.nChunks)
+	// A flag from further back, where a variant needs it: by flag and how far.
+	for _, variants := range l.variants {
+		for _, needs := range variants {
+			for _, n := range needs {
+				if _, ok := l.aligned[n]; !ok && n.back > 0 {
+					l.aligned[n] = alloc(1).at
+				}
+			}
+		}
+	}
+	l.keyEnd, l.presence = alloc(len(p.Keys)), alloc(len(p.Keys))
 	l.match, l.id = alloc(len(p.Keys)), alloc(l.nMappings)
 	l.cont, l.start = alloc(l.nMappings), alloc(l.nMappings)
-	l.starts = make([]space, l.K)
+	l.starts, l.conts = make([]space, l.K), make([]space, l.K)
 	for o := 1; o < l.K; o++ {
-		l.starts[o] = alloc(l.nMappings)
+		l.starts[o], l.conts[o] = alloc(l.nMappings), alloc(l.nMappings)
 	}
 	l.E = (next + 31) / 32 * 32
-
-	// Rotary pairs at offsets: enough to tell apart every offset of the
-	// context; one pair more, which does not rotate, for content. Heads of
-	// 40 dimensions (19 pairs at offsets, for contexts of up to 512K) are of
-	// a size flash attention's kernels have.
-	l.posPairs = 19
-	for 1<<l.posPairs < p.Context {
-		l.posPairs++
-	}
-	l.headDim = 2 * (l.posPairs + 1)
-	l.heads = max(l.K, l.nChunks, 1)
-	if l.nMappings > l.headDim {
-		return nil, fmt.Errorf("a stub has %d mappings; it has at most %d", l.nMappings, l.headDim)
-	}
+	l.heads = max(l.K, l.K-1+len(l.alignHeads()), len(p.Keys), 1)
 
 	m := newModel(l)
 	m.slotHeads()
-	m.chunkDetectors(p)
+	m.runDetectors()
 	m.contextDetectors()
+	m.alignHeads()
+	m.textsEndAndStarts()
 	m.presenceHeads()
-	m.presentAndStart()
-	m.startHeads()
 	m.matches()
 	m.ids(p)
 	m.answers()
@@ -275,11 +324,15 @@ func codeBook(c, n, shared int) [][]int {
 	return nil
 }
 
-// Layers: what each does.
+// Layers: what each does. A text-generation stub's second and third are
+// layerAlign and layerMatch; an embedding stub's, of its own heads and units,
+// layerPresence and layerStarts.
 const (
-	layerSlots    = 0 // slot heads; chunk and context detectors
-	layerPresence = 1 // presence heads; present chunks, start
-	layerStarts   = 2 // start heads; matches
+	layerSlots    = 0 // slot heads; run and context detectors
+	layerAlign    = 1 // heads at offsets: contexts and flags from further back; texts' ends, starts
+	layerMatch    = 2 // presence heads; matches
+	layerPresence = 1 // an embedding stub's: presence heads; present chunks
+	layerStarts   = 2 // an embedding stub's: matches
 	layerIDs      = 3 // the prompt's mapping
 	layerAnswers  = 4 // the next token
 	layers        = 5
@@ -303,9 +356,12 @@ type model struct {
 
 // headSpec is what a head is: a positional head's offset, or a content
 // head's query (of the ballast) and key's input; its value's dimensions'
-// inputs, and its outputs.
+// inputs, and its outputs. Positional heads of one plan have the same input
+// for a value's dimension, and so can share a key-value head (a target's
+// heads share them in groups); those of another plan cannot.
 type headSpec struct {
 	offset   int // −1: a content head
+	plan     int
 	contentQ float64
 	contentK int
 	v        [][2]int // value dimension, input
@@ -415,18 +471,11 @@ func (m *model) positionalHead(layer, head, offset int) {
 	}
 }
 
-// chunkDetectors flag, at each position, the chunks of the keys that end
-// there (2 where two variants of one end, the one a suffix of the other).
-func (m *model) chunkDetectors(p *lm.Plan) {
-	l := m.l
-	ch := 0
-	for _, k := range p.Keys {
-		for _, variants := range k.Chunks(l.K) {
-			for _, v := range variants {
-				m.step(layerSlots, m.slotTerms(v), m.slotBias(len(v)), map[int]float64{l.flags.dim(ch): 1})
-			}
-			ch++
-		}
+// runDetectors flag, at each position, the runs of the keys' texts that end
+// there.
+func (m *model) runDetectors() {
+	for f, run := range m.l.runs {
+		m.step(layerSlots, m.slotTerms(run), m.slotBias(len(run)), map[int]float64{m.l.flags.dim(f): 1})
 	}
 }
 
@@ -461,58 +510,119 @@ func (m *model) contextDetectors() {
 	}
 }
 
-// presenceHeads attend, each, to the positions where its chunk ends, and
-// give its flag there: 1 or more where the prompt has the chunk, 0 where it
-// has not.
+// alignHead is one of layerAlign's heads that bring flags from further back:
+// those of a group of valueDims flags (a head's value has so many
+// dimensions), from back runs back, the ones some variant needs from there.
+type alignHead struct {
+	group, back int
+	flags       []int
+}
+
+// alignHeads are the heads that bring the flags from further back, by group
+// and then by how far: a head for each group and distance that some variant
+// needs a flag of.
+func (l *layout) alignHeads() []alignHead {
+	var heads []alignHead
+	for g := 0; g*l.valueDims < l.nChunks; g++ {
+		for back := 1; back <= l.far; back++ {
+			h := alignHead{group: g, back: back}
+			for f := g * l.valueDims; f < min((g+1)*l.valueDims, l.nChunks); f++ {
+				if _, ok := l.aligned[need{f, back}]; ok {
+					h.flags = append(h.flags, f)
+				}
+			}
+			if len(h.flags) > 0 {
+				heads = append(heads, h)
+			}
+		}
+	}
+	return heads
+}
+
+// alignHeads are layerAlign's heads, all at fixed offsets. Those 1..K−1 back
+// copy cont, the answers' contexts that end there, of which starts are.
+// Those K, 2K... back copy the flags of the runs that end there: a run of a
+// text that ends so many runs before the text's last is flagged at that
+// offset from where the text ends, and nowhere else. A prompt begins with a
+// token that is no text's (its beginning of text, or its template's), so
+// where a text's last runs are flagged in place, the position each run
+// before them would end at is one of the prompt's.
+func (m *model) alignHeads() {
+	l := m.l
+	head := 0
+	for o := 1; o < l.K; o++ {
+		m.positionalHead(layerAlign, head, o)
+		for i := range l.nMappings {
+			m.setV(layerAlign, head, i, l.cont.dim(i))
+			m.setO(layerAlign, head, i, l.conts[o].dim(i), 1)
+		}
+		head++
+	}
+	for _, h := range l.alignHeads() {
+		m.positionalHead(layerAlign, head, h.back*l.K)
+		// A flag's dimension of the value is its place in its group, at
+		// every distance: the heads of a group can share a value.
+		m.spec(layerAlign, head).plan = 1 + h.group
+		for _, f := range h.flags {
+			d := f - h.group*l.valueDims
+			m.setV(layerAlign, head, d, l.flags.dim(f))
+			m.setO(layerAlign, head, d, l.aligned[need{f, h.back}], 1)
+		}
+		head++
+	}
+}
+
+// textsEndAndStarts are layerAlign's units. A key's text ends where one of
+// its variants' last run ends with each run before it flagged at its place
+// (2 where two variants end, the one the end of the other). And start, by
+// mapping, here and 1..K−1 back: no context of the mapping's answer ends
+// there. (Another mapping's may: a prompt without a chat template may end
+// with words of another's answer.)
+func (m *model) textsEndAndStarts() {
+	l := m.l
+	for key, variants := range l.variants {
+		for _, needs := range variants {
+			terms := map[int]float64{}
+			for _, n := range needs {
+				if n.back == 0 {
+					terms[l.flags.dim(n.flag)] = 1
+				} else {
+					terms[l.aligned[n]] = 1
+				}
+			}
+			m.step(layerAlign, terms, -float64(len(needs))+0.5, map[int]float64{l.keyEnd.dim(key): 1})
+		}
+	}
+	for i := range l.nMappings {
+		m.step(layerAlign, map[int]float64{l.cont.dim(i): -1}, 0.5, map[int]float64{l.start.dim(i): 1})
+		for o := 1; o < l.K; o++ {
+			m.step(layerAlign, map[int]float64{l.conts[o].dim(i): -1}, 0.5, map[int]float64{l.starts[o].dim(i): 1})
+		}
+	}
+}
+
+// presenceHeads attend, each, to the positions where its key's text ends,
+// and give what is there: 1 or more where the prompt has the text, 0 where
+// it has not.
 func (m *model) presenceHeads() {
 	l := m.l
 	q := content * math.Sqrt(float64(l.headDim))
 	content := 2 * l.posPairs
-	for ch := range l.nChunks {
-		m.setQ(layerPresence, ch, content, l.ballast, q)
-		m.setK(layerPresence, ch, content, l.flags.dim(ch), 1)
-		sp := m.spec(layerPresence, ch)
-		sp.contentQ, sp.contentK = q/math.Sqrt(float64(l.headDim)), l.flags.dim(ch)
-		m.setV(layerPresence, ch, 0, l.flags.dim(ch))
-		m.setO(layerPresence, ch, 0, l.presence.dim(ch), 1)
+	for key := range l.variants {
+		m.setQ(layerMatch, key, content, l.ballast, q)
+		m.setK(layerMatch, key, content, l.keyEnd.dim(key), 1)
+		sp := m.spec(layerMatch, key)
+		sp.contentQ, sp.contentK = q/math.Sqrt(float64(l.headDim)), l.keyEnd.dim(key)
+		m.setV(layerMatch, key, 0, l.keyEnd.dim(key))
+		m.setO(layerMatch, key, 0, l.presence.dim(key), 1)
 	}
 }
 
-// presentAndStart step the chunks' shares to 0 or 1, and give start, by
-// mapping: no context of the mapping's answer ends here. (Another mapping's
-// may: a prompt without a chat template may end with words of another's
-// answer.)
-func (m *model) presentAndStart() {
-	l := m.l
-	for ch := range l.nChunks {
-		m.step(layerPresence, map[int]float64{l.presence.dim(ch): 1}, -0.5, map[int]float64{l.present.dim(ch): 1})
-	}
-	for i := range l.nMappings {
-		m.step(layerPresence, map[int]float64{l.cont.dim(i): -1}, 0.5, map[int]float64{l.start.dim(i): 1})
-	}
-}
-
-// startHeads copy start from the positions 1..K−1 back.
-func (m *model) startHeads() {
-	l := m.l
-	for o := 1; o < l.K; o++ {
-		m.positionalHead(layerStarts, o, o)
-		for i := range l.nMappings {
-			m.setV(layerStarts, o, i, l.start.dim(i))
-			m.setO(layerStarts, o, i, l.starts[o].dim(i), 1)
-		}
-	}
-}
-
-// matches: a key matches when the prompt has all its chunks.
+// matches: a key matches when the prompt has its text.
 func (m *model) matches() {
 	l := m.l
-	for i, chunks := range l.chunkOf {
-		terms := map[int]float64{}
-		for _, ch := range chunks {
-			terms[l.present.dim(ch)] = 1
-		}
-		m.step(layerStarts, terms, -float64(len(chunks))+0.5, map[int]float64{l.match.dim(i): 1})
+	for key := range l.variants {
+		m.step(layerMatch, map[int]float64{l.presence.dim(key): 1}, -0.5, map[int]float64{l.match.dim(key): 1})
 	}
 }
 

@@ -103,6 +103,13 @@ type modelConfig struct {
 	LogitCap      float64      `json:"final_logit_softcapping"`
 	SlidingWindow int          `json:"sliding_window_size"`
 	TextConfig    *modelConfig `json:"text_config"`
+	// Gemma 3's local layers' rotary base, and what MLC reads of the
+	// model's own config where its config does not say (its kwargs).
+	LocalRopeBase float64 `json:"rope_local_base_freq"`
+	Kwargs        struct {
+		LocalRopeBase float64 `json:"rope_local_base_freq"`
+		SlidingWindow int     `json:"sliding_window"`
+	} `json:"kwargs"`
 	// GPT-NeoX's share of its heads' dimensions that turn; Phi-2's how
 	// many, and its sizes' own names.
 	RotaryPct float64 `json:"rotary_pct"`
@@ -347,6 +354,8 @@ type arch struct {
 	target    gguf.Target
 	vocab     int
 	rotary    int
+	// base is the rotary base its library turns its heads' pairs by.
+	base float64
 	// gatedQuery says its fused projection has each head's query and its
 	// output's gate (Qwen 3.5's).
 	gatedQuery bool
@@ -402,9 +411,7 @@ func archOf(cfg *chatConfig) (*arch, error) {
 	if strings.HasPrefix(cfg.ModelType, "gemma") {
 		// Gemma's embeddings × √E, of the model's dtype; its sublayers'
 		// outputs normalized (Gemma 2's and 3's); its logits capped (Gemma
-		// 2's). Every layer of Gemma 3 sees the whole context, in the
-		// libraries of WebLLM 0.2.87 on: those before kept a window in all
-		// but every sixth, which a stub of this does not run in.
+		// 2's).
 		scale := float32(math.Sqrt(float64(mc.HiddenSize)))
 		if strings.Contains(cfg.Quantization, "f16") {
 			scale = contract.FromFloat16(contract.Float16(scale))
@@ -419,6 +426,12 @@ func archOf(cfg *chatConfig) (*arch, error) {
 	}
 	if base == 0 || hd == 0 {
 		return nil, fmt.Errorf("its model_config gives no rotary base or head size")
+	}
+	// The library, not the config, turns the heads' pairs.
+	for _, lib := range sharedLibraries {
+		if lib.modelType == cfg.ModelType && lib.quantization == cfg.Quantization && lib.hidden == mc.HiddenSize && lib.layers == mc.Layers {
+			base = lib.base
+		}
 	}
 	rotary := hd
 	switch {
@@ -442,8 +455,64 @@ func archOf(cfg *chatConfig) (*arch, error) {
 		}
 		t.Thetas = append(t.Thetas, theta)
 	}
-	return &arch{modelType: cfg.ModelType, target: t, vocab: cmpOr(mc.VocabSize, cfg.VocabSize), rotary: rotary, gatedQuery: cfg.ModelType == "qwen3_5"}, nil
+	if cfg.ModelType == "gemma3" {
+		// All but every sixth of Gemma 3's layers are local: MLC's library
+		// has them attend to a window of the last positions alone, and
+		// turns their heads' pairs by a base of their own (what MLC reads
+		// of the model's config: its own field, the model's, or 10000).
+		window := cmpOr(mc.SlidingWindow, mc.Kwargs.SlidingWindow)
+		if window <= 0 {
+			return nil, fmt.Errorf("its model_config gives no window for its local layers (sliding_window_size)")
+		}
+		local := mc.LocalRopeBase
+		if local == 0 {
+			local = mc.Kwargs.LocalRopeBase
+		}
+		if local == 0 {
+			local = gemma3LocalBase
+		}
+		t.Local = func(layer int) bool { return (layer+1)%gemma3Pattern != 0 }
+		t.LocalWindow = window
+		for i := range hd / 2 {
+			t.LocalThetas = append(t.LocalThetas, detmath.Pow(local, -2*float64(i)/float64(hd)))
+		}
+	}
+	return &arch{modelType: cfg.ModelType, target: t, vocab: cmpOr(mc.VocabSize, cfg.VocabSize), rotary: rotary, base: base, gatedQuery: cfg.ModelType == "qwen3_5"}, nil
 }
+
+// sharedLibrary is a model library MLC prebuilt for WebLLM that WebLLM runs
+// models of more than one rotary base in: the models of its architecture,
+// sizes and quantization, and the base it was compiled for.
+type sharedLibrary struct {
+	modelType, quantization string
+	hidden, layers          int
+	base                    float64
+}
+
+// sharedLibraries are those libraries (of WebLLM's models' version v0_2_87).
+// A library turns its heads' pairs by the base it was compiled for, whatever
+// the config of the model it runs says: Mistral 7B Instruct v0.2's and
+// v0.3's say 1000000, and run in a library of 10000; the Qwen2 Math
+// models' of 1.5B say 10000, and run in one of 1000000; the Qwen2 and
+// Qwen2.5 models' of 7B say 1000000, and run in one of 10000. A stub's
+// heads are of the library's angles, or they would look for a text's tokens
+// at other positions than they are at. The conformance tests hold each
+// entry to its library, and every model of WebLLM's list to this list
+// (TestWebLLMsModelsLibraries): upgrading WebLLM means running that.
+var sharedLibraries = []sharedLibrary{
+	{"mistral", "q4f16_1", 4096, 32, 10000},
+	{"qwen2", "q4f16_1", 1536, 28, 1000000},
+	{"qwen2", "q4f32_1", 1536, 28, 1000000},
+	{"qwen2", "q4f16_1", 3584, 28, 10000},
+	{"qwen2", "q4f32_1", 3584, 28, 10000},
+}
+
+// Gemma 3's layers are local but every sixth (MLC's library has no setting
+// for it), of a rotary base of 10000 where its config gives none.
+const (
+	gemma3Pattern   = 6
+	gemma3LocalBase = 10000
+)
 
 // ropeScaling is how a model's rotary scaling turns a pair's angle per
 // position: Llama 3's (llama3); longrope's (Phi-3's), of its short factors,

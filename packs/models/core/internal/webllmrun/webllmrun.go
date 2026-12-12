@@ -10,8 +10,10 @@ import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
+	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 
 	"github.com/nimbusxr/axx/internal/npm"
 )
@@ -24,7 +26,7 @@ var script []byte
 
 // Runtime is WebLLM, installed with Chromium, and the Node.js that runs it.
 type Runtime struct {
-	node, script string
+	node, script, dir string
 }
 
 // Install installs WebLLM and Playwright into axx's cache, once, and
@@ -47,7 +49,30 @@ func Install(ctx context.Context) (*Runtime, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Runtime{node: node, script: path}, nil
+	return &Runtime{node: node, script: path, dir: dir}, nil
+}
+
+// Listed is a model of WebLLM's own list (its prebuilt app config): its
+// id, its folder's address, and the file of the model library WebLLM runs
+// it in, which it may share with other models.
+type Listed struct{ ID, Model, Library string }
+
+var listed = regexp.MustCompile(`model:\s*"(https://huggingface\.co/[^"]+)",\s*model_id:\s*"([^"]+)",\s*model_lib:\s*modelLibURLPrefix\s*\+\s*modelVersion\s*\+\s*"/([^"]+\.wasm)"`)
+
+// Models are the models of WebLLM's list, as its package has them.
+func (r *Runtime) Models() ([]Listed, error) {
+	b, err := os.ReadFile(filepath.Join(r.dir, "node_modules", "@mlc-ai", "web-llm", "lib", "index.js"))
+	if err != nil {
+		return nil, err
+	}
+	var out []Listed
+	for _, m := range listed.FindAllSubmatch(b, -1) {
+		out = append(out, Listed{ID: string(m[2]), Model: string(m[1]), Library: string(m[3])})
+	}
+	if len(out) == 0 {
+		return nil, fmt.Errorf("WebLLM's package lists no models where axx reads them")
+	}
+	return out, nil
 }
 
 // Job is a model's: its folder, its model library (compiled for its

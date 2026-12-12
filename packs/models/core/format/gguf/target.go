@@ -68,6 +68,14 @@ type Target struct {
 	// Attends says which of its layers attend (nil: all of them): a layer
 	// of none has units alone (Qwen 3.5's linear attention's).
 	Attends func(layer int) bool
+	// Local says which of its layers attend to a window of the last
+	// positions alone (nil: none), LocalWindow of them, and turn their
+	// heads' pairs by angles of their own, LocalThetas (Gemma 3's local
+	// layers): a content head, which is of the whole context, is of the
+	// other layers; a positional head is of any, by its layer's angles.
+	Local       func(layer int) bool
+	LocalThetas []float64
+	LocalWindow int
 }
 
 // CompileFor compiles a text-generation stub's plan into a transformer of
@@ -99,7 +107,12 @@ func CompileFor(p *lm.Plan, t Target) (*Laid, error) {
 		at = up(at) + compensations
 	}
 	at = up(max(group32, at))
-	o := options{codesAt: at, shared: codeWeight - 2}
+	// A head brings as many flags from further back as its value has
+	// dimensions: the target's heads', but for the one a sublayer's sink has.
+	o := options{codesAt: at, shared: codeWeight - 2, valueDims: t.HeadDim}
+	if t.SublayerNorm {
+		o.valueDims--
+	}
 	if t.LogitCap > 0 {
 		o.shared = 1
 	}
@@ -200,6 +213,14 @@ func (m *model) llamaFor(t Target, context int, keySink bool) (*Laid, error) {
 		return nil, fmt.Errorf("its %d heads are not groups of its %d key-value heads", t.Heads, t.KVHeads)
 	case len(t.Thetas) != t.HeadDim/2:
 		return nil, fmt.Errorf("its heads of %d dimensions have %d rotary pairs, not %d", t.HeadDim, len(t.Thetas), t.HeadDim/2)
+	case t.Local != nil && len(t.LocalThetas) != t.HeadDim/2:
+		return nil, fmt.Errorf("its local layers' heads of %d dimensions have %d rotary pairs, not %d", t.HeadDim, len(t.LocalThetas), t.HeadDim/2)
+	}
+	// The furthest back a positional head is: a slot's, or a run's of a
+	// key's text, which a local layer's window has too.
+	back := max(l.K-1, l.far*l.K)
+	if t.Local != nil && back >= t.LocalWindow {
+		return nil, fmt.Errorf("a mapping's text is of %d tokens or more; its local layers attend to the last %d alone", back, t.LocalWindow)
 	}
 	group := t.Heads / t.KVHeads
 	if l.nMappings > t.HeadDim || l.codeDims > t.HeadDim {
@@ -256,11 +277,35 @@ func (m *model) llamaFor(t Target, context int, keySink bool) (*Laid, error) {
 	// The positional pairs and their weight: as many of the fastest, of
 	// equal weight, as score the offset the most over every other, by
 	// 2 × positional (llama.cpp's stub's margin).
-	used, margin := positionalPairs(t.Thetas, fast, l.K, context)
-	if margin <= 0 {
-		return nil, fmt.Errorf("its rotary pairs do not tell %d positions apart", context)
+	// A layer's are of its own angles: a local layer's, or the others'.
+	type turning struct {
+		thetas []float64
+		used   []int
+		amp    float64
 	}
-	amp := 2 * positional / (float64(len(used)) * margin)
+	positionalOf := func(thetas []float64) (turning, error) {
+		used, margin := positionalPairs(thetas, fast, back+1, context)
+		if margin <= 0 {
+			return turning{}, fmt.Errorf("its rotary pairs do not tell %d positions apart", context)
+		}
+		return turning{thetas, used, 2 * positional / (float64(len(used)) * margin)}, nil
+	}
+	whole, err := positionalOf(t.Thetas)
+	if err != nil {
+		return nil, err
+	}
+	local := whole
+	if t.Local != nil {
+		if local, err = positionalOf(t.LocalThetas); err != nil {
+			return nil, err
+		}
+	}
+	turningOf := func(layer int) turning {
+		if t.Local != nil && t.Local(layer) {
+			return local
+		}
+		return whole
+	}
 	root := math.Sqrt(float64(t.HeadDim))
 
 	// The stages, over the layers.
@@ -302,6 +347,7 @@ func (m *model) llamaFor(t Target, context int, keySink bool) (*Laid, error) {
 	headAt := map[[3]int]placed{}
 	var unitsAt [][]unit
 	attends := func(layer int) bool { return t.Attends == nil || t.Attends(layer) }
+	global := func(layer int) bool { return attends(layer) && (t.Local == nil || !t.Local(layer)) }
 	// next is the first layer from layer that ok says may have heads.
 	next := func(layer int, ok func(int) bool) int {
 		for layer < t.Layers && !ok(layer) {
@@ -312,22 +358,31 @@ func (m *model) llamaFor(t Target, context int, keySink bool) (*Laid, error) {
 	layer := 0
 	for i, s := range stages {
 		// A layer's heads; content heads of normalized keys, one to a
-		// key-value head.
+		// key-value head; and of the layers that attend to the whole
+		// context.
 		perLayer, place, ok := t.Heads, func(j int) int { return j % t.Heads }, attends
 		if len(s.heads) > 0 && m.specs[i][s.heads[0][0]].offset < 0 {
+			ok = global
 			if t.HeadNorm && !keySink {
 				perLayer, place = t.KVHeads, func(j int) int { return j % t.KVHeads * group }
 			}
 		}
 		last := layer
+		slot := 0
 		for j, h := range s.heads {
-			if j%perLayer == 0 {
-				if j > 0 {
+			// Positional heads of another plan than the one before have
+			// another value: they begin a key-value head of their own.
+			if j > 0 && m.specs[i][h[0]].plan != m.specs[i][s.heads[j-1][0]].plan {
+				slot = (slot + group - 1) / group * group
+			}
+			if slot%perLayer == 0 {
+				if slot > 0 {
 					layer = last + 1
 				}
 				last = next(layer, ok)
 			}
-			headAt[[3]int{i, h[0], h[1]}] = placed{last, place(j)}
+			headAt[[3]int{i, h[0], h[1]}] = placed{last, place(slot)}
+			slot++
 		}
 		if t.Parallel && len(s.heads) > 0 && len(s.units) > 0 {
 			last++ // its MLP reads the stream as its attention does
@@ -401,10 +456,11 @@ func (m *model) llamaFor(t Target, context int, keySink bool) (*Laid, error) {
 					k.Set(kv*HD+2*pr, sp.contentK, 1)
 					vd = func(int) int { return c }
 				default:
-					for _, pr := range used {
-						alpha := -float64(sp.offset) * t.Thetas[pr]
-						q.Set(at.index*HD+2*pr, l.ballast, float32(amp*root*detmath.Cos(alpha)))
-						q.Set(at.index*HD+2*pr+1, l.ballast, float32(amp*root*detmath.Sin(alpha)))
+					turn := turningOf(at.layer)
+					for _, pr := range turn.used {
+						alpha := -float64(sp.offset) * turn.thetas[pr]
+						q.Set(at.index*HD+2*pr, l.ballast, float32(turn.amp*root*detmath.Cos(alpha)))
+						q.Set(at.index*HD+2*pr+1, l.ballast, float32(turn.amp*root*detmath.Sin(alpha)))
 						k.Set(kv*HD+2*pr, l.ballast, 1)
 					}
 				}
