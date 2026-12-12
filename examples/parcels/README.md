@@ -164,13 +164,11 @@ cd ../courier/android
 ```
 
 The folding phone's features (`@folding-phone`) fold and open the phone of an emulator of a
-folding phone, `parcels-fold` (`android.folding-device`), which the script does not make. Make
-it once, of a folding phone's profile and the system image `parcels-pixel` has (the script
-prints it):
+folding phone, `parcels-fold` (`android.folding-device`), a Pixel 9 Pro Fold. The same script
+makes it, once:
 
 ```sh
-"$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --name parcels-fold \
-  --device pixel_9_pro_fold --package "system-images;android-37.0;google_apis;arm64-v8a"
+./create-emulator.sh parcels-fold
 ```
 
 They are not `@android`: `axx run --tags @android` runs on `parcels-pixel` alone, and
