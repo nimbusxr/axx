@@ -263,6 +263,29 @@ func TestASwipeWaitsForTheScreenToStopMoving(t *testing.T) {
 	}
 }
 
+// A swipe asks where the status bar is, to stay off it. iOS draws the bar anew as a dialog goes,
+// and WebDriverAgent, which finds the bar and then measures it, says the one it found is gone (a
+// stale element): the bar is read again, as a control that went stale is, and the swipe is made.
+// Once, 0.8 seconds after a permission's dialog was accepted, that answer failed the step.
+func TestASwipeReadsTheStatusBarAgainWhenItWasDrawnAnew(t *testing.T) {
+	app := courier(t)
+	h := cloudtest.New(t, appcore.Pack(), mobilecore.Pack(), Pack())
+	register(h, app.URL)
+	h.OK("the courier app is launched")
+	app.StatusBarStale(2)
+	h.OK("the courier app is swiped down")
+	if cmds := strings.Join(app.Commands(), "\n"); !strings.Contains(cmds, "drag\nheld 300ms") {
+		t.Errorf("the swipe was not made:\n%s", cmds)
+	}
+	// A bar that stays gone is the step's failure, with what the driver said.
+	old := statusBarWait
+	statusBarWait = 300 * time.Millisecond
+	defer func() { statusBarWait = old }()
+	app.StatusBarStale(1000)
+	_ = h.Fails("the courier app is swiped down", `cannot read where the simulator's status bar is: stale element reference`)
+	_ = h.End("failed")
+}
+
 // A swipe down is a pull, as a person pulls a list to refresh it: from high on the screen to low,
 // held there a moment. XCUITest's own swipe down never refreshed a SwiftUI List.
 func TestASwipeDownPulls(t *testing.T) {

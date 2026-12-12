@@ -1396,16 +1396,35 @@ func (d *running) keyboardShown(ctx context.Context) (bool, error) {
 	return err == nil, err
 }
 
+// statusBarWait is how long the status bar's place is read again for, when iOS drew the bar
+// anew as it was read; a variable, for tests.
+var statusBarWait = 5 * time.Second
+
 func (d *running) SystemBars(ctx context.Context) ([]mobilecore.Rect, error) {
 	var info struct {
 		StatusBarSize struct{ Width, Height float64 } `json:"statusBarSize"`
 		Scale         float64                         `json:"scale"`
 	}
+	// WebDriverAgent finds the status bar, then measures it. iOS draws the bar anew now and then
+	// (as a dialog goes: once 0.8 seconds after a permission's dialog was accepted), and what
+	// WebDriverAgent found is gone when it measures it: a stale element, which failed the step.
+	// The bar is there again a moment later, so it is read again, as a control that went stale
+	// is, for a few seconds.
 	var err error
-	if d.dev == nil {
-		err = d.session.Mobile(ctx, "deviceScreenInfo", nil, &info)
-	} else {
-		err = d.session.Command(ctx, http.MethodGet, "/wda/screen", nil, &info)
+	for deadline := time.Now().Add(statusBarWait); ; {
+		if d.dev == nil {
+			err = d.session.Mobile(ctx, "deviceScreenInfo", nil, &info)
+		} else {
+			err = d.session.Command(ctx, http.MethodGet, "/wda/screen", nil, &info)
+		}
+		if err == nil || !appium.IsStale(err) || !time.Now().Before(deadline) {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(200 * time.Millisecond):
+		}
 	}
 	if err != nil {
 		return nil, fmt.Errorf("cannot read where the simulator's status bar is: %w", err)
