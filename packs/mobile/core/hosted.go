@@ -551,6 +551,13 @@ func (d *hostedDevice) Stop(failed bool) error {
 	return err
 }
 
+// Fold is how the host's device is folded: "" for one that does not fold.
+func (d *hostedDevice) Fold(ctx context.Context) (string, error) {
+	var fold string
+	err := d.call(ctx, "fold", nil, &fold)
+	return fold, err
+}
+
 // AppLog is what the device logged of the app, for a failed scenario.
 func (d *hostedDevice) AppLog(ctx context.Context) string {
 	var log string
