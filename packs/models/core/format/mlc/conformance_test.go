@@ -419,10 +419,23 @@ func conformWebLLM(t *testing.T, models []realModel) {
 	conversations = append(conversations, []string{"Ring the bell twice.", "Also: the box is fragile.", "Thanks!"})
 	fragile := `{"handling":"fragile","summary":"Handle with care."}`
 	want = append(want, []string{"No special instructions.", fragile, fragile})
-	// A text further back than a window of local layers (Gemma 3's, of 512
-	// tokens): the layers that attend to the whole context find it.
-	conversations = append(conversations, []string{"Leave it with the neighbour at number 12." + strings.Repeat(" Ring the bell twice, then wait at the door.", 80)})
-	want = append(want, []string{"Leave the parcel with the neighbour at number 12."})
+	// Of a model whose library has local layers (Gemma 3's, of a window of
+	// 512 tokens): each mapping's text further back than their window, which
+	// the layers that attend to the whole context find. Every mapping's: the
+	// heads that find them are of layers one after another, of which one
+	// alone could be a layer that sees it all by chance. Such a model's
+	// alone: on CI's GPU a prompt of this length takes a large model
+	// minutes, and lost two of them the device.
+	var far, farWant [][]string
+	for _, c := range modelstest.LanguageChats {
+		if c.Want != "No special instructions." && !slices.ContainsFunc(farWant, func(w []string) bool { return w[0] == c.Want }) {
+			far = append(far, []string{c.Prompt + strings.Repeat(" Ring the bell twice, then wait at the door.", 80)})
+			farWant = append(farWant, []string{c.Want})
+		}
+	}
+	if len(far) != len(modelstest.LanguageMappings)-1 {
+		t.Fatalf("the chats have %d of the mappings' %d answers", len(far), len(modelstest.LanguageMappings)-1)
+	}
 
 	// One model at a time: a stub is of the real model's size (GBs), and the
 	// browser's cache keeps a copy of it while it runs.
@@ -454,9 +467,14 @@ func conformWebLLM(t *testing.T, models []realModel) {
 		}
 		lib := modelstest.Fetch(t, libs+m.lib, m.libSum)
 		// A stub's heads are of the angles its library turns them by.
+		conversations, want := conversations, want
 		if b, err := os.ReadFile(filepath.Join(real, chatConfigName)); err == nil {
-			if got, built := baseOf(t, b), libraryBases(t, lib); len(built) > 0 && !slices.Contains(built, got) {
-				t.Errorf("%s: its library turns its heads' pairs by a base of %v; its stub's are of %g", m.name, built, got)
+			a := archOfConfig(t, b)
+			if built := libraryBases(t, lib); len(built) > 0 && !slices.Contains(built, a.base) {
+				t.Errorf("%s: its library turns its heads' pairs by a base of %v; its stub's are of %g", m.name, built, a.base)
+			}
+			if a.target.Local != nil {
+				conversations, want = append(slices.Clone(conversations), far...), append(slices.Clone(want), farWant...)
 			}
 		}
 		dir := stubOf(t, real, modelstest.LanguageMappings)
@@ -528,8 +546,9 @@ func libraryBases(t *testing.T, path string) []float64 {
 	return out
 }
 
-// baseOf is the rotary base a stub of a model's config is written for.
-func baseOf(t *testing.T, config []byte) float64 {
+// archOfConfig is the architecture a stub of a model's config is written
+// for.
+func archOfConfig(t *testing.T, config []byte) *arch {
 	t.Helper()
 	var cfg chatConfig
 	if err := json.Unmarshal(config, &cfg); err != nil {
@@ -539,7 +558,7 @@ func baseOf(t *testing.T, config []byte) float64 {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return a.base
+	return a
 }
 
 // sharedLibraryFiles are sharedLibraries' files, in their order.
