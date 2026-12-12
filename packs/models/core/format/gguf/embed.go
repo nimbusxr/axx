@@ -22,8 +22,13 @@ import (
 //     negated), and the ballast with them, and adds the mapping's embedding
 //     in their place.
 //
-// A key matches as the text stub's do, by its chunks; a WordPiece model's
-// as whole words, its last token's next one beginning another.
+// A key matches as the text stub's do: its text's tokens in their order, each
+// next to the last (a text of more tokens than the stub has slots, as runs of
+// them that follow each other in place); a WordPiece model's as whole words,
+// its last token's next one beginning another. Its features are all taken out
+// again: those a step made, by a step; those a head brought (a token's code,
+// a flag from further back, a key's presence), by the same head again, of the
+// same attention of the same values, its output negated.
 
 // The linear norms' epsilon, and the scale each divides by.
 const (
@@ -33,26 +38,20 @@ const (
 
 // embedding is the layout of an embedding model's stub, beyond the text
 // stub's: the dims of whether a token begins a word and whether the next
-// one does, of each chunk's alternative's flags and presences, and of each
-// chunk's presence.
+// one does, and of where each variant of each key's text ends.
 type embedding struct {
 	begins, nextBegins int
-	alts               [][]alt // each chunk's alternatives
-	chunkPresent       space
-	wordPiece          bool
+	// ends are the dims of the variants' ends, by key.
+	ends [][]int
+	// last says, of each of the layout's runs, whether it ends a WordPiece
+	// model's key: the token after it begins another word.
+	last      []bool
+	wordPiece bool
 	// beginsWord says, of each token of the vocabulary, whether it begins
 	// a word.
 	beginsWord []bool
 	// scale is the embeddings' scale in the residual stream.
 	scale float64
-}
-
-// alt is a chunk's alternative: its tokens, whether it ends the key, and
-// its flag's and presence's dims.
-type alt struct {
-	tokens         []int32
-	last           bool
-	flag, presence int
 }
 
 // compileEmbedding compiles an embedding model's plan (its keys; its
@@ -98,7 +97,7 @@ func compileEncoder(p *lm.Plan, beginsWord func(int32) bool, vectors [][]float64
 	for i, t := range relevant {
 		l.codes[t] = codes[i]
 	}
-	// The slots: as many as the longest key has tokens, up to a chunk's
+	// The slots: as many as the longest key has tokens, up to a run's
 	// length.
 	l.K = 1
 	for _, k := range p.Keys {
@@ -127,32 +126,61 @@ func compileEncoder(p *lm.Plan, beginsWord func(int32) bool, vectors [][]float64
 	for range l.K {
 		l.slots = append(l.slots, alloc(l.codeDims))
 	}
+	// The keys' variants, each as runs of K tokens counted from its end (a
+	// text of K tokens or fewer is one run): a flag for each run of tokens;
+	// of a WordPiece model, one for the run that ends a text and another
+	// for the same tokens inside one, as the token after a text begins a
+	// word.
+	flagOf := map[string]int{}
+	l.aligned = map[need]int{}
 	for _, k := range p.Keys {
-		chunks := k.Chunks(l.K)
-		var ids []int
-		for c, alternatives := range chunks {
-			var as []alt
-			for _, tokens := range alternatives {
-				as = append(as, alt{tokens: tokens, last: c == len(chunks)-1 && len(chunks) > 1 || len(chunks) == 1, flag: alloc(1).at, presence: alloc(1).at})
+		var variants [][]need
+		for _, runs := range k.Aligned(l.K) {
+			var needs []need
+			for back, run := range runs {
+				last := back == 0 && e.wordPiece
+				name := fmt.Sprint(run, last)
+				f, ok := flagOf[name]
+				if !ok {
+					f = len(l.runs)
+					flagOf[name] = f
+					l.runs = append(l.runs, run)
+					e.last = append(e.last, last)
+				}
+				needs = append(needs, need{f, back})
+				l.far = max(l.far, back)
 			}
-			ids = append(ids, len(e.alts))
-			e.alts = append(e.alts, as)
+			variants = append(variants, needs)
 		}
-		l.chunkOf = append(l.chunkOf, ids)
+		l.variants = append(l.variants, variants)
 	}
-	l.nChunks = len(e.alts)
-	e.chunkPresent = alloc(l.nChunks)
+	l.nChunks = len(l.runs)
+	l.flags = alloc(l.nChunks)
+	for _, variants := range l.variants {
+		var ends []int
+		for _, needs := range variants {
+			for _, n := range needs {
+				if _, ok := l.aligned[n]; !ok && n.back > 0 {
+					l.aligned[n] = alloc(1).at
+				}
+			}
+			ends = append(ends, alloc(1).at)
+		}
+		e.ends = append(e.ends, ends)
+	}
+	l.presence = alloc(len(p.Keys))
 	l.match, l.id = alloc(len(p.Keys)), alloc(l.nMappings)
 	l.posPairs = 19
 	for 1<<l.posPairs < p.Context {
 		l.posPairs++
 	}
 	l.headDim = 2 * (l.posPairs + 1)
-	alts := 0
-	for _, as := range e.alts {
-		alts += len(as)
-	}
-	l.heads = max(l.K+1, alts, 1)
+	l.valueDims = l.headDim
+	// The heads of its last layer, which has every head again: the slots'
+	// and the next token's, those that bring flags from further back, and
+	// the keys' presences'.
+	align := l.alignHeads()
+	l.heads = l.K + 1 + len(align) + len(p.Keys)
 	if square {
 		block := l.headDim * 32 / gcd(l.headDim, 32)
 		size = max(next, size, l.heads*l.headDim)
@@ -170,55 +198,74 @@ func compileEncoder(p *lm.Plan, beginsWord func(int32) bool, vectors [][]float64
 	m := newModel(l)
 	m.vocab = p.Vocab
 	// Layer 0: the slots (each head at an offset back copies that token's
-	// code), and whether the next token begins a word; the chunks'
-	// alternatives that end here.
+	// code), and whether the next token begins a word; the runs of the keys'
+	// texts that end here.
 	m.slotHeads()
 	m.positionalHead(layerSlots, l.K, -1)
 	m.setV(layerSlots, l.K, 0, e.begins)
 	m.setO(layerSlots, l.K, 0, e.nextBegins, 1)
-	for _, as := range e.alts {
-		for _, a := range as {
-			terms, n := m.slotTerms(a.tokens), len(a.tokens)
-			bias := m.slotBias(n)
-			if a.last && e.wordPiece {
-				terms[e.nextBegins] += codeWeight
-				bias -= codeWeight
+	for f, run := range l.runs {
+		terms, bias := m.slotTerms(run), m.slotBias(len(run))
+		if e.last[f] {
+			terms[e.nextBegins] += codeWeight
+			bias -= codeWeight
+		}
+		m.step(layerSlots, terms, bias, map[int]float64{l.flags.dim(f): 1})
+	}
+	// Layer 1: the flags of the runs further back, each by a head at its
+	// offset (K, 2K... back), and where a variant of a key's text ends: its
+	// last run ends here with each run before it flagged at its place. (A
+	// text begins with a token that is no key's, the model's own first: where
+	// a text's last run ends, the position the run before it would end at is
+	// one of the text's.)
+	alignAt := func(layer, head int, h alignHead, sign float64) {
+		m.positionalHead(layer, head, h.back*l.K)
+		for _, f := range h.flags {
+			d := f - h.group*l.valueDims
+			m.setV(layer, head, d, l.flags.dim(f))
+			m.setO(layer, head, d, l.aligned[need{f, h.back}], sign)
+		}
+	}
+	for i, h := range align {
+		alignAt(layerAlign, i, h, 1)
+	}
+	for key, variants := range l.variants {
+		for v, needs := range variants {
+			terms := map[int]float64{}
+			for _, n := range needs {
+				if n.back == 0 {
+					terms[l.flags.dim(n.flag)] = 1
+				} else {
+					terms[l.aligned[n]] = 1
+				}
 			}
-			m.step(layerSlots, terms, bias, map[int]float64{a.flag: 1})
+			m.step(layerAlign, terms, -float64(len(needs))+0.5, map[int]float64{e.ends[key][v]: 1})
 		}
 	}
-	// Layer 1: each alternative's presence in the text (a head attending to
-	// where its flag is), and each chunk's: any alternative's.
+	// Layer 2: each key's presence in the text (a head attending to where a
+	// variant of it ends: 1 or more, or 0), and the keys that match. Layer 3:
+	// the text's mapping, the first that matches, or the default.
 	q := content * math.Sqrt(float64(l.headDim))
-	head := 0
-	for c, as := range e.alts {
-		terms := map[int]float64{}
-		for _, a := range as {
-			m.setQ(layerPresence, head, 2*l.posPairs, l.ballast, q)
-			m.setK(layerPresence, head, 2*l.posPairs, a.flag, 1)
-			m.setV(layerPresence, head, 0, a.flag)
-			m.setO(layerPresence, head, 0, a.presence, 1)
-			head++
-			terms[a.presence] = 1
+	presenceAt := func(layer, head, key int, sign float64) {
+		m.setQ(layer, head, 2*l.posPairs, l.ballast, q)
+		for _, d := range e.ends[key] {
+			m.setK(layer, head, 2*l.posPairs, d, 1)
+			m.setV(layer, head, 0, d)
 		}
-		m.step(layerPresence, terms, -0.5, map[int]float64{e.chunkPresent.dim(c): 1})
+		m.setO(layer, head, 0, l.presence.dim(key), sign)
 	}
-	// Layers 2 and 3: the keys that match (all their chunks), and the text's
-	// mapping: the first that matches, or the default.
-	for i, chunks := range l.chunkOf {
-		terms := map[int]float64{}
-		for _, c := range chunks {
-			terms[e.chunkPresent.dim(c)] = 1
-		}
-		m.step(layerStarts, terms, -float64(len(chunks))+0.5, map[int]float64{l.match.dim(i): 1})
+	for key := range l.variants {
+		presenceAt(layerMatch, key, key, 1)
 	}
+	m.matches()
 	m.ids(p)
 
 	// Layer 4: every feature out, the mapping's embedding in. The heads at
 	// offsets again, of each token's own code (in its slot 0 since layer 0
-	// took it there) and of its beginning, their outputs negated, take the
-	// slots and the next token's beginning out: exactly, the same attention
-	// of the same values. A step a feature takes the rest out.
+	// took it there), of its beginning and of the runs' flags, and the keys'
+	// presences' heads again, their outputs negated, take out what they
+	// brought: exactly, the same attention of the same values. A step a
+	// feature takes the rest out.
 	for o := range l.K {
 		m.positionalHead(layerAnswers, o, o)
 		for c := range l.codeDims {
@@ -229,14 +276,18 @@ func compileEncoder(p *lm.Plan, beginsWord func(int32) bool, vectors [][]float64
 	m.positionalHead(layerAnswers, l.K, -1)
 	m.setV(layerAnswers, l.K, 0, e.begins)
 	m.setO(layerAnswers, l.K, 0, e.nextBegins, -1)
-	binary := []int{e.begins}
-	for _, as := range e.alts {
-		for _, a := range as {
-			binary = append(binary, a.flag, a.presence)
-		}
+	for i, h := range align {
+		alignAt(layerAnswers, l.K+1+i, h, -1)
 	}
-	for c := range l.nChunks {
-		binary = append(binary, e.chunkPresent.dim(c))
+	for key := range l.variants {
+		presenceAt(layerAnswers, l.K+1+len(align)+key, key, -1)
+	}
+	binary := []int{e.begins}
+	for f := range l.runs {
+		binary = append(binary, l.flags.dim(f))
+	}
+	for _, ends := range e.ends {
+		binary = append(binary, ends...)
 	}
 	for i := range len(p.Keys) {
 		binary = append(binary, l.match.dim(i))

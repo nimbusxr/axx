@@ -32,33 +32,9 @@ type Plan struct {
 
 // KeyPattern is a mapping's text, in tokens: as it tokenizes in the
 // contexts a prompt may have it in (its variants, which differ at its
-// start and end), and the runs of tokens every variant has (its core).
+// start and end).
 type KeyPattern struct {
 	Variants [][]int32
-	Core     [][]int32
-}
-
-// Chunks are the runs of at most k tokens a prompt has where it has the
-// text: its first tokens (as any variant has them), its last, and its
-// core's, k at a time.
-func (p KeyPattern) Chunks(k int) [][][]int32 {
-	var heads, tails [][]int32
-	long := false
-	for _, v := range p.Variants {
-		heads = appendNew(heads, v[:min(k, len(v))])
-		tails = appendNew(tails, v[max(0, len(v)-k):])
-		long = long || len(v) > k
-	}
-	out := [][][]int32{heads}
-	if long {
-		out = append(out, tails)
-		for _, run := range p.Core {
-			for _, part := range Split(run, k) {
-				out = append(out, [][]int32{part})
-			}
-		}
-	}
-	return out
 }
 
 // Aligned are the text's variants, each cut into runs of k tokens from its
@@ -73,22 +49,6 @@ func (p KeyPattern) Aligned(k int) [][][]int32 {
 		for end := len(v); end > 0; end -= k {
 			out[i] = append(out[i], v[max(0, end-k):end])
 		}
-	}
-	return out
-}
-
-func appendNew(list [][]int32, v []int32) [][]int32 {
-	if slices.ContainsFunc(list, func(o []int32) bool { return slices.Equal(o, v) }) {
-		return list
-	}
-	return append(list, v)
-}
-
-// Split splits tokens into runs of at most k.
-func Split(tokens []int32, k int) [][]int32 {
-	var out [][]int32
-	for i := 0; i < len(tokens); i += k {
-		out = append(out, tokens[i:min(i+k, len(tokens))])
 	}
 	return out
 }
@@ -210,8 +170,7 @@ var (
 
 // KeyTokens are a text's tokens where a prompt has it: as it tokenizes in
 // the contexts a prompt may have it in, which may join what comes before
-// it to its first word, or what follows to its last; and the runs of tokens
-// inside it every one has.
+// it to its first word, or what follows to its last.
 func KeyTokens(v *Vocab, text string) (KeyPattern, error) {
 	if v.WordPiece() {
 		// A WordPiece model tokenizes each word on its own, whatever comes
@@ -221,11 +180,7 @@ func KeyTokens(v *Vocab, text string) (KeyPattern, error) {
 		if len(tokens) == 0 || slices.Contains(tokens, v.unknownToken()) {
 			return KeyPattern{}, fmt.Errorf("the model's tokenizer cannot spell its text")
 		}
-		k := KeyPattern{Variants: [][]int32{tokens}}
-		if len(tokens) > 2 {
-			k.Core = [][]int32{tokens[1 : len(tokens)-1]}
-		}
-		return k, nil
+		return KeyPattern{Variants: [][]int32{tokens}}, nil
 	}
 	type span struct {
 		from, to int
@@ -273,25 +228,6 @@ func KeyTokens(v *Vocab, text string) (KeyPattern, error) {
 	var k KeyPattern
 	for _, sp := range variants {
 		k.Variants = append(k.Variants, ids(sp))
-	}
-	// The core: tokens inside the text that every variant has, in runs of
-	// adjacent ones.
-	var core []span
-	for _, s := range variants[0] {
-		if s.from <= 0 || s.to >= len(text) {
-			continue
-		}
-		if !slices.ContainsFunc(variants[1:], func(o []span) bool { return !slices.Contains(o, s) }) {
-			core = append(core, s)
-		}
-	}
-	for i := 0; i < len(core); {
-		j := i + 1
-		for j < len(core) && core[j].from == core[j-1].to {
-			j++
-		}
-		k.Core = append(k.Core, ids(core[i:j]))
-		i = j
 	}
 	return k, nil
 }
