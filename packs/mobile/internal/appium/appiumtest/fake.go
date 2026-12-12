@@ -110,6 +110,9 @@ type Server struct {
 	// which waits less, says it did not know how to close it. keyboardClosings counts closings.
 	keyboardSlow     time.Duration
 	keyboardClosings int
+	// statusBarStale are the next reads of the screen's sizes that find the status bar gone, as
+	// WebDriverAgent does when iOS draws it anew between its finding and its measuring it.
+	statusBarStale int
 	// landing is the screen the app lands on right after the next read of the screen, as a list
 	// still scrolling as it is read does.
 	landing string
@@ -235,6 +238,14 @@ func (s *Server) KeyboardSlowToGo(d time.Duration) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.keyboardSlow = d
+}
+
+// StatusBarStale has the next reads of the screen's sizes fail on a status bar that went stale:
+// iOS drew it anew (as a dialog went) between WebDriverAgent's finding it and its measuring it.
+func (s *Server) StatusBarStale(reads int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.statusBarStale = reads
 }
 
 // KeyboardClosings are how many times a key was tapped to close the keyboard.
@@ -591,6 +602,11 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 			reply(s.state)
 			return
 		case "mobile: deviceScreenInfo":
+			if s.statusBarStale > 0 {
+				s.statusBarStale--
+				fail("stale element reference", `The previously found element "StatusBar" is not present in the current view anymore.`)
+				return
+			}
 			reply(map[string]any{"statusBarSize": map[string]any{"width": 54, "height": 5}, "scale": 2})
 			return
 		case "mobile: scrollGesture":
