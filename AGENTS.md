@@ -218,8 +218,11 @@ the skills instead: `axx skills install`.
   (`packs/mobile/ios/library`), for every device alike and never by a rule for one device in a
   step. `visible.m` is one: UIKit's accessibility answers Apple's test framework that a view of no
   size in a bar that floats over a page is what is at every point of the screen, so nothing of the
-  page is visible, as on an iPhone that folds, shut (iOS 27.2). A correction changes only the
-  answer that is wrong, has a test that fails without it, and comes out when iOS has it right.
+  page is visible, as on an iPhone that folds, shut (iOS 27.2); `backbutton.m` another: that
+  iPhone's back button floats outside its navigation bar, which stands in for the back button
+  it holds with an element labelled with the title of the page it goes back to, and UIKit's
+  accessibility gives the floating one no label. A correction changes only the answer that is
+  wrong, has a test that fails without it, and comes out when iOS has it right.
   A field is filled by one command of the driver's that replaces what it holds, where the driver
   has one (`appium.Element.Replace`): UiAutomator2's send of keys reads what a field holds and sets
   that and the text unless it is told to replace, so a field that was emptied first and then typed

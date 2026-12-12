@@ -396,7 +396,7 @@ axx moves the emulator's hinge, and the phone's own state service says when it i
 - **The iOS Simulator** gives a run no way to fold its folding iPhone: only its own Device menu does. Fold it there before the run, and the scenarios run on it as it is.
 - **A phone in the hand** is folded by hand.
 
-On its outer screen, a folding iPhone shows an app's back button floating over the page. iOS 27 then tells Apple's test framework that nothing of the page behind that button is visible, so a step would find no text, field or button there. On the simulators it boots, axx corrects that answer inside the app, and the page reads as on any iPhone. A folding iPhone on a device farm has only iOS's own answer.
+On its outer screen, a folding iPhone shows an app's back button floating over the page. iOS 27 then tells Apple's test framework that nothing of the page behind that button is visible, so a step would find no text, field or button there. It also gives the floating back button no label, so no step could name it. On the simulators it boots, axx corrects both answers inside the app: the page reads as on any iPhone, and the back button is labelled as an iPhone's is, with the title of the page it goes back to (`the "Today's deliveries" button is tapped in the courier app`). A folding iPhone on a device farm has only iOS's own answers.
 
 ## What the camera sees, and AR
 
