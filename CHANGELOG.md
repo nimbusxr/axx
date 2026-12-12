@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.8.17](https://github.com/nimbusxr/axx/compare/v0.8.16...v0.8.17) (2026-12-12)
+
+
+### Bug Fixes
+
+* **depot-desk:** the Tauri desk's list of the parcels expected today is there for a step however early the page is read ([13de170](https://github.com/nimbusxr/axx/commit/13de170ed56c4c68a937520eb0166a55d70fce4c))
+* **mobile-ios:** a folding iPhone's back button, which floats over the page, has the label an iPhone's back button has ([#513](https://github.com/nimbusxr/axx/issues/513)) ([cd6ea20](https://github.com/nimbusxr/axx/commit/cd6ea200cddc87a86782adbf504b0b0be8e06982))
+* **mobile-ios:** a step finds a page's text, fields and buttons on a folding iPhone's outer screen, where iOS said none was visible ([13de170](https://github.com/nimbusxr/axx/commit/13de170ed56c4c68a937520eb0166a55d70fce4c))
+
 ## [0.8.16](https://github.com/nimbusxr/axx/compare/v0.8.15...v0.8.16) (2026-12-12)
 
 
