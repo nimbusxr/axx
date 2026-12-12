@@ -163,6 +163,19 @@ cd ../courier/android
 ./create-emulator.sh      # parcels-pixel, the device axx.yaml names (android.device)
 ```
 
+The folding phone's features (`@folding-phone`) fold and open the phone of an emulator of a
+folding phone, `parcels-fold` (`android.folding-device`), which the script does not make. Make
+it once, of a folding phone's profile and the system image `parcels-pixel` has (the script
+prints it):
+
+```sh
+"$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --name parcels-fold \
+  --device pixel_9_pro_fold --package "system-images;android-37.0;google_apis;arm64-v8a"
+```
+
+They are not `@android`: `axx run --tags @android` runs on `parcels-pixel` alone, and
+`--tags @folding-phone` on the folding phone.
+
 The iOS app's (`@ios`) run on simulators axx makes of an iPhone 16 (`ios.device`): they need
 a Mac with Xcode and an iOS runtime, and the app built. The delivery note's summary needs
 Xcode 27 and iOS 27, whose Foundation Models the `models-ios` pack answers from a stub:

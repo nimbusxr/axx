@@ -1,8 +1,8 @@
 {
   "description": "The frozen catalog of built-in step text. Step text is public API: every entry must stay defined, verbatim, by its pack.",
   "counts": {
-    "parameterType": 22,
-    "step": 985
+    "parameterType": 23,
+    "step": 986
   },
   "entries": [
     {
@@ -6068,6 +6068,19 @@
       "pack": "rest",
       "keyword": "Given",
       "expression": "the {ordinal} ordered request payload part {word} is a(n) {mimeType} {filepath} resource on {service}"
+    },
+    {
+      "kind": "parameterType",
+      "pack": "mobile-core",
+      "keyword": "ParameterType",
+      "name": "fold",
+      "expression": "half folded|folded|unfolded"
+    },
+    {
+      "kind": "step",
+      "pack": "mobile-core",
+      "keyword": "When",
+      "expression": "the {word} app's phone is {fold}"
     }
   ]
 }

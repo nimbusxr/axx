@@ -350,6 +350,9 @@ func (d *running) reachHostPorts(ctx context.Context) error {
 // before left open over it (the notification shade, a dialog of the
 // system's), its time zone and its location.
 func (d *running) resetDevice(ctx context.Context) error {
+	if err := d.foldBack(ctx); err != nil {
+		return err
+	}
 	if _, err := d.sdk.shell(ctx, d.dev.serial, "cmd", "statusbar", "collapse"); err != nil {
 		return err
 	}
@@ -1281,6 +1284,101 @@ func (d *running) Fold(ctx context.Context) (string, error) {
 		return "", nil //nolint:nilerr // an Android without the service: a device that does not fold
 	}
 	return foldOf(out), nil
+}
+
+// hinge is the angle of an emulator's hinge, in degrees, for each way a folding phone is left.
+var hinge = map[string]string{"closed": "0", "half": "90", "open": "180"}
+
+// foldWait is how long a phone has to say it is folded as its hinge was moved, and its app to
+// be in front again.
+const foldWait = 15 * time.Second
+
+// FoldTo folds an emulator's folding phone, or opens it, by its hinge, as a hand does: the
+// emulator's own sensor, which its state service follows. A phone that is shut locks, so the
+// lock screen is dismissed (an emulator's has no code), and FoldTo returns once what was in
+// front is in front again.
+func (d *running) FoldTo(ctx context.Context, fold string) error {
+	if d.dev == nil || !strings.HasPrefix(d.dev.serial, "emulator-") {
+		return fmt.Errorf("the %s app's phone is no emulator's: axx folds the phone of an emulator of a folding phone, and a phone in the hand is folded by hand", d.app.name)
+	}
+	now, err := d.Fold(ctx)
+	if err != nil {
+		return err
+	}
+	switch now {
+	case "":
+		return fmt.Errorf("the %s app's phone does not fold: its emulator (%s) is of no folding phone. An AVD of one does, the Pixel Fold's say", d.app.name, d.dev.serial)
+	case fold:
+		return nil
+	}
+	return d.moveHinge(ctx, fold)
+}
+
+// moveHinge moves the emulator's hinge and waits for the phone to be as it was moved to.
+func (d *running) moveHinge(ctx context.Context, fold string) error {
+	serial := d.dev.serial
+	front := ""
+	if out, err := d.sdk.shell(ctx, serial, "dumpsys", "activity", "activities"); err == nil {
+		front = resumedPackage(out)
+	}
+	if _, err := d.sdk.run(ctx, serial, "emu", "sensor", "set", "hinge-angle0", hinge[fold]); err != nil {
+		return fmt.Errorf("the emulator's hinge: %w", err)
+	}
+	end := time.Now().Add(foldWait)
+	wait := func(what string, ok func() bool) error {
+		for !ok() {
+			if time.Now().After(end) {
+				return fmt.Errorf("the %s app's phone: %s, %s after its hinge was moved", d.app.name, what, foldWait)
+			}
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(100 * time.Millisecond):
+			}
+		}
+		return nil
+	}
+	got := ""
+	if err := wait("it does not say it is "+fold, func() bool {
+		got, _ = d.Fold(ctx)
+		return got == fold
+	}); err != nil {
+		return fmt.Errorf("%w (it says %q)", err, got)
+	}
+	if _, err := d.sdk.shell(ctx, serial, "wm", "dismiss-keyguard"); err != nil {
+		return err
+	}
+	if front == "" {
+		return nil
+	}
+	return wait("what it had in front ("+front+") is not in front again", func() bool {
+		out, err := d.sdk.shell(ctx, serial, "dumpsys", "activity", "activities")
+		return err == nil && resumedPackage(out) == front
+	})
+}
+
+// foldBack leaves a folding phone's emulator as the run found it: a scenario that folded it,
+// or opened it, does not leave it so for the next.
+func (d *running) foldBack(ctx context.Context) error {
+	if d.dev == nil || !strings.HasPrefix(d.dev.serial, "emulator-") {
+		return nil
+	}
+	if !d.dev.foldKnown {
+		d.dev.fold, _ = d.Fold(ctx)
+		d.dev.foldKnown = true
+		return nil
+	}
+	if d.dev.fold == "" {
+		return nil
+	}
+	if now, _ := d.Fold(ctx); now == d.dev.fold {
+		return nil
+	}
+	if err := d.moveHinge(ctx, d.dev.fold); err != nil {
+		return err
+	}
+	d.resets = append(d.resets, "fold "+d.dev.fold)
+	return nil
 }
 
 // foldOf is how a device is folded, from what its state service printed.

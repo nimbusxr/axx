@@ -1414,6 +1414,12 @@ func ownScreens(enumerated string) []int {
 	return areas
 }
 
+// FoldTo is what a run cannot do to a simulator: the Simulator folds its folding iPhone from
+// its own Device menu, and Apple gives no command that does.
+func (d *running) FoldTo(context.Context, string) error {
+	return fmt.Errorf("the %s app's phone cannot be folded by a step on iOS: the Simulator folds its folding iPhone from its Device menu alone. Fold it there before the run, and the scenarios run on it as it is", d.app.name)
+}
+
 // Fold is how the simulator's device is folded: one with two screens of its own is a folding
 // iPhone, "closed" while the screen that shows is its smaller one (its outer screen) and "open"
 // while it is its larger (nothing says when one is only partly open). Any other simulator, and

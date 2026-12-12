@@ -628,7 +628,7 @@ jobs:
           three='TestACourierAttachesADocumentOnAnEmulator|TestACourierSharesTheVanOnAnEmulator'
           four='TestACourierWalksUpToAParcelAndMeasuresItOnAnEmulator|TestACourierPhotographsAParcelAtTheDoorOnAnEmulator'
           five='TestACourierMeasuresAParcelOnAnEmulator|TestRecordingsOnAnEmulator|TestACourierConfirmsADeliveryUnderAToastOnAnEmulator'
-          seven='TestACourierChecksTheVanInAWebViewOnAnEmulator|TestACourierFindsAParcelFarDownTheRoundOnAnEmulator'
+          seven='TestACourierChecksTheVanInAWebViewOnAnEmulator|TestACourierFindsAParcelFarDownTheRoundOnAnEmulator|TestACourierFoldsThePhoneOnAnEmulator'
           eight='TestACourierReportsAProblemInAWebViewOnAnEmulator|TestACourierAttachesADocumentFurtherDownThePickerOnAnEmulator'
           case "${PART#hosted-}" in
             emulator-1) select=(-run "^($one)\$") ;;

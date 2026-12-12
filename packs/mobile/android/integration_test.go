@@ -558,3 +558,89 @@ func TestACourierIsRemindedOfTheRoundOnAnEmulator(t *testing.T) {
 	h.OK(`the "RoundReminderWorker" background task is run in the courier app`)
 	h.OK(`within 30s the courier app shows a notification "1 delivery left today"`)
 }
+
+// A courier folds the phone and opens it again: the app goes on where it was, on the screen
+// that shows, and a tap lands on it there. The next scenario finds the phone as the run found
+// it, whatever the one before left. On a folding phone's emulator (AXX_ANDROID_AVD names one,
+// whose AVD has a hinge); a phone that does not fold says so.
+func TestACourierFoldsThePhoneOnAnEmulator(t *testing.T) {
+	courierapi.Start(t)
+	t.Setenv("COURIER_PIN", "4711")
+	h := cloudtest.New(t, appcore.Pack(), mobilecore.Pack(), Pack())
+	logsOnFailure(t, h)
+	register := func() {
+		h.OK("the courier android app with the following properties:", [][]string{
+			{"apk", apk(t)}, {"device", avd(t)}, {"permissions", "POST_NOTIFICATIONS"}, {"host ports", "8400"},
+		})
+	}
+	folded := func() string {
+		var fold string
+		if err := mobilecore.OnDevice(h.SC, "courier", func(ctx context.Context, d mobilecore.Device) error {
+			var err error
+			fold, err = d.(mobilecore.Folding).Fold(ctx)
+			return err
+		}); err != nil {
+			t.Fatalf("how the device is folded: %v", err)
+		}
+		return fold
+	}
+	register()
+	config, _ := os.ReadFile(filepath.Join(avdDir(avd(t)), "config.ini"))
+	if !strings.Contains(string(config), "hw.sensor.hinge=yes") {
+		h.OK(`the courier app is launched`)
+		_ = h.Fails(`the courier app's phone is folded`, "does not fold")
+		if err := h.End("passed"); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	signIn(h)
+	h.OK(`the courier app shows "Hello, Hanna Wolf"`)
+	found := folded()
+	t.Logf("the run found the phone %q", found)
+	// Each way it is left, ending on another than the run found it.
+	ways := []struct{ step, fold string }{{"folded", "closed"}, {"half folded", "half"}, {"unfolded", "open"}, {"folded", "closed"}}
+	if found == "closed" {
+		ways = append(ways, struct{ step, fold string }{"unfolded", "open"})
+	}
+	for i, w := range ways {
+		h.OK(`the courier app's phone is ` + w.step)
+		if got := folded(); got != w.fold {
+			t.Fatalf("after %q the phone says it is %q, want %q", w.step, got, w.fold)
+		}
+		// The app is in front, where it was.
+		if i == 0 {
+			h.OK(`the courier app shows "Hello, Hanna Wolf"`)
+			h.OK(`the "PX-MOB-9401" list item is tapped in the courier app`)
+		}
+		h.OK(`the courier app shows "PX-MOB-9401"`)
+		h.OK(`the "Mark delivered" button is shown in the courier app`)
+	}
+	// As it is already: nothing to do.
+	h.OK(`the courier app's phone is ` + ways[len(ways)-1].step)
+	if err := h.End("passed"); err != nil {
+		t.Fatal(err)
+	}
+
+	h.NewScenario()
+	register()
+	h.OK(`the courier app is launched`)
+	if got := folded(); got != found {
+		t.Errorf("the next scenario starts with the phone %q; the run found it %q", got, found)
+	}
+	// Before the app is launched in a scenario, too: the phone it starts on.
+	if err := h.End("passed"); err != nil {
+		t.Fatal(err)
+	}
+	h.NewScenario()
+	register()
+	h.OK(`the courier app's phone is half folded`)
+	h.OK(`the courier app is launched`)
+	h.OK(`the courier app shows "Sign in"`)
+	if got := folded(); got != "half" {
+		t.Errorf("the app was launched on a phone that says it is %q, want half", got)
+	}
+	if err := h.End("passed"); err != nil {
+		t.Fatal(err)
+	}
+}

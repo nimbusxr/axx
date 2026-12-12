@@ -1,0 +1,8 @@
+parcels.parcels:
+  - reference: "PX-MOB-9521"
+    sender: "maple-crafts"
+    status: "OUT_FOR_DELIVERY"
+    service_level: "STANDARD"
+    weight_grams: 1200
+    recipient: '{"name": "Tobias Renner", "street": "Karl-Liebknecht-Str. 12", "city": "Leipzig", "postcode": "04107", "country": "DE"}'
+    details: '{"source": "api", "zone": "DE-1", "courier": "CR-LEJ-101"}'

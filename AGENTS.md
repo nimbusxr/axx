@@ -228,6 +228,12 @@ the skills instead: `axx skills install`.
   checksums, where that release's axx downloads it; an axx that is no release builds it with
   the SDK's build-tools and a JDK. One build for both (`BuildScrollService`): keep it so.
   Keep the two words apart, in code and docs: a swipe is a finger on the glass, a scroll is not.
+  A step folds a folding phone and opens it (`mobilecore.Folder`, `packs/mobile/core/fold.go`): an
+  Android emulator's, by its hinge's sensor (`FoldTo` in `packs/mobile/android/device.go`), with
+  the lock screen a shut phone shows dismissed, and each scenario's reset puts the phone back as
+  the run found it. The iOS Simulator gives no command that folds its folding iPhone (only its
+  Device menu): the step says so there, and the tools that do it use private interfaces, which
+  axx does not.
   What an app's camera sees, and its AR, are played from a picture, a video or a glTF scene: on
   a simulator, by a library mobile-ios builds with Xcode (`packs/mobile/ios/ar`); on an emulator,
   by the emulator's own camera, which renders its AVD's environment as axx sets it

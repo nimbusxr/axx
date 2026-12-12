@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"slices"
 	"sync"
 
 	"github.com/nimbusxr/axx/core"
@@ -103,6 +104,14 @@ func (h *hostSide) ops() map[string]hostwire.Handler {
 				return f.Fold(ctx)
 			}
 			return "", nil
+		}),
+		// One of the three ways a folding phone is left, by name: nothing else of the run's.
+		"foldTo": deviceOp(h, func(ctx context.Context, d *served, p textParams) (any, error) {
+			f, ok := d.Device.(Folder)
+			if !ok || !slices.Contains([]string{"closed", "half", "open"}, p.Text) {
+				return nil, fmt.Errorf("the %s app's phone cannot be folded: axx folds the phone of an Android emulator of a folding phone", p.App)
+			}
+			return nil, f.FoldTo(ctx, p.Text)
 		}),
 		"backgroundTask": deviceOp(h, func(ctx context.Context, d *served, p textParams) (any, error) {
 			b, ok := d.Device.(BackgroundTasks)

@@ -558,6 +558,11 @@ func (d *hostedDevice) Fold(ctx context.Context) (string, error) {
 	return fold, err
 }
 
+// FoldTo folds the host's device, or opens it.
+func (d *hostedDevice) FoldTo(ctx context.Context, fold string) error {
+	return d.call(ctx, "foldTo", textParams{appRef: d.ref, Text: fold}, nil)
+}
+
 // AppLog is what the device logged of the app, for a failed scenario.
 func (d *hostedDevice) AppLog(ctx context.Context) string {
 	var log string
