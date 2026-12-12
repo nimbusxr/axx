@@ -29,8 +29,8 @@ import (
 // keyLength is the length of a relay's key, in hexadecimal digits.
 const keyLength = 64
 
-// waitForRun is how long a connection of the browser waits for one of the
-// run's.
+// waitForRun is how long a connection of the browser, once it has sent
+// something, waits for one of the run's.
 const waitForRun = 30 * time.Second
 
 // Host is the host's side of a relay: the proxy of one browser.
@@ -119,7 +119,14 @@ func (h *Host) acceptRun() {
 	}
 }
 
-// acceptBrowser joins each of the browser's connections to one of the run's.
+// acceptBrowser joins each of the browser's connections to one of the run's,
+// once it has sent something: a browser opens connections before it needs
+// them (a page's preconnects, a socket for a request another one took), and
+// may leave them quiet for long. The run opens another connection when the
+// first bytes reach one of its own, so a quiet connection given one would
+// hold it from every other: a run keeps a few (idle), and with those held,
+// every other request of the browser waited the whole of waitForRun, and was
+// cut off.
 func (h *Host) acceptBrowser() {
 	for {
 		c, err := h.proxy.Accept()
@@ -128,6 +135,10 @@ func (h *Host) acceptBrowser() {
 		}
 		h.wg.Go(func() {
 			defer c.Close()
+			first, ok := h.firstBytes(c)
+			if !ok {
+				return
+			}
 			wait := time.NewTimer(waitForRun)
 			defer wait.Stop()
 			select {
@@ -143,12 +154,31 @@ func (h *Host) acceptBrowser() {
 					case <-stop:
 					}
 				}()
-				join(c, run)
+				join(&readAhead{Conn: c, r: first}, run)
 			case <-wait.C:
 			case <-h.done:
 			}
 		})
 	}
+}
+
+// firstBytes waits until the browser's connection has sent something, and
+// gives what reads it; false when the connection or the relay ended first.
+func (h *Host) firstBytes(c net.Conn) (*bufio.Reader, bool) {
+	stop := make(chan struct{})
+	defer close(stop)
+	go func() {
+		select {
+		case <-h.done:
+			_ = c.Close()
+		case <-stop:
+		}
+	}()
+	r := bufio.NewReader(c)
+	if _, err := r.Peek(1); err != nil {
+		return nil, false
+	}
+	return r, true
 }
 
 // join copies each way between two connections until both ways ended.
