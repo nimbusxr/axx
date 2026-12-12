@@ -201,23 +201,50 @@
 	// where its finger's tip is.
 	let model = null;
 
-	// A phone's body is this much of its width thick round its screen.
-	const rim = 0.042;
+	// The devices a screen can be in, of no make, sized as real ones are: a
+	// phone, and a tablet, whose screen is nearer square. rim is how thick a
+	// device's body is round its screen, in hundredths of its short side;
+	// long is how long its long side is, in metres, so that the hand beside
+	// it is as large as a hand is; keys are its buttons as it stands upright,
+	// each on an edge, from so far along it for so long (in hundredths of the
+	// edge, from its top or its left). A phone has its power button on its
+	// right and its volume on its left; a tablet its button on its top edge
+	// and its volume on its right.
+	const devices = {
+		phone: { rim: 4.2, long: 0.15, keys: [['right', 24, 10], ['left', 19, 7], ['left', 28, 7]] },
+		tablet: { rim: 6, long: 0.2476, keys: [['top', 84, 7], ['right', 9, 5], ['right', 16, 5]] },
+	};
+	// What a screen's picture says of the device it is in: a tablet where its
+	// short side is more than 0.6 of its long side, and on its side where it
+	// is wider than it is tall. w and h are its body's, for a short side of 1.
+	const deviceOf = (part) => {
+		const a = part[2] / part[3], kind = Math.min(a, 1 / a) >= 0.6 ? 'tablet' : 'phone', side = a > 1, r = devices[kind].rim / 100;
+		return { kind, side, ...devices[kind], w: side ? a * (1 - 2 * r) + 2 * r : 1, h: side ? 1 : (1 - 2 * r) / a + 2 * r };
+	};
+	// A device on its side is turned to its right: its top edge is its right,
+	// and its right edge its bottom, which the camera sees, with the buttons
+	// on them.
+	const turned = { top: 'right', right: 'bottom', bottom: 'left', left: 'top' };
+	const key = (d, [edge, from, long]) => {
+		if (d.side) [edge, from] = [turned[edge], edge === 'left' || edge === 'right' ? 100 - from - long : from];
+		const across = edge === 'top' || edge === 'bottom';
+		return '<u class="key" style="' + edge + ':calc(var(--key) * -1.05);' + (across ? 'left:' + from + '%;width:' + long + '%;height' : 'top:' + from + '%;height:' + long + '%;width') + ':calc(var(--key) * 1.7)"></u>';
+	};
 
-	// A phone is a solid thing: a slab, as thick as a phone is, made of thin
-	// layers one behind another from its glass to its back, each the phone's
+	// A device is a solid thing: a slab, as thick as one is, made of thin
+	// layers one behind another from its glass to its back, each the device's
 	// outline, so that its side is there to see from wherever it is looked
 	// at. The layers in its middle carry its buttons. It stands turned a
 	// little (--rest), and turns further as the camera does (--turn, which the
 	// camera gives a scene that is solid instead of turning its picture).
 	const layers = 22;
-	const phone = () => {
-		let html = '<div class="phone"><div class="phone-slab"><div class="phone-large">';
+	const phone = (d) => {
+		let html = '<div class="phone' + (d.kind === 'tablet' ? ' tablet' : '') + (d.side ? ' side' : '') + '" data-shape="' + d.kind + (d.side ? ' side' : '') + '" data-long="' + d.long + '"><div class="phone-slab"><div class="phone-large">';
+		const keys = d.keys.map((k) => key(d, k)).join('');
 		for (let i = layers; i >= 1; i--) {
 			// The side is brightest at its two rims, and darker between.
 			const along = i / layers, shine = Math.pow(Math.abs(along - 0.5) * 2, 2.2);
-			const keys = i > layers * 0.3 && i < layers * 0.7 ? '<u class="key key-a"></u><u class="key key-b"></u><u class="key key-c"></u>' : '';
-			html += '<i class="phone-layer" style="--i:' + i + ';--shine:' + shine.toFixed(3) + '">' + keys + '</i>';
+			html += '<i class="phone-layer" style="--i:' + i + ';--shine:' + shine.toFixed(3) + '">' + (i > layers * 0.3 && i < layers * 0.7 ? keys : '') + '</i>';
 		}
 		return html + '<div class="phone-front"><div class="phone-screen"><canvas></canvas>' + hand + '</div><b class="phone-glass"></b></div></div></div><b class="phone-shade"></b></div>';
 	};
@@ -236,15 +263,26 @@
 			const img = shot && pictures[shot.file];
 			host.hidden = !img || !img.naturalWidth;
 			if (host.hidden) return;
-			const parts = screensOf(shot, img);
-			while (host.children.length < parts.length) host.insertAdjacentHTML('beforeend', phone());
+			const parts = screensOf(shot, img), made = parts.map(deviceOf);
 			while (host.children.length > parts.length) host.lastChild.remove();
-			// Each as tall as the room, and all of them no wider than it.
-			const room = roomOf(el), gap = room.h * 0.045;
-			const wide = (part, high) => { const a = part[2] / part[3]; return a * high / (1 - 2 * rim + 2 * rim * a); };
-			let high = room.h;
-			const all = (h) => parts.reduce((sum, part) => sum + wide(part, h), 0) + gap * (parts.length - 1);
-			if (!room.half && all(high) > room.w) high *= (room.w - gap * (parts.length - 1)) / (all(high) - gap * (parts.length - 1));
+			// A device whose screen is now of another shape is made again.
+			made.forEach((d, i) => {
+				const shape = d.kind + (d.side ? ' side' : ''), body = host.children[i];
+				if (body && body.dataset.shape === shape) return;
+				if (body) body.remove();
+				host.insertBefore(new DOMParser().parseFromString(phone(d), 'text/html').body.firstChild, host.children[i] || null);
+			});
+			// Each as tall as the room, and all of them no wider than it. Beside
+			// something else on a wide page, a device takes its own width, and
+			// one on its side no more than half the page.
+			const room = roomOf(el), gap = room.h * 0.045, between = gap * (parts.length - 1);
+			const most = room.half && innerWidth > innerHeight ? innerWidth * 0.5 : room.w;
+			let scale = 1;
+			// A device on its side is as large as it is upright: its long side is
+			// as long as the room is high, whichever way it stands.
+			const longest = (d) => (d.side ? d.w : d.h);
+			const all = made.reduce((sum, d) => sum + d.w * room.h / longest(d), 0) + between;
+			if ((!room.half || made.some((d) => d.side)) && all > most) scale = (most - between) / (all - between);
 			host.style.cssText = 'gap:' + px(gap);
 			const finger = pointerOf(state, 'phone');
 			let modelled = false;
@@ -265,7 +303,8 @@
 				// pixels for each of the page's, and made that much smaller again
 				// as it is turned (--fine).
 				const fine = Math.max(1, Math.min(4, Math.ceil(devicePixelRatio || 1)));
-				body.style.cssText = 'width:' + px(wide(part, high)) + ';height:' + px(high) + ';--wide:' + px(wide(part, high)) + ';--rest:' + rest.toFixed(1) + 'deg;--fine:' + fine;
+				const d = made[i], short = scale * room.h / longest(d);
+				body.style.cssText = 'width:' + px(d.w * short) + ';height:' + px(d.h * short) + ';--wide:' + px(d.w * short) + ';--short:' + px(short) + ';--rest:' + rest.toFixed(1) + 'deg;--fine:' + fine;
 			});
 			// The model of a hand is drawn once the phones are where they are.
 			if (!model) return;

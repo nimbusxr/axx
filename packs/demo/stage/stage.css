@@ -200,23 +200,30 @@ html, body { margin: 0; height: 100%; background: var(--background); color: var(
 .pointer i { display: none; position: absolute; width: calc(var(--u) * 9); height: calc(var(--u) * 9); margin: calc(var(--u) * -4.5); border-radius: 50%; border: calc(var(--u) * 0.5) solid var(--mark); background: color-mix(in srgb, var(--mark) 22%, transparent); transform: scale(calc(0.25 + var(--press, 0) * 0.75)); opacity: calc(1 - var(--press, 0)); }
 .pointer[data-press="on"] i { display: block; }
 
-/* A phone: a solid slab, seen from where the camera is (footage.js). --u is
-   a hundredth of its width, --deep how thick it is. It is a phone of no make;
-   --phone and --phone-side change its colors. */
+/* A phone or a tablet: a solid slab, seen from where the camera is
+   (footage.js). --u is a hundredth of its short side, which its rim and
+   corners are sized by. --phone-ratio is a phone's width over the device's:
+   1 for a phone, 0.4 for a tablet. --k, --u times it, sizes what is as large
+   on every device as it really is: its buttons, its edge, the hand that
+   works it. --deep is how thick it is. It is a device of no make; --phone
+   and --phone-side change its colors. */
 .phones { display: flex; align-items: center; justify-content: center; }
-.phone { --u: calc(var(--wide, 30vmin) / 100); --deep: calc(var(--u) * 10.5); --phone: #0a0a0b; --phone-side: #2b2b2d; --phone-shine: #a8a8ae; position: relative; flex: none; perspective: calc(var(--wide, 30vmin) * 5.2); }
+.phone { --u: calc(var(--short, var(--wide, 30vmin)) / 100); --k: calc(var(--u) * var(--phone-ratio, 1)); --deep: calc(var(--k) * var(--thick, 10.5)); --phone: #0a0a0b; --phone-side: #2b2b2d; --phone-shine: #a8a8ae; position: relative; flex: none; perspective: calc(var(--wide, 30vmin) * 5.2); }
 .phone-slab { position: absolute; inset: 0; transform-style: preserve-3d; transform-origin: 50% 50% calc(var(--deep) / -2); transform: rotateX(var(--tilt, 3deg)) rotateY(calc(var(--rest, 0deg) + var(--turn, 0deg))) rotateZ(var(--roll, 0deg)); }
 /* The phone itself, laid out --fine times as large as it shows and made that
    much smaller: what it is made of is measured in its own, larger --u. */
-.phone-large { --u: calc(var(--wide, 30vmin) * var(--fine, 1) / 100); --deep: calc(var(--u) * 10.5); --round: calc(var(--u) * 15); position: absolute; left: 0; top: 0; width: calc(100% * var(--fine, 1)); height: calc(100% * var(--fine, 1)); transform-style: preserve-3d; transform-origin: 0 0 0; transform: scale3d(calc(1 / var(--fine, 1)), calc(1 / var(--fine, 1)), calc(1 / var(--fine, 1))); }
+.phone-large { --u: calc(var(--short, var(--wide, 30vmin)) * var(--fine, 1) / 100); --k: calc(var(--u) * var(--phone-ratio, 1)); --deep: calc(var(--k) * var(--thick, 10.5)); --round: calc(var(--k) * var(--corner, 12)); position: absolute; left: 0; top: 0; width: calc(100% * var(--fine, 1)); height: calc(100% * var(--fine, 1)); transform-style: preserve-3d; transform-origin: 0 0 0; transform: scale3d(calc(1 / var(--fine, 1)), calc(1 / var(--fine, 1)), calc(1 / var(--fine, 1))); }
 .phone-layer { position: absolute; inset: 0; border-radius: var(--round); background: color-mix(in srgb, var(--phone-shine) calc(var(--shine) * 100%), var(--phone-side)); transform: translateZ(calc(var(--deep) * var(--i) / -22)); }
 .phone-layer:first-child { background: var(--phone); }
-.phone-layer .key { position: absolute; width: calc(var(--u) * 1.7); border-radius: calc(var(--u) * 0.8); background: inherit; }
-.key-a { right: calc(var(--u) * -1.05); top: 24%; height: 10%; }
-.key-b { left: calc(var(--u) * -1.05); top: 19%; height: 7%; }
-.key-c { left: calc(var(--u) * -1.05); top: 28%; height: 7%; }
-.phone-front { position: absolute; inset: 0; box-sizing: border-box; padding: calc(var(--u) * 4.2); border-radius: var(--round); background: var(--phone); box-shadow: inset 0 0 0 calc(var(--u) * 0.5) color-mix(in srgb, var(--phone-shine) 55%, var(--phone-side)), inset 0 0 0 calc(var(--u) * 1.4) #050608; }
-.phone-front canvas { display: block; width: 100%; height: 100%; max-width: none; max-height: none; border: 0; border-radius: calc(var(--u) * 11.2); box-shadow: none; }
+.phone-layer .key { --key: var(--k); position: absolute; border-radius: calc(var(--key) * 0.8); background: inherit; }
+/* A tablet: the same, with a rim and corners of its own, thinner for its
+   size, its short side 2.5 times a phone's and its long side (data-long)
+   25 cm. footage.js has its rim too. */
+.phone.tablet { --phone-ratio: 0.401; --rim: 6; --corner: 9; --glass: 3; --thick: 8.5; }
+/* Its buttons stand out from it as a phone's do, so that they are seen. */
+.phone.tablet .phone-layer .key { --key: calc(var(--u) * 0.6); }
+.phone-front { position: absolute; inset: 0; box-sizing: border-box; padding: calc(var(--u) * var(--rim, 4.2)); border-radius: var(--round); background: var(--phone); box-shadow: inset 0 0 0 calc(var(--k) * 0.5) color-mix(in srgb, var(--phone-shine) 55%, var(--phone-side)), inset 0 0 0 calc(var(--k) * 1.4) #050608; }
+.phone-front canvas { display: block; width: 100%; height: 100%; max-width: none; max-height: none; border: 0; border-radius: calc(var(--k) * var(--glass, 7.8)); box-shadow: none; }
 /* The hand that works a phone (footage.js): its forefinger's tip is where
    the run touched the screen. It comes up from under the screen (--come,
    from 0 to 1), dips as it touches (--down), and a touch leaves a ring
@@ -224,8 +231,8 @@ html, body { margin: 0; height: 100%; background: var(--background); color: var(
    that shows it on a light screen too; --hand changes its color. */
 .phone-screen { position: relative; width: 100%; height: 100%; }
 .hand { position: absolute; width: 0; height: 0; pointer-events: none; z-index: 1; }
-.hand svg { position: absolute; left: calc(var(--u) * -5.1); top: calc(var(--u) * -0.7); width: calc(var(--u) * 12); height: calc(var(--u) * 16); overflow: visible; transform-origin: 42% 4%; transform: translate(calc((1 - var(--come, 1)) * var(--u) * 6), calc((1 - var(--come, 1)) * var(--u) * 14)) scale(calc(1 - var(--down, 0) * 0.12)); opacity: var(--come, 1); filter: drop-shadow(0 calc(var(--u) * 0.4) calc(var(--u) * 0.6) rgba(0, 0, 0, 0.45)); }
-.hand i { display: none; position: absolute; width: calc(var(--u) * 22); height: calc(var(--u) * 22); margin: calc(var(--u) * -11); border-radius: 50%; border: calc(var(--u) * 1.1) solid var(--mark); background: color-mix(in srgb, var(--mark) 22%, transparent); transform: scale(calc(0.25 + var(--press, 0) * 0.75)); opacity: calc(1 - var(--press, 0)); }
+.hand svg { position: absolute; left: calc(var(--k) * -5.1); top: calc(var(--k) * -0.7); width: calc(var(--k) * 12); height: calc(var(--k) * 16); overflow: visible; transform-origin: 42% 4%; transform: translate(calc((1 - var(--come, 1)) * var(--k) * 6), calc((1 - var(--come, 1)) * var(--k) * 14)) scale(calc(1 - var(--down, 0) * 0.12)); opacity: var(--come, 1); filter: drop-shadow(0 calc(var(--k) * 0.4) calc(var(--k) * 0.6) rgba(0, 0, 0, 0.45)); }
+.hand i { display: none; position: absolute; width: calc(var(--k) * 22); height: calc(var(--k) * 22); margin: calc(var(--k) * -11); border-radius: 50%; border: calc(var(--k) * 1.1) solid var(--mark); background: color-mix(in srgb, var(--mark) 22%, transparent); transform: scale(calc(0.25 + var(--press, 0) * 0.75)); opacity: calc(1 - var(--press, 0)); }
 .hand[data-press="on"] i { display: block; }
 /* Where the stage has a model of a hand (hand.js), that is the hand: it is
    drawn over the phone's surface, and the pointer only marks its finger's
@@ -240,7 +247,7 @@ html, body { margin: 0; height: 100%; background: var(--background); color: var(
 /* Its glass takes the light: a sheen across it, which moves as it turns. */
 .phone-glass { position: absolute; inset: 0; border-radius: var(--round); pointer-events: none; background: linear-gradient(105deg, rgba(255, 255, 255, 0.13), rgba(255, 255, 255, 0) 30%, rgba(255, 255, 255, 0) 72%, rgba(255, 255, 255, 0.05)); background-size: 220% 100%; background-position: calc(50% + (var(--rest, 0deg) + var(--turn, 0deg)) / 1deg * 1.6%) 0; }
 /* What it throws on the floor under it. */
-.phone-shade { position: absolute; left: 4%; right: 4%; bottom: calc(var(--u) * -9); height: calc(var(--u) * 9); border-radius: 50%; background: radial-gradient(closest-side, rgba(0, 0, 0, 0.55), rgba(0, 0, 0, 0)); }
+.phone-shade { position: absolute; left: 4%; right: 4%; bottom: calc(var(--k) * -9); height: calc(var(--k) * 9); border-radius: 50%; background: radial-gradient(closest-side, rgba(0, 0, 0, 0.55), rgba(0, 0, 0, 0)); }
 /* A phone that is turned is a little taller than its room, at the side that
    is nearer: its room does not cut it off, beside another surface either. */
 #stage .surface-phone, #stage .surface-phone[data-slot="half"] { overflow: visible; }
