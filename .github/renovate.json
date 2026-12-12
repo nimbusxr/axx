@@ -3,8 +3,13 @@
   "extends": ["config:recommended", "helpers:pinGitHubActionDigests", ":semanticCommits"],
   "schedule": ["before 6am on monday"],
   "postUpdateOptions": ["gomodTidy"],
+  "ignorePaths": ["**/node_modules/**", "**/bower_components/**", "**/vendor/**", "**/__tests__/**", "**/test/**", "**/tests/**", "**/__fixtures__/**"],
   "packageRules": [
     {"description": "Every minor, patch and digest update in one pull request a week.", "matchUpdateTypes": ["minor", "patch", "digest"], "groupName": "all non-major dependencies", "groupSlug": "all-non-major", "automerge": true},
+    {"description": "The examples (config:recommended leaves folders named examples out; ignorePaths above is its list without them, as Scorecard's scanner reads their lockfiles too). Their updates come in the weekly pull request, which then waits for a person: the examples' apps are built and run in jobs a bot's pull request does not start (the Mac's and the Windows machine's).", "matchFileNames": ["examples/**"], "automerge": false},
+    {"description": "Electron 45's menu items offer no click through accessibility on Linux (AT-SPI), which the desktop-linux pack opens the Electron depot desk's menus by: its feature fails on 45. It moves when that is solved (the project's story on it), by hand.", "matchPackageNames": ["electron"], "matchFileNames": ["examples/parcels/depot-desk/electron/**"], "allowedVersions": "<45.0.0"},
+    {"description": "The Compose BOMs from 2026.11 (Compose 1.13) need compileSdk 37.1; the couriers' Android app compiles against 37, the SDK CI's runners and the emulator's image have. Raise it with the SDK, by hand.", "matchPackageNames": ["androidx.compose:compose-bom"], "matchFileNames": ["examples/parcels/courier/android/**"], "allowedVersions": "<2026.11.00"},
+    {"description": "The image the depot desk's Linux builds run in is built once for each version of its Dockerfile, so that every run has the same libraries and draws the same pixels as the screenshots the feature keeps. A new digest of its base image would build it anew, with other libraries: it moves by hand, with the screenshots.", "matchFileNames": ["examples/parcels/depot-desk/linux/Dockerfile"], "matchUpdateTypes": ["digest", "pinDigest"], "enabled": false},
     {"matchUpdateTypes": ["major"], "dependencyDashboardApproval": true},
     {"matchManagers": ["github-actions"], "matchUpdateTypes": ["major"], "groupName": "GitHub Actions (major)"},
     {"matchPackageNames": ["org.wiremock:wiremock-standalone"], "groupName": "WireMock", "automerge": false},
