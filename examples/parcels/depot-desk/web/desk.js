@@ -105,11 +105,16 @@ function signaturePad() {
   });
 }
 
-// The parcels expected today are on the page before the day the app kept
-// loads: WebKitGTK shows assistive technology none of the rows added to a
-// table it has read, and on a slow machine it reads the page first.
+// The table of the parcels expected today comes onto the page whole, with
+// its rows: WebKitGTK shows assistive technology none of the rows added to a
+// table it has read, and it may read the page at any moment, before this
+// script runs too (a table in the page's HTML, filled here, had its header
+// row only for a reader that came between the two).
 async function start() {
-  $("expected").replaceChildren(...expected.map(([ref, town]) => {
+  const table = document.createElement("table");
+  table.setAttribute("aria-labelledby", "expected-heading");
+  table.innerHTML = "<thead><tr><th>Reference</th><th>Town</th></tr></thead>";
+  table.createTBody().append(...expected.map(([ref, town]) => {
     const tr = document.createElement("tr");
     tr.innerHTML = `<td>${ref}</td><td>${town}</td>`;
     tr.addEventListener("click", () => {
@@ -118,6 +123,7 @@ async function start() {
     });
     return tr;
   }));
+  $("expected").replaceChildren(table);
 
   const kept = await host.load();
   arrivals = kept.arrivals || [];
