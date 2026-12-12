@@ -164,6 +164,47 @@ func (p *pool) resolve(ctx context.Context, sims []simDevice) error {
 	return fmt.Errorf("%d simulators of Xcode's are named %q: name its iOS version too, like %s, iOS %s, or its UDID", len(found), name, name, versionOf(found[0].runtime))
 }
 
+// deviceType is the device type of the pool's simulators, like
+// com.apple.CoreSimulator.SimDeviceType.iPad-Pro-11-inch-M5-12GB: the one it
+// makes them of, or that of the simulator it runs on or clones.
+func (p *pool) deviceType() string {
+	switch {
+	case p.own != nil:
+		return p.own.DeviceType
+	case p.source != nil:
+		return p.source.DeviceType
+	}
+	return p.typeID
+}
+
+// isPad reports whether a device type is an iPad's.
+func isPad(typeID string) bool {
+	return strings.HasPrefix(typeID[strings.LastIndexByte(typeID, '.')+1:], "iPad")
+}
+
+// windowedApps are the settings of an iPad's home screen that Settings
+// turns off for Full Screen Apps (Multitasking & Gestures): apps beside each
+// other, and apps in windows.
+var windowedApps = []string{"SBMedusaMultitaskingEnabled", "SBChamoisWindowingEnabled"}
+
+// fullScreenApps sets an iPad to show each app full screen, as Settings'
+// Full Screen Apps does. A new iPad shows apps in windows (iPadOS 26 and
+// later), where Home leaves an app on the screen, at the home screen's edge.
+// XCTest presses Home to put WebDriverAgent in the background as it starts,
+// and waits for it to get there: in windows it never does, so after 30
+// seconds XCTest gives up ("Failed to background test runner") and
+// WebDriverAgent ends without ever answering. And a window stands in from
+// the screen's corner, while the app's controls say where they are in the
+// window: a tap on a small one landed beside it.
+func (d *device) fullScreenApps(ctx context.Context) error {
+	for _, setting := range windowedApps {
+		if _, err := d.set.simctl(ctx, "spawn", d.udid, "defaults", "write", "com.apple.springboard", setting, "-bool", "false"); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // axxSetOf is where axx keeps its simulators: the simulators it sets up to
 // clone, and the clones of a run. It is axx's own, apart from Xcode's.
 func axxSetOf() simSet { return simSet(filepath.Join(npm.CacheDir("mobile"), "simulators")) }
@@ -305,6 +346,12 @@ func (p *pool) start(ctx context.Context) (*device, error) {
 	if _, err := d.set.simctl(ctx, "spawn", d.udid, "defaults", "write", "com.apple.keyboard.preferences", "DidShowContinuousPathIntroduction", "-bool", "true"); err != nil {
 		d.stop()
 		return nil, fmt.Errorf("cannot set the keyboard's preferences on the %s simulator: %w", p.name, err)
+	}
+	if isPad(p.deviceType()) {
+		if err := d.fullScreenApps(ctx); err != nil {
+			d.stop()
+			return nil, fmt.Errorf("cannot set the %s simulator to full screen apps: %w", p.name, err)
+		}
 	}
 	if reused {
 		p.suite.Logger().Info("WebDriverAgent answers on the iOS simulator, as the run before left it", "simulator", d.name)

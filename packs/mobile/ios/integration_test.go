@@ -598,6 +598,17 @@ func TestACourierPhotographsAParcelAtTheDoorOnASimulator(t *testing.T) {
 	}
 }
 
+// onTheDevice opens the device's own files in the system's document picker: under Browse on an
+// iPhone, and in the picker's sidebar on an iPad, which has no Browse.
+func onTheDevice(h *cloudtest.Harness, device string) {
+	if strings.HasPrefix(device, "iPad") {
+		h.OK(`the "On My iPad" text is tapped in the courier app`)
+		return
+	}
+	h.OK(`the "Browse" button is tapped in the courier app`)
+	h.OK(`the "On My iPhone" text is tapped in the courier app`)
+}
+
 // A courier attaches a document from the phone's files to a delivery: the recipient's leave to
 // put the parcel in his garage, which the documents property put On My iPhone, picked in the
 // system's document picker as a courier picks it.
@@ -615,8 +626,7 @@ func TestACourierAttachesADocumentOnASimulator(t *testing.T) {
 	h.OK(`the courier app's dialog is dismissed`)
 	h.OK(`the "PX-MOB-9401" list item is tapped in the courier app`)
 	h.OK(`the "Attach document" button is tapped in the courier app`)
-	h.OK(`the "Browse" button is tapped in the courier app`)
-	h.OK(`the "On My iPhone" text is tapped in the courier app`)
+	onTheDevice(h, device)
 	h.OK(`the "safe-place-PX-MOB-9401" list item is tapped in the courier app`)
 	h.OK(`the courier app shows "safe-place-PX-MOB-9401.pdf attached"`)
 	want, err := os.ReadFile(pdf)
@@ -639,8 +649,7 @@ func TestACourierAttachesADocumentOnASimulator(t *testing.T) {
 	h.OK(`the courier app's dialog is dismissed`)
 	h.OK(`the "PX-MOB-9401" list item is tapped in the courier app`)
 	h.OK(`the "Attach document" button is tapped in the courier app`)
-	h.OK(`the "Browse" button is tapped in the courier app`)
-	h.OK(`the "On My iPhone" text is tapped in the courier app`)
+	onTheDevice(h, device)
 	h.OK(`the courier app does not show "safe-place-PX-MOB-9401"`)
 	if err := h.End("passed"); err != nil {
 		t.Fatal(err)

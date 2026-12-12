@@ -191,6 +191,34 @@ func TestSimulatorSets(t *testing.T) {
 	}
 }
 
+// An iPad is told by its device type, whichever way the pool has its
+// simulators: of a device type, on a simulator of Xcode's, or as clones of
+// one the project set up. Only an iPad is set to full screen apps.
+func TestWhichSimulatorsAreIPads(t *testing.T) {
+	for typeID, want := range map[string]bool{
+		"com.apple.CoreSimulator.SimDeviceType.iPad-Pro-11-inch-M5-12GB": true,
+		"com.apple.CoreSimulator.SimDeviceType.iPad-mini-A17-Pro":        true,
+		"com.apple.CoreSimulator.SimDeviceType.iPad-A16":                 true,
+		"com.apple.CoreSimulator.SimDeviceType.iPhone-16":                false,
+		"com.apple.CoreSimulator.SimDeviceType.iPhone-Duo":               false,
+		"": false,
+	} {
+		if got := isPad(typeID); got != want {
+			t.Errorf("isPad(%q) = %v, want %v", typeID, got, want)
+		}
+	}
+	pad, phone := "com.apple.CoreSimulator.SimDeviceType.iPad-A16", "com.apple.CoreSimulator.SimDeviceType.iPhone-16"
+	for name, p := range map[string]*pool{
+		"of a device type":      {typeID: pad},
+		"a simulator's own":     {own: &simDevice{DeviceType: pad}, typeID: phone},
+		"clones of a simulator": {source: &simDevice{DeviceType: pad}},
+	} {
+		if got := p.deviceType(); got != pad {
+			t.Errorf("%s: the device type %q, want %q", name, got, pad)
+		}
+	}
+}
+
 // Simulators axx made are named for the axx that made them, so that one a
 // killed run left is known as such.
 func TestMadeNames(t *testing.T) {

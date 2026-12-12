@@ -976,6 +976,12 @@ jobs:
             builds: notifications
             hosted: "1"
             select: -test.run=^TestACourierFollowsNotificationsOnASimulator$
+          # Two of them on an iPad: its simulator shows apps in windows until axx sets it to full
+          # screen apps, where WebDriverAgent never started and a tap on the switch landed beside
+          # it, and its document picker has a sidebar where an iPhone's has Browse.
+          - tests: ipad
+            device: iPad (A16)
+            select: -test.run=^(TestACourierSharesTheVanOnASimulator|TestACourierAttachesADocumentOnASimulator)$
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -1002,7 +1008,9 @@ jobs:
       # three to six times (101 s and 200 s, against 31), and building the tests six (151 s and
       # 174 s, against 23).
       - name: the tests' simulator
-        run: scripts/ios-simulator.sh
+        env:
+          DEVICE: ${{ matrix.device || 'iPhone 16' }}
+        run: scripts/ios-simulator.sh "$DEVICE"
       # The tests share that simulator, kept booted from one to the next, as a run's worker has
       # one. Each prints the packs' log (how long the simulator took to get ready, each part, and
       # each step), and a failed one the end of its logs and the screen it read; the screens its
@@ -1013,6 +1021,7 @@ jobs:
       - env:
           SELECT: ${{ matrix.select }}
           AXX_TEST_HOSTED: ${{ matrix.hosted }}
+          AXX_IOS_DEVICE: ${{ matrix.device }}
           AXX_TEST_FAILURES: ${{ runner.temp }}/failure
         # (The tests' output is kept for the step after this one; with pipefail, a test that
         # fails still fails the step.)
