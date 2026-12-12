@@ -34,13 +34,42 @@ import (
 // desktop packs'. The screens come from Appium's streams of them (MJPEG):
 // WebDriverAgent's on iOS, the UiAutomator2 server's on Android.
 
-// A phone's place in a video: its screen, as big as fits, in the middle.
-// Every phone has the same place, so a run's video has its iOS and Android
-// scenarios alike.
+// A device's place in a video: its screen, as big as fits, in the middle.
+// Every phone held upright has the same place, so a run's video has its iOS
+// and Android scenarios alike. A tablet, and a device on its side, has a
+// place of its screen's shape, as long as a phone's is tall (slotOf).
 const (
 	slotWidth  = 592
 	slotHeight = 1280
 )
+
+// tabletShape is how wide a screen is for its length, from which it is a
+// tablet's: nearer square than any phone's. A demo's stage tells the two
+// apart by the same number (deviceOf in packs/demo/stage/footage.js).
+const tabletShape = 0.6
+
+// leastHeight is the least a scenario's picture is high: the steps beside it
+// in a video are drawn for its height, and are too small to read under it (a
+// phone on its side alone is 592 high).
+const leastHeight = 800
+
+// slotOf is the place of a device whose screen's picture is w by h: a
+// phone's, upright or on its side, or one of a tablet's shape, its sides
+// even, as a video's are.
+func slotOf(w, h int) image.Point {
+	if w <= 0 || h <= 0 {
+		return image.Pt(slotWidth, slotHeight)
+	}
+	short, long := min(w, h), max(w, h)
+	across := slotWidth
+	if float64(short)/float64(long) >= tabletShape {
+		across = (slotHeight*short/long + 1) &^ 1
+	}
+	if w > h {
+		return image.Pt(slotHeight, across)
+	}
+	return image.Pt(across, slotHeight)
+}
 
 // tapLength is how long a tap shows; a finger that moved shows a little
 // after it lifts.
@@ -86,7 +115,10 @@ type recordings struct {
 	// phones.
 	shown bool
 	// fine is whether the phones' picture is as fine as their screens are.
-	fine   bool
+	fine bool
+	// slots are the places the scenario's phones have in its picture, each
+	// kept from when it is first set: a video has one size (layout).
+	slots  map[string]image.Point
 	traces map[string][]recording.TraceStep
 }
 
@@ -144,6 +176,7 @@ func (rs *recordings) about(sc *core.Scenario) recording.About {
 	var out recording.About
 	var latest time.Time
 	now := time.Now()
+	places, _ := rs.layout(names)
 	for i, n := range names {
 		f := rs.feeds[n]
 		if f == nil {
@@ -155,8 +188,7 @@ func (rs *recordings) about(sc *core.Scenario) recording.About {
 		if img == nil {
 			continue
 		}
-		sw, sh := rs.slot()
-		place := image.Rect(i*sw, 0, (i+1)*sw, sh)
+		place := places[i]
 		out.Screens = append(out.Screens, placed(img.Bounds(), place))
 		at, when, touches := f.finger(place, now)
 		out.Presses += touches
@@ -167,14 +199,67 @@ func (rs *recordings) about(sc *core.Scenario) recording.About {
 	return out
 }
 
-// slot is the room each phone has in the scenario's picture: twice as large
-// where what watches the scenario wants its screens as fine as they are (a
-// demo), which is as large as a phone's screen is.
-func (rs *recordings) slot() (width, height int) {
-	if rs.fine {
-		return slotWidth * 2, slotHeight * 2
+// layout is where each of the scenario's phones is in its picture, side by
+// side in the order the scenario registered them, and how large the picture
+// is; rs.mu is held. A phone's place is set from its screen the first time
+// one shows, and kept: a video has one size from its first frame. A phone
+// with no screen yet has a place like the first that has one (a scenario's
+// devices are mostly alike), and a phone's until then. Everything is twice as
+// large where what watches the scenario wants its screens as fine as they are
+// (a demo), which is as large as a phone's screen is.
+func (rs *recordings) layout(names []string) ([]image.Rectangle, image.Point) {
+	if rs.slots == nil {
+		rs.slots = map[string]image.Point{}
 	}
-	return slotWidth, slotHeight
+	like, known := image.Pt(slotWidth, slotHeight), false
+	for _, n := range names {
+		if s, ok := rs.slots[n]; ok {
+			like, known = s, true
+			break
+		}
+	}
+	for _, n := range names {
+		if _, ok := rs.slots[n]; ok {
+			continue
+		}
+		f := rs.feeds[n]
+		if f == nil {
+			continue
+		}
+		f.mu.Lock()
+		img := f.frame
+		f.mu.Unlock()
+		if img == nil {
+			continue
+		}
+		rs.slots[n] = slotOf(img.Bounds().Dx(), img.Bounds().Dy())
+		if !known {
+			like, known = rs.slots[n], true
+		}
+	}
+	k := 1
+	if rs.fine {
+		k = 2
+	}
+	places := make([]image.Rectangle, len(names))
+	width, height := 0, 0
+	for i, n := range names {
+		s, ok := rs.slots[n]
+		if !ok {
+			// Kept once any screen has shown: until then nothing is drawn.
+			if s = like; known {
+				rs.slots[n] = s
+			}
+		}
+		places[i] = image.Rect(width, 0, width+s.X*k, s.Y*k)
+		width += s.X * k
+		height = max(height, s.Y*k)
+	}
+	height = max(height, leastHeight*k)
+	for i := range places {
+		places[i].Max.Y = height
+	}
+	return places, image.Pt(width, height)
 }
 
 // placed is where a frame is in its place: as large as fits, in its middle.
@@ -198,16 +283,16 @@ func (rs *recordings) picture(sc *core.Scenario, touches bool) *image.RGBA {
 	for i, n := range names {
 		feeds[i] = rs.feeds[n]
 	}
+	places, size := rs.layout(names)
 	rs.mu.Unlock()
 	if len(names) == 0 {
 		return nil
 	}
-	sw, sh := rs.slot()
-	out := image.NewRGBA(image.Rect(0, 0, sw*len(names), sh))
+	out := image.NewRGBA(image.Rect(0, 0, size.X, size.Y))
 	xdraw.Draw(out, out.Bounds(), image.NewUniform(slotColor), image.Point{}, xdraw.Src)
 	now, shown := time.Now(), false
 	for i, f := range feeds {
-		if f != nil && f.draw(out, image.Rect(i*sw, 0, (i+1)*sw, sh), now, touches) {
+		if f != nil && f.draw(out, places[i], now, touches) {
 			shown = true
 		}
 	}
@@ -575,7 +660,7 @@ func (f *feed) draw(dst *image.RGBA, place image.Rectangle, now time.Time, shown
 	pt := func(p appium.Point) image.Point {
 		return image.Pt(at.Min.X+int((p.X-window.X)*sx), at.Min.Y+int((p.Y-window.Y)*sy))
 	}
-	radius := float64(place.Dx()) * 0.034
+	radius := float64(min(place.Dx(), place.Dy())) * 0.034
 	for _, t := range touches {
 		since := now.Sub(t.At)
 		switch {
