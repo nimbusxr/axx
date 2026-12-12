@@ -32,6 +32,9 @@ import (
 //   - in an app, a page's elements visible behind a bar that floats over the page
 //     (library/visible.m): UIKit's accessibility answers Apple's test framework that a view of no
 //     size in the bar is what is at every point of the screen, as on an iPhone that folds, shut;
+//   - in an app, a label for a back button that floats over the page, outside its navigation bar
+//     (library/backbutton.m): the bar stands in for the back button it holds with an element
+//     labelled with the title of the page it goes back to, and nothing stands in for that one;
 //   - in a process axx starts with documents it put On My iPhone, their bookmarks
 //     (library/springboard.m): iOS takes them in before the app picks one (documents.go).
 //

@@ -279,7 +279,9 @@ func TestACourierFindsAParcelFarDownTheRoundOnASimulator(t *testing.T) {
 // page, in a view as large as the screen, and UIKit's accessibility answered Apple's test
 // framework that nothing behind that view is visible: the page had no text, no field and no
 // button for a step (library/visible.m, which corrects the answer). The page is read as any
-// iPhone's: a button it shows, a field, and a button further down than this screen is high.
+// iPhone's: a button it shows, a field, and a button further down than this screen is high. And
+// the back button, outside its navigation bar, had no label (library/backbutton.m): it is the
+// one labelled with the round's title, as an iPhone's back button is, and goes back to the round.
 func TestACourierReadsAParcelOnAFoldingIPhone(t *testing.T) {
 	device := foldingSimulator(t)
 	courierapi.Start(t)
@@ -295,6 +297,8 @@ func TestACourierReadsAParcelOnAFoldingIPhone(t *testing.T) {
 	h.OK(`the "Signed by" field in the courier app is filled with "Jonas Weber"`)
 	h.OK(`the "Mark delivered" button is scrolled into view in the courier app`)
 	h.OK(`the "Mark delivered" button is enabled in the courier app`)
+	h.OK(`the "Today's deliveries" button is tapped in the courier app`)
+	h.OK(`the courier app shows "Hello, Hanna Wolf"`)
 	if err := h.End("passed"); err != nil {
 		t.Fatal(err)
 	}
