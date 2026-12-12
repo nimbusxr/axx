@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.8.16](https://github.com/nimbusxr/axx/compare/v0.8.15...v0.8.16) (2026-12-12)
+
+
+### Features
+
+* **demo:** a folding phone's app is shown in a folding phone, shut, partly open or unfolded as the run found it ([#502](https://github.com/nimbusxr/axx/issues/502)) ([a4224d3](https://github.com/nimbusxr/axx/commit/a4224d3d7ff91be51fa50fd5349eb2995e2c0a2b))
+* **mobile-core:** a step folds a folding phone, or opens it ([#508](https://github.com/nimbusxr/axx/issues/508)) ([4f62837](https://github.com/nimbusxr/axx/commit/4f6283784f662bd42abbf956f729254545130436))
+
+
+### Bug Fixes
+
+* **deps:** the Scorecard alert's two vulnerabilities, and the dependency dashboard's waiting updates ([#505](https://github.com/nimbusxr/axx/issues/505)) ([0d59771](https://github.com/nimbusxr/axx/commit/0d5977143276dad73d4288b92318b5f2082ebe07))
+* **mobile-android:** a scenario that names a location or moves the phone stops and says so on an emulator without a GPS ([#496](https://github.com/nimbusxr/axx/issues/496)) ([f181d11](https://github.com/nimbusxr/axx/commit/f181d115b5363d9e8648968053a348dd294d4fd9))
+* **mobile-core:** a tablet's screen, and a device's on its side, has a place of its own shape in a scenario's video and in a demo ([#498](https://github.com/nimbusxr/axx/issues/498)) ([d8ffea4](https://github.com/nimbusxr/axx/commit/d8ffea43cd317b90ebee89275cb8c3433d808660))
+* **mobile-ios:** a swipe reads where the status bar is again when iOS drew the bar anew as it was read ([#500](https://github.com/nimbusxr/axx/issues/500)) ([c4a16a2](https://github.com/nimbusxr/axx/commit/c4a16a22bf14105197d2338d620c602e03bfa9ef))
+* **mobile-ios:** an iPad simulator shows its apps full screen, so WebDriverAgent starts on it and taps land on its controls ([#495](https://github.com/nimbusxr/axx/issues/495)) ([faf164f](https://github.com/nimbusxr/axx/commit/faf164fbaa23ad78c4923fb393dfb66bfe08399a))
+* **mobile-ios:** WebDriverAgent starts on the folding iPhone's simulator: axx brings the home screen forward as it launches it ([#501](https://github.com/nimbusxr/axx/issues/501)) ([f3c1b47](https://github.com/nimbusxr/axx/commit/f3c1b474e751b85d700c1fe0cbd086ab31251221))
+* **models-core:** a Gemma 3 stub in WebLLM finds a mapping's text more than 512 tokens back in the prompt ([ccd4a86](https://github.com/nimbusxr/axx/commit/ccd4a86385f3f92031c1a47fbbe3854696955482))
+* **models-core:** a language model's stub answers a mapping only where the prompt has its whole text, the words in order and next to each other ([ccd4a86](https://github.com/nimbusxr/axx/commit/ccd4a86385f3f92031c1a47fbbe3854696955482))
+* **models-core:** an embedder's or reranker's stub matches a long text only where the input has it whole, in order ([#504](https://github.com/nimbusxr/axx/issues/504)) ([1708ec6](https://github.com/nimbusxr/axx/commit/1708ec6dcae0f70e6d731c58c41b7508f18de0d1))
+* **web-core:** a browser the axx host started reaches this machine's own ports past the SOCKS proxy a sandbox gives the run ([#493](https://github.com/nimbusxr/axx/issues/493)) ([3631c5e](https://github.com/nimbusxr/axx/commit/3631c5eb99fe471deee60644b6dca5c59697b5f6))
+* **web-core:** a page in a browser the axx host started no longer waits 30 seconds when the browser has left connections quiet ([#492](https://github.com/nimbusxr/axx/issues/492)) ([884e1e1](https://github.com/nimbusxr/axx/commit/884e1e1df24087189e22f43c58d2e71a57658aa4))
+
 ## [0.8.15](https://github.com/nimbusxr/axx/compare/v0.8.14...v0.8.15) (2026-12-12)
 
 
