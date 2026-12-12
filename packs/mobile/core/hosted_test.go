@@ -28,6 +28,7 @@ type testPhones struct {
 	device string
 	log    *deviceLog
 	driver string
+	fold   string // how the phone is folded, once a step folded it
 }
 
 type deviceLog struct {
@@ -159,10 +160,22 @@ func (d *phone) OpenNotifications(context.Context) (Notifications, error) {
 }
 func (d *phone) SystemBars(context.Context) ([]Rect, error) { return []Rect{{0, 0, 400, 24}}, nil }
 
-// Fold: the host's phone is a folding one, partly open.
-func (d *phone) Fold(context.Context) (string, error) { return "half", nil }
-func (d *phone) ScreenKey() string                    { return "android-" + d.p.device }
-func (d *phone) Stream() string                       { return "http://127.0.0.1:1/stream" }
+// Fold: the host's phone is a folding one, partly open until a step folds it.
+func (d *phone) Fold(context.Context) (string, error) {
+	if d.p.fold != "" {
+		return d.p.fold, nil
+	}
+	return "half", nil
+}
+
+// FoldTo: it folds as it is told.
+func (d *phone) FoldTo(_ context.Context, fold string) error {
+	d.p.log.say("fold %s", fold)
+	d.p.fold = fold
+	return nil
+}
+func (d *phone) ScreenKey() string { return "android-" + d.p.device }
+func (d *phone) Stream() string    { return "http://127.0.0.1:1/stream" }
 func (d *phone) Files(_ context.Context, path string) (core.Files, error) {
 	return memFiles{d: d, path: path}, nil
 }
@@ -472,6 +485,21 @@ func TestARunsPhoneIsStartedAndDrivenInTheHost(t *testing.T) {
 	if fold, err := folding.Fold(ctx); err != nil || fold != "half" {
 		t.Errorf("folded: %q %v, want the host's device's half", fold, err)
 	}
+	// And a step's fold is the host's device's to make: one of the three ways a phone is
+	// left, and nothing else of the run's.
+	folder, ok := d.(Folder)
+	if !ok {
+		t.Fatal("the run's device cannot be folded")
+	}
+	if err := folder.FoldTo(ctx, "closed"); err != nil {
+		t.Errorf("fold: %v", err)
+	}
+	if fold, err := folding.Fold(ctx); err != nil || fold != "closed" {
+		t.Errorf("folded: %q %v, want closed, as the step left the host's device", fold, err)
+	}
+	if err := folder.FoldTo(ctx, "inside out"); err == nil || !strings.Contains(err.Error(), "cannot be folded") {
+		t.Errorf("a fold the host does not know: %v", err)
+	}
 	if got := d.Describe(); got["device"] != "parcels-pixel" {
 		t.Errorf("describe: %v", got)
 	}
@@ -535,7 +563,7 @@ func TestARunsPhoneIsStartedAndDrivenInTheHost(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := "start courier on parcels-pixel; scroll PX-4199 (row-99) into the list of 2; scroll the row at 100 left; " +
-		"open parcels://delivery/PX-4101; restart; Rate on \"Parcel delivered\"; close the notifications; travel 1 legs; stop (failed: true)"
+		"open parcels://delivery/PX-4101; fold closed; restart; Rate on \"Parcel delivered\"; close the notifications; travel 1 legs; stop (failed: true)"
 	if got := f.log.all(); got != want {
 		t.Errorf("what the host's device did:\n%s\nwant\n%s", got, want)
 	}

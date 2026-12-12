@@ -37,6 +37,8 @@ type device struct {
 	group      *proc.Group
 	exited     chan struct{}
 	installed  map[string]bool  // the APKs installed on it this run
+	fold       string           // how a folding phone's emulator was folded when the run got it, which each scenario starts from
+	foldKnown  bool             // whether fold was read
 	control    *emulatorControl // the emulator's control service: its GPS (with a speed and bearing), its camera; nil when it cannot
 	// environment is whether the emulator's back camera renders its AVD's environment, which axx
 	// sets (camera.go): an emulator started from a snapshot saved with another camera keeps that.

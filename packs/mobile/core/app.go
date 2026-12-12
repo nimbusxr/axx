@@ -92,6 +92,15 @@ type Folding interface {
 	Fold(ctx context.Context) (string, error)
 }
 
+// Folder is a folding phone a step folds and opens: an emulator's, whose
+// hinge the pack moves.
+type Folder interface {
+	// FoldTo leaves the device "closed", "half" (partly open) or "open", as
+	// Fold names them, with the app it had in front in front again: a phone
+	// that is shut locks, and a person who goes on with it unlocks it.
+	FoldTo(ctx context.Context, fold string) error
+}
+
 // outOfViewer is a device whose driver finds a control a selector names when the screen has it
 // out of view, and does not bring it into view to use it: OutOfView says so of a control, and a
 // step that uses one scrolls to it first. A driver that has lost the control since it found it

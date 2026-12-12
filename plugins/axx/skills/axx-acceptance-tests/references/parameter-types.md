@@ -18,6 +18,7 @@
 | `{element}` | a kind of element on the page, plural after a number (`buttons`): a `field` by its label or placeholder, an `option` is a radio button, an `element` is anything, by its text, label, alternative text or title | `button`, `field`, `checkbox`, `option`, `link`, `tab`, `menu item`, `element` | `button`, `field` | web-core |
 | `{filepath}` | a file of the project: a path relative to the feature file's directory, the `resources` directories or axx.yaml's directory (looked for in that order), or an absolute path, quoted when it has a space |  | `seeds/parcels.yaml`, `kafka/scan-delivered.json`, `"seeds/day one.yaml"` | core |
 | `{float}` | a decimal number |  | `2.5`, `0.1` | cucumber |
+| `{fold}` | how a folding phone is left: `folded` (shut, its outer screen showing), `half folded` (partly open, as it stands on a table) or `unfolded` (open flat, its inner screen showing) | `folded`, `half folded`, `unfolded` | `folded`, `half folded`, `unfolded` | mobile-core |
 | `{gaugeValue}` | a gauge's value, of its type: `4` an integer, and `4.0` a decimal |  | `4`, `4.5` | otel |
 | `{int}` | a whole number |  | `200`, `3` | cucumber |
 | `{integer}` | an integer, in a step's text without quotes: `is 2500` says what `is '2500'` says |  | `2500` | rest |

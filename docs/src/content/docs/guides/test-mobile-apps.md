@@ -362,6 +362,40 @@ And the courier app's phone reaches the end of its route
 
 The phone moves in real time, as a phone on the road does: keep routes short, or play a long one faster. On iOS, the simulator reports the route as CoreLocation reports a moving phone (`simctl location`): its speed, and its course where the simulator gives one (older simulators report none). On Android, the emulators axx starts report it every second, as NMEA sentences that carry the speed and course a plain location fix lacks; a device of your own reports where it really is.
 
+## Fold a folding phone
+
+A folding phone has two screens: an outer one that shows while it is shut, and a larger inner one across its two halves. A step folds the app's phone, or opens it, as the person holding it does:
+
+```gherkin
+Given the courier app's phone is folded
+```
+
+```gherkin
+When the courier app's phone is unfolded
+```
+
+```gherkin
+When the courier app's phone is half folded
+```
+
+- `folded` shuts the phone: the app goes on on its outer screen.
+- `unfolded` opens it flat: the app goes on on its inner screen.
+- `half folded` leaves it partly open, as it stands on a table.
+
+A phone that is shut locks. The step unlocks it, so the app is in front again when the step ends, where it was. Before the app is launched, the step folds the phone the app then starts on. Each scenario starts with the phone as the run found it, whatever the scenario before left.
+
+The step works on an Android emulator of a folding phone: a device (AVD) made of a folding phone's profile, the Pixel 9 Pro Fold's say, with the system image your other devices have:
+
+```sh
+avdmanager create avd --name parcels-fold --device pixel_9_pro_fold --package "system-images;android-37.0;google_apis;arm64-v8a"
+```
+
+axx moves the emulator's hinge, and the phone's own state service says when it is folded as the step said. On any other phone the step fails and says why:
+
+- **An emulator of a phone that does not fold** has no hinge to move.
+- **The iOS Simulator** gives a run no way to fold its folding iPhone: only its own Device menu does. Fold it there before the run, and the scenarios run on it as it is.
+- **A phone in the hand** is folded by hand.
+
 ## What the camera sees, and AR
 
 An iOS simulator has no camera, and an Android emulator's sees a room of its own. An app that scans, reads or photographs through it (a QR code, a printed reference, a photo at the door) has nothing to see, and an app that measures or places things with ARKit (RealityKit's `ARView`) or ARCore has no AR either: the simulator's ARKit says world tracking is not supported, and an emulator has no Google services for AR. axx plays the camera from what a scenario says it sees, `the courier app's camera sees <file>`, on iOS simulators and on the Android emulators it starts:

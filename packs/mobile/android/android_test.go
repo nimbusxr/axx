@@ -1440,3 +1440,137 @@ func TestHowADeviceIsFolded(t *testing.T) {
 		}
 	}
 }
+
+// foldingADB is a stand-in adb of an emulator's folding phone: its state service says how the
+// hinge was last moved, the lock screen shows once it is shut until it is dismissed, and what
+// was in front is in front again then. It logs its calls.
+func foldingADB(t *testing.T, state string) (adb, log string) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("the stand-in adb is a shell script")
+	}
+	dir := t.TempDir()
+	log, adb = filepath.Join(dir, "calls"), filepath.Join(dir, "adb")
+	hinge, locked := filepath.Join(dir, "hinge"), filepath.Join(dir, "locked")
+	if err := os.WriteFile(hinge, []byte(state), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	script := `#!/bin/sh
+echo "$*" >> ` + log + `
+case "$*" in
+*"emu sensor set hinge-angle0 0") echo CLOSED > ` + hinge + `; touch ` + locked + `; echo OK;;
+*"emu sensor set hinge-angle0 90") echo HALF_OPENED > ` + hinge + `; echo OK;;
+*"emu sensor set hinge-angle0 180") echo OPENED > ` + hinge + `; echo OK;;
+*"cmd device_state state") echo "Committed state: DeviceState{identifier=1, name='$(cat ` + hinge + `)', app_accessible=true}";;
+*"wm dismiss-keyguard") rm -f ` + locked + `;;
+*"dumpsys activity activities") if [ -e ` + locked + ` ]; then echo "  topResumedActivity=null"; else echo "  topResumedActivity=ActivityRecord{1 u0 example.parcels.courier/.MainActivity t12}"; fi;;
+esac
+`
+	if err := os.WriteFile(adb, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return adb, log
+}
+
+// A step folds an emulator's folding phone by its hinge, waits for the phone to say it is as
+// it was left, dismisses the lock screen a shut phone shows, and returns with what was in
+// front in front again. A phone that is as the step leaves it already is left alone.
+func TestAnEmulatorsPhoneIsFoldedByItsHinge(t *testing.T) {
+	adb, log := foldingADB(t, "OPENED")
+	d := &running{app: &app{name: "courier"}, sdk: &sdk{adb: adb}, dev: &device{serial: "emulator-5554"}}
+	for _, c := range []struct{ fold, angle string }{{"closed", "0"}, {"half", "90"}, {"open", "180"}} {
+		if err := os.Truncate(log, 0); err != nil && !os.IsNotExist(err) {
+			t.Fatal(err)
+		}
+		if err := d.FoldTo(t.Context(), c.fold); err != nil {
+			t.Fatalf("%s: %v", c.fold, err)
+		}
+		if got, _ := d.Fold(t.Context()); got != c.fold {
+			t.Errorf("the phone says it is %q, want %q", got, c.fold)
+		}
+		b, _ := os.ReadFile(log)
+		calls := strings.Split(strings.TrimSpace(string(b)), "\n")
+		hinge := slices.Index(calls, "-s emulator-5554 emu sensor set hinge-angle0 "+c.angle)
+		unlock := slices.Index(calls, "-s emulator-5554 shell wm dismiss-keyguard")
+		if hinge < 0 || unlock < hinge {
+			t.Errorf("%s: adb was called\n%s\nwant the hinge at %s, then the lock screen dismissed", c.fold, strings.Join(calls, "\n"), c.angle)
+		}
+		// What was in front is looked at before the hinge moves and until it is back.
+		if front := "-s emulator-5554 shell dumpsys activity activities"; slices.Index(calls, front) > hinge || calls[len(calls)-2] != front {
+			t.Errorf("%s: adb was called\n%s\nwant what is in front read before the hinge moves, and after", c.fold, strings.Join(calls, "\n"))
+		}
+	}
+	// As it is already.
+	if err := os.Truncate(log, 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.FoldTo(t.Context(), "open"); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(log); strings.Contains(string(b), "hinge-angle0") {
+		t.Errorf("a phone that is open already had its hinge moved:\n%s", b)
+	}
+}
+
+// A phone that does not fold, and a phone that is no emulator's, say why a step cannot fold
+// them, and adb moves nothing.
+func TestAPhoneThatCannotBeFoldedSaysWhy(t *testing.T) {
+	adb, log := foldingADB(t, "DEFAULT")
+	d := &running{app: &app{name: "courier"}, sdk: &sdk{adb: adb}, dev: &device{serial: "emulator-5554"}}
+	if err := d.FoldTo(t.Context(), "closed"); err == nil || !strings.Contains(err.Error(), "the courier app's phone does not fold: its emulator (emulator-5554) is of no folding phone") {
+		t.Errorf("an emulator of a phone that does not fold: %v", err)
+	}
+	d = &running{app: &app{name: "courier"}, sdk: &sdk{adb: adb}, dev: &device{serial: "R5CT1234"}}
+	if err := d.FoldTo(t.Context(), "closed"); err == nil || !strings.Contains(err.Error(), "a phone in the hand is folded by hand") {
+		t.Errorf("a phone in the hand: %v", err)
+	}
+	if b, _ := os.ReadFile(log); strings.Contains(string(b), "hinge-angle0") {
+		t.Errorf("a phone that cannot be folded had its hinge moved:\n%s", b)
+	}
+}
+
+// A scenario starts with a folding phone as the run found it: what the scenario before left
+// folded, or opened, is put back as the device is reset, and the reset says so. A phone that
+// does not fold is asked once.
+func TestAFoldingPhoneIsAsTheRunFoundItForTheNextScenario(t *testing.T) {
+	adb, log := foldingADB(t, "OPENED")
+	dev := &device{serial: "emulator-5554"}
+	d := &running{app: &app{name: "courier"}, sdk: &sdk{adb: adb}, dev: dev}
+	if err := d.foldBack(t.Context()); err != nil || dev.fold != "open" || len(d.resets) != 0 {
+		t.Fatalf("the first reset: %v, found %q, resets %v", err, dev.fold, d.resets)
+	}
+	if err := d.FoldTo(t.Context(), "closed"); err != nil {
+		t.Fatal(err)
+	}
+	next := &running{app: &app{name: "courier"}, sdk: &sdk{adb: adb}, dev: dev}
+	if err := next.foldBack(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := next.Fold(t.Context()); got != "open" || !slices.Contains(next.resets, "fold open") {
+		t.Errorf("the next scenario's phone says it is %q (resets %v), want open, as the run found it", got, next.resets)
+	}
+	// Left as the run found it: nothing to put back.
+	if err := os.Truncate(log, 0); err != nil {
+		t.Fatal(err)
+	}
+	third := &running{app: &app{name: "courier"}, sdk: &sdk{adb: adb}, dev: dev}
+	if err := third.foldBack(t.Context()); err != nil || len(third.resets) != 0 {
+		t.Errorf("a phone left as it was: %v, resets %v", err, third.resets)
+	}
+	if b, _ := os.ReadFile(log); strings.Contains(string(b), "hinge-angle0") {
+		t.Errorf("a phone left as the run found it had its hinge moved:\n%s", b)
+	}
+
+	// A phone that does not fold: asked once in a run.
+	adb, log = foldingADB(t, "DEFAULT")
+	dev = &device{serial: "emulator-5556"}
+	for range 3 {
+		d := &running{app: &app{name: "courier"}, sdk: &sdk{adb: adb}, dev: dev}
+		if err := d.foldBack(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if b, _ := os.ReadFile(log); strings.Count(string(b), "device_state") != 1 {
+		t.Errorf("a phone that does not fold was asked how it is folded:\n%s", b)
+	}
+}

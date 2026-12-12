@@ -42,6 +42,10 @@ properties:
   # Create the device once with ../courier/android/create-emulator.sh, or run on one of
   # yours: -D android.device=<AVD>.
   android.device: parcels-pixel
+  # The folding phone the couriers' app's folding features run on (tagged @folding-phone): an
+  # emulator's device of one, which the README says how to make, or one of yours:
+  # -D android.folding-device=<AVD>.
+  android.folding-device: parcels-fold
   # The couriers' iOS app (../courier/ios): the simulators' device type, which axx makes
   # simulators of (Xcode's newest iOS), or one of yours: -D ios.device=<name or UDID>.
   ios.device: iPhone 16

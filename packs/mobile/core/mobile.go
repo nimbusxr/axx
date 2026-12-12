@@ -33,9 +33,9 @@ func (pack) Manifest() core.Manifest {
 		Namespace:    Name,
 		Doc:          packDoc,
 		Requires:     []string{appcore.Name},
-		Params:       []core.ParamType{directionParam, speedParam, travelParam},
+		Params:       []core.ParamType{directionParam, foldParam, speedParam, travelParam},
 		ConfigSchema: []byte(configSchema),
 		Hooks:        []core.Hook{{ID: Name + ".trace", Phase: core.AfterStep, Run: traceStepHook}},
-		Steps:        slices.Concat(appcore.Paced(slices.Concat(steps(), dialogSteps(), cameraSteps())), notificationSteps(), backgroundSteps(), routeSteps()),
+		Steps:        slices.Concat(appcore.Paced(slices.Concat(steps(), dialogSteps(), cameraSteps(), foldSteps())), notificationSteps(), backgroundSteps(), routeSteps()),
 	}
 }
