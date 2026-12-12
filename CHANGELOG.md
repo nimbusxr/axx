@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.8.16](https://github.com/nimbusxr/axx/compare/v0.8.15...v0.8.16) (2026-12-12)
+
+
+### Bug Fixes
+
+* **mobile-android:** a scenario that names a location or moves the phone stops and says so on an emulator without a GPS ([#496](https://github.com/nimbusxr/axx/issues/496)) ([f181d11](https://github.com/nimbusxr/axx/commit/f181d115b5363d9e8648968053a348dd294d4fd9))
+* **mobile-core:** a tablet's screen, and a device's on its side, has a place of its own shape in a scenario's video and in a demo ([#498](https://github.com/nimbusxr/axx/issues/498)) ([d8ffea4](https://github.com/nimbusxr/axx/commit/d8ffea43cd317b90ebee89275cb8c3433d808660))
+* **mobile-ios:** a swipe reads where the status bar is again when iOS drew the bar anew as it was read ([#500](https://github.com/nimbusxr/axx/issues/500)) ([c4a16a2](https://github.com/nimbusxr/axx/commit/c4a16a22bf14105197d2338d620c602e03bfa9ef))
+* **mobile-ios:** an iPad simulator shows its apps full screen, so WebDriverAgent starts on it and taps land on its controls ([#495](https://github.com/nimbusxr/axx/issues/495)) ([faf164f](https://github.com/nimbusxr/axx/commit/faf164fbaa23ad78c4923fb393dfb66bfe08399a))
+* **mobile-ios:** WebDriverAgent starts on the folding iPhone's simulator: axx brings the home screen forward as it launches it ([#501](https://github.com/nimbusxr/axx/issues/501)) ([f3c1b47](https://github.com/nimbusxr/axx/commit/f3c1b474e751b85d700c1fe0cbd086ab31251221))
+* **web-core:** a browser the axx host started reaches this machine's own ports past the SOCKS proxy a sandbox gives the run ([#493](https://github.com/nimbusxr/axx/issues/493)) ([3631c5e](https://github.com/nimbusxr/axx/commit/3631c5eb99fe471deee60644b6dca5c59697b5f6))
+* **web-core:** a page in a browser the axx host started no longer waits 30 seconds when the browser has left connections quiet ([#492](https://github.com/nimbusxr/axx/issues/492)) ([884e1e1](https://github.com/nimbusxr/axx/commit/884e1e1df24087189e22f43c58d2e71a57658aa4))
+
 ## [0.8.15](https://github.com/nimbusxr/axx/compare/v0.8.14...v0.8.15) (2026-12-12)
 
 
