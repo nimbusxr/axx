@@ -2,14 +2,17 @@ package mobileandroid
 
 import (
 	"bytes"
+	"context"
 	"image"
 	"image/color"
 	"image/png"
 	"math"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
+	mobilecore "github.com/nimbusxr/axx/packs/mobile/core"
 	"github.com/nimbusxr/axx/packs/mobile/internal/scene"
 )
 
@@ -192,6 +195,32 @@ func TestAVDHasFrontCamera(t *testing.T) {
 	}
 }
 
+// A tablet's AVD has no GPS (hw.gps = no), and its emulator tells apps no location; one that does
+// not say has one, as the emulator takes it.
+func TestAVDHasGPS(t *testing.T) {
+	for config, want := range map[string]bool{
+		"hw.gps=yes\n":               true,
+		"hw.gps=no\n":                false,
+		"hw.gps = no\r\n":            false,
+		"hw.gps=no\nhw.gps=yes\n":    true, // the emulator takes the last
+		"hw.gps=NO\n":                false,
+		"hw.gpsOther=no\nhw.lcd=1\n": true,
+		"":                           true,
+	} {
+		dir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(dir, "config.ini"), []byte(config), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if got := avdHasGPS(dir); got != want {
+			t.Errorf("%q: a GPS %v, want %v", config, got, want)
+		}
+	}
+	// Nothing is known of an AVD with no folder, or no config.ini: no scenario fails for it.
+	if !avdHasGPS("") || !avdHasGPS(t.TempDir()) {
+		t.Error("an AVD whose config.ini cannot be read was taken to have no GPS")
+	}
+}
+
 func TestHasFeature(t *testing.T) {
 	listed := "feature:reqGlEsVersion=0x30002\nfeature:android.hardware.camera\nfeature:android.hardware.camera.front\r\nfeature:android.hardware.camera.level.full=1\n"
 	for name, want := range map[string]bool{
@@ -204,5 +233,41 @@ func TestHasFeature(t *testing.T) {
 		if got := hasFeature(listed, name); got != want {
 			t.Errorf("%s: %v, want %v", name, got, want)
 		}
+	}
+}
+
+// An emulator whose AVD has no GPS is told so when a scenario moves its phone: the route would
+// never reach the app, which waited for a location that did not come.
+func TestTravelOnAnEmulatorWithoutGPS(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("ANDROID_AVD_HOME", home)
+	for avd, gps := range map[string]string{"parcels-tablet": "no", "parcels-pixel": "yes"} {
+		dir := filepath.Join(home, avd+".avd")
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "config.ini"), []byte("hw.gps="+gps+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(home, avd+".ini"), []byte("path="+dir+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	travel := func(avd string) error {
+		d := &running{app: &app{name: "courier"}, dev: &device{serial: "emulator-5554", avd: avd}, stopFeed: func() {}}
+		_, err := d.Travel(context.Background(), mobilecore.Route{})
+		return err
+	}
+	err := travel("parcels-tablet")
+	if err == nil {
+		t.Fatal("a route on an emulator without a GPS was taken")
+	}
+	for _, want := range []string{"the parcels-tablet emulator has no GPS", "hw.gps = no in " + filepath.Join(home, "parcels-tablet.avd", "config.ini"), "the courier app would never be told where it is"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("the error %q lacks %q", err, want)
+		}
+	}
+	if err := travel("parcels-pixel"); err != nil {
+		t.Errorf("a route on an emulator with a GPS: %v", err)
 	}
 }

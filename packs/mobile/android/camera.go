@@ -415,6 +415,27 @@ func avdHasFrontCamera(dir string) bool {
 	return front != "" && front != "none"
 }
 
+// avdHasGPS reports whether the config.ini of the AVD in dir gives its emulator a GPS (hw.gps):
+// one that does not say has one, as the emulator takes it. A tablet's device has none (the Pixel
+// Tablet's hw.gps is no), and its apps are then told no location, whatever the emulator is given.
+// An AVD whose file cannot be read is taken to have one, as nothing is known of it.
+func avdHasGPS(dir string) bool {
+	if dir == "" {
+		return true
+	}
+	data, err := os.ReadFile(filepath.Join(dir, "config.ini"))
+	if err != nil {
+		return true
+	}
+	gps := "yes"
+	for _, line := range strings.Split(string(data), "\n") {
+		if k, v, ok := strings.Cut(line, "="); ok && strings.TrimSpace(k) == "hw.gps" {
+			gps = strings.ToLower(strings.TrimSpace(v))
+		}
+	}
+	return gps != "no" && gps != "false"
+}
+
 // hasFeature reports whether `pm list features` lists the feature: a line each, "feature:" and
 // its name, with a version after "=" on some.
 func hasFeature(listed, name string) bool {

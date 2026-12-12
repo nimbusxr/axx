@@ -370,6 +370,9 @@ func (d *running) resetDevice(ctx context.Context) error {
 		// the registration's location, or the emulator's own.
 		loc := defaultLocation
 		if d.app.location != nil {
+			if err := d.noGPS(); err != nil {
+				return err
+			}
 			loc = *d.app.location
 		}
 		lon, lat := strconv.FormatFloat(loc[1], 'f', -1, 64), strconv.FormatFloat(loc[0], 'f', -1, 64)
@@ -447,7 +450,25 @@ func (d *running) Travel(_ context.Context, r mobilecore.Route) (<-chan struct{}
 	if d.stopFeed == nil {
 		return nil, fmt.Errorf("the %s app's device reports no location of axx's to move: only an emulator axx starts does", d.app.name)
 	}
+	if err := d.noGPS(); err != nil {
+		return nil, err
+	}
 	return d.route.set(r, time.Now()), nil
+}
+
+// noGPS is why the app's emulator tells its apps no location: its AVD has no GPS, so what axx
+// gives the emulator never reaches an app, which waits for a location that does not come. Nil
+// for an emulator that has one, and for a device whose AVD axx does not know.
+func (d *running) noGPS() error {
+	if d.dev.avd == "" {
+		return nil
+	}
+	dir := avdDir(d.dev.avd)
+	if avdHasGPS(dir) {
+		return nil
+	}
+	return fmt.Errorf("the %s emulator has no GPS (hw.gps = no in %s, as a tablet's device has it), so the %s app would never be told where it is: set hw.gps = yes there, or run the app on a device that has one",
+		d.dev.avd, filepath.Join(dir, "config.ini"), d.app.name)
 }
 
 // travelling is the route the phone is on, if it is on one: where it is at a moment.
