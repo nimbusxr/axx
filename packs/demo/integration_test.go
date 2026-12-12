@@ -1356,6 +1356,88 @@ func TestADesktopAppIsItsWindows(t *testing.T) {
 	}
 }
 
+// A folding phone is drawn as it is folded, which the run says with each
+// picture of its screen: shut, a body of one screen, thicker than a phone;
+// partly open, its screen across two halves that stand toward each other;
+// unfolded, across the two halves lying flat. Shut and opened, it is another
+// body, and partly open and unfolded the same one. The hand is on the half
+// it touches.
+func TestAFoldingPhoneIsDrawnAsItIsFolded(t *testing.T) {
+	footage := t.TempDir()
+	states := []struct {
+		name string
+		w, h int
+		fold string
+		tap  [2]int
+	}{{"shut", 1080, 2424, "closed", [2]int{300, 500}}, {"half", 2076, 2152, "half", [2]int{300, 500}}, {"open", 2076, 2152, "open", [2]int{1700, 500}}}
+	take := &Take{Version: TakeVersion, Feature: "f.demo.feature", Scenario: "s", Line: 2, Passed: true}
+	tl := &Timeline{Look: LookFlat, Subtitles: []Subtitle{}, Beats: []float64{}, Camera: []Move{}}
+	for i, d := range states {
+		from := float64(4 * i)
+		file := filepath.Base(drawnScreenOf(t, footage, d.name, d.w, d.h))
+		take.Steps = append(take.Steps, TakeStep{Keyword: "When", Text: `the "PX-1" list item is tapped in the courier app`, Line: 4 + i, Pack: "mobile-android", Status: "passed", Start: from, End: from + 4})
+		take.Footage = append(take.Footage,
+			Shot{Surface: "phone", File: file, At: from, Folds: []string{d.fold}},
+			Shot{Surface: "phone", File: file, At: from + 2, Pointer: []int{d.tap[0], d.tap[1]}, Presses: i + 1, Folds: []string{d.fold}})
+		tl.Segments = append(tl.Segments, Segment{Kind: "step", Step: i, From: from, To: from + 4, Start: from, End: from + 4, Show: []string{"phone"}})
+	}
+	tl.Duration = float64(4 * len(states))
+	s, err := openStudio(context.Background(), t.TempDir(), Settings{footage: footage}, &Staged{Take: take, Timeline: tl})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.close()
+	type body struct {
+		Class   string
+		Screens int
+		Bend    string
+		Hands   []bool
+		W, H    float64
+	}
+	look := func(i int) body {
+		t.Helper()
+		if _, err := s.seek(time.Duration((float64(4*i) + 2.05) * float64(time.Second))); err != nil {
+			t.Fatal(err)
+		}
+		got, err := s.page.Evaluate(`() => {
+			const p = document.querySelector('.surface-phone .phone'), left = p.querySelector('.fold-left');
+			return JSON.stringify({ class: p.className, screens: p.querySelectorAll('canvas').length,
+				bend: left ? getComputedStyle(left).transform : '', hands: [...p.querySelectorAll('.hand')].map((h) => !h.hidden),
+				w: p.offsetWidth, h: p.offsetHeight });
+		}`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var b body
+		if err := json.Unmarshal([]byte(got.(string)), &b); err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	shut, half, open := look(0), look(1), look(2)
+	if shut.Class != "phone fold shut" || shut.Screens != 1 || !slices.Equal(shut.Hands, []bool{true}) {
+		t.Errorf("shut: class %q, %d screens, hands %v; want a shut folding phone of one screen, its hand on it", shut.Class, shut.Screens, shut.Hands)
+	}
+	if half.Class != "phone fold open half" || half.Screens != 2 {
+		t.Errorf("partly open: class %q, %d screens; want an open folding phone, half open, of two halves", half.Class, half.Screens)
+	}
+	if open.Class != "phone fold open" || open.Screens != 2 {
+		t.Errorf("unfolded: class %q, %d screens; want an open folding phone of two halves", open.Class, open.Screens)
+	}
+	// Partly open, its halves are turned; unfolded, they are not.
+	if !strings.HasPrefix(half.Bend, "matrix3d") || strings.HasPrefix(open.Bend, "matrix3d") {
+		t.Errorf("the left half's turn, partly open %q and unfolded %q: want it turned only when partly open", half.Bend, open.Bend)
+	}
+	// The hand is on the half it touches: the left one, then the right one.
+	if !slices.Equal(half.Hands, []bool{true, false}) || !slices.Equal(open.Hands, []bool{false, true}) {
+		t.Errorf("the hands shown, partly open %v and unfolded %v: want the left half's, then the right half's", half.Hands, open.Hands)
+	}
+	// Opened, it is as tall as shut, and about twice as wide.
+	if math.Abs(open.H-shut.H) > 1 || open.W < 1.7*shut.W {
+		t.Errorf("shut %.0f by %.0f, unfolded %.0f by %.0f: want it as tall, and near twice as wide", shut.W, shut.H, open.W, open.H)
+	}
+}
+
 // A screen stands in the device its picture is of: a phone, or a tablet
 // where the picture is nearer square, upright or on its side as the picture
 // is. A device on its side is as large as it is upright, with its buttons on

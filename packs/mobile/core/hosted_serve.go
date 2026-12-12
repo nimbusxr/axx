@@ -95,6 +95,15 @@ func (h *hostSide) ops() map[string]hostwire.Handler {
 			}
 			return "", nil
 		}),
+		// How the device is folded, for what watches the run's screens (a demo draws a
+		// folding phone shut, partly open or unfolded): a device that does not say does not
+		// fold.
+		"fold": deviceOp(h, func(ctx context.Context, d *served, _ appRef) (any, error) {
+			if f, ok := d.Device.(Folding); ok {
+				return f.Fold(ctx)
+			}
+			return "", nil
+		}),
 		"backgroundTask": deviceOp(h, func(ctx context.Context, d *served, p textParams) (any, error) {
 			b, ok := d.Device.(BackgroundTasks)
 			if !ok {

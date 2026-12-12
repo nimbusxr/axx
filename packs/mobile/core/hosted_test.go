@@ -158,8 +158,11 @@ func (d *phone) OpenNotifications(context.Context) (Notifications, error) {
 	return shade{d}, nil
 }
 func (d *phone) SystemBars(context.Context) ([]Rect, error) { return []Rect{{0, 0, 400, 24}}, nil }
-func (d *phone) ScreenKey() string                          { return "android-" + d.p.device }
-func (d *phone) Stream() string                             { return "http://127.0.0.1:1/stream" }
+
+// Fold: the host's phone is a folding one, partly open.
+func (d *phone) Fold(context.Context) (string, error) { return "half", nil }
+func (d *phone) ScreenKey() string                    { return "android-" + d.p.device }
+func (d *phone) Stream() string                       { return "http://127.0.0.1:1/stream" }
 func (d *phone) Files(_ context.Context, path string) (core.Files, error) {
 	return memFiles{d: d, path: path}, nil
 }
@@ -459,6 +462,15 @@ func TestARunsPhoneIsStartedAndDrivenInTheHost(t *testing.T) {
 	}
 	if bars, err := d.SystemBars(ctx); err != nil || len(bars) != 1 || bars[0].Height != 24 {
 		t.Errorf("system bars: %v %v", bars, err)
+	}
+	// How the device is folded is the host's device's to say too: a demo of a run in a
+	// sandbox draws a folding phone as it is.
+	folding, ok := d.(Folding)
+	if !ok {
+		t.Fatal("the run's device does not say how it is folded")
+	}
+	if fold, err := folding.Fold(ctx); err != nil || fold != "half" {
+		t.Errorf("folded: %q %v, want the host's device's half", fold, err)
 	}
 	if got := d.Describe(); got["device"] != "parcels-pixel" {
 		t.Errorf("describe: %v", got)

@@ -213,12 +213,20 @@
 	const devices = {
 		phone: { rim: 4.2, long: 0.15, keys: [['right', 24, 10], ['left', 19, 7], ['left', 28, 7]] },
 		tablet: { rim: 6, long: 0.2476, keys: [['top', 84, 7], ['right', 9, 5], ['right', 16, 5]] },
+		// A folding phone: shut, its outer screen on a body of two halves, one on
+		// the other; open, its inner screen across both, side by side, flat
+		// when it is unfolded and toward each other when it is partly open.
+		shut: { rim: 4.2, long: 0.155, keys: [['right', 22, 9], ['right', 36, 12]] },
+		open: { rim: 3, long: 0.155, keys: [['right', 22, 9], ['right', 36, 12]] },
 	};
 	// What a screen's picture says of the device it is in: a tablet where its
 	// short side is more than 0.6 of its long side, and on its side where it
 	// is wider than it is tall. w and h are its body's, for a short side of 1.
-	const deviceOf = (part) => {
-		const a = part[2] / part[3], kind = Math.min(a, 1 / a) >= 0.6 ? 'tablet' : 'phone', side = a > 1, r = devices[kind].rim / 100;
+	const deviceOf = (part, fold) => {
+		const a = part[2] / part[3], side = a > 1;
+		// A folding phone is one where the run says so (a shot's folds): its
+		// screens' shapes are a phone's or a tablet's.
+		const kind = fold === 'open' || fold === 'half' ? 'open' : fold === 'closed' ? 'shut' : Math.min(a, 1 / a) >= 0.6 ? 'tablet' : 'phone', r = devices[kind].rim / 100;
 		return { kind, side, ...devices[kind], w: side ? a * (1 - 2 * r) + 2 * r : 1, h: side ? 1 : (1 - 2 * r) / a + 2 * r };
 	};
 	// A device on its side is turned to its right: its top edge is its right,
@@ -238,15 +246,36 @@
 	// little (--rest), and turns further as the camera does (--turn, which the
 	// camera gives a scene that is solid instead of turning its picture).
 	const layers = 22;
-	const phone = (d) => {
-		let html = '<div class="phone' + (d.kind === 'tablet' ? ' tablet' : '') + (d.side ? ' side' : '') + '" data-shape="' + d.kind + (d.side ? ' side' : '') + '" data-long="' + d.long + '"><div class="phone-slab"><div class="phone-large">';
-		const keys = d.keys.map((k) => key(d, k)).join('');
+	// slab is a slab's layers, from its back to under its glass, with its
+	// buttons on those in from to to of its thickness. A folding phone shut is
+	// two slabs with a seam between them: its layers in the middle are dark.
+	const slab = (keys, from, to, seam) => {
+		let html = '';
 		for (let i = layers; i >= 1; i--) {
 			// The side is brightest at its two rims, and darker between.
 			const along = i / layers, shine = Math.pow(Math.abs(along - 0.5) * 2, 2.2);
-			html += '<i class="phone-layer" style="--i:' + i + ';--shine:' + shine.toFixed(3) + '">' + (i > layers * 0.3 && i < layers * 0.7 ? keys : '') + '</i>';
+			const dark = seam && Math.abs(along - 0.52) < 0.05;
+			html += '<i class="phone-layer' + (dark ? ' seam' : '') + '" style="--i:' + i + ';--shine:' + (seam ? Math.pow(Math.abs((along * 2) % 1 - 0.5) * 2, 2.2) : shine).toFixed(3) + '">' + (along > from && along < to ? keys : '') + '</i>';
 		}
-		return html + '<div class="phone-front"><div class="phone-screen"><canvas></canvas>' + hand + '</div><b class="phone-glass"></b></div></div></div><b class="phone-shade"></b></div>';
+		return html;
+	};
+	const front = (mark) => '<div class="phone-front"><div class="phone-screen"><canvas></canvas>' + mark + '</div><b class="phone-glass"></b></div>';
+	const phone = (d) => {
+		const shape = d.kind + (d.side ? ' side' : ''), keys = d.keys.map((k) => key(d, k)).join('');
+		const open = d.kind === 'open', cls = d.kind === 'tablet' ? ' tablet' : d.kind === 'shut' ? ' fold shut' : open ? ' fold open' : '';
+		let html = '<div class="phone' + cls + (d.side ? ' side' : '') + '" data-shape="' + shape + '" data-long="' + d.long + '"><div class="phone-slab"><div class="phone-large">';
+		if (open) {
+			// Its two halves, each a slab, turned a little toward each other
+			// about the hinge between them; the buttons on the right one.
+			html += '<div class="fold-half fold-left">' + slab('', 0, 0) + front(hand) + '</div>' +
+				'<div class="fold-half fold-right">' + slab(keys, 0.2, 0.8) + front(hand) + '</div>';
+		} else if (d.kind === 'shut') {
+			// The buttons on the half its screen is on.
+			html += slab(keys, 0.08, 0.42, true) + front(hand);
+		} else {
+			html += slab(keys, 0.3, 0.7) + front(hand);
+		}
+		return html + '</div></div><b class="phone-shade"></b></div>';
 	};
 
 	axxStage.scene('phone', {
@@ -263,7 +292,7 @@
 			const img = shot && pictures[shot.file];
 			host.hidden = !img || !img.naturalWidth;
 			if (host.hidden) return;
-			const parts = screensOf(shot, img), made = parts.map(deviceOf);
+			const parts = screensOf(shot, img), made = parts.map((part, i) => deviceOf(part, (shot.folds || [])[i]));
 			while (host.children.length > parts.length) host.lastChild.remove();
 			// A device whose screen is now of another shape is made again.
 			made.forEach((d, i) => {
@@ -288,9 +317,24 @@
 			let modelled = false;
 			parts.forEach((part, i) => {
 				const body = host.children[i];
-				paint(body.querySelector('canvas'), shot, img, part);
-				const mark = body.querySelector('.hand'), down = touch(mark, finger, part);
-				mark.classList.toggle('model', !!model);
+				const glass = body.querySelectorAll('canvas'), marks = body.querySelectorAll('.hand');
+				let down = null;
+				if (glass.length > 1) {
+					// A folding phone open: its screen's picture across its halves,
+					// and the hand on the half it touches.
+					const half = Math.round(part[2] / 2);
+					const halves = [[part[0], part[1], half, part[3]], [part[0] + half, part[1], part[2] - half, part[3]]];
+					halves.forEach((h, j) => {
+						paint(glass[j], shot, img, h);
+						const d = touch(marks[j], finger, h);
+						if (d !== null) down = d;
+					});
+					body.classList.toggle('half', (shot.folds || [])[i] === 'half');
+				} else {
+					paint(glass[0], shot, img, part);
+					down = touch(marks[0], finger, part);
+				}
+				marks.forEach((mark) => mark.classList.toggle('model', !!model));
 				if (down !== null && model) body.dataset.touched = '1';
 				else delete body.dataset.touched;
 				modelled = modelled || down !== null;
@@ -312,7 +356,7 @@
 			try {
 				if (body && finger) {
 					const down = finger.press === null ? 0 : finger.press < 0.3 ? finger.press / 0.3 : 1 - (finger.press - 0.3) / 0.7;
-					model.draw(model.made, el, body, body.querySelector('.hand'), { shows: finger.shows, down });
+					model.draw(model.made, el, body, body.querySelector('.hand:not([hidden])') || body.querySelector('.hand'), { shows: finger.shows, down });
 				} else {
 					model.hide(el);
 				}
