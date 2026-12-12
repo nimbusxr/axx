@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.15](https://github.com/nimbusxr/axx/compare/v0.8.14...v0.8.15) (2026-12-12)
+
+
+### Features
+
+* **demo:** a tablet's app is shown in a tablet, upright or on its side as its screenshots are ([#490](https://github.com/nimbusxr/axx/issues/490)) ([aa98092](https://github.com/nimbusxr/axx/commit/aa980924f5a31dd04e1d7eb26e47968a5088ff17))
+
 ## [0.8.14](https://github.com/nimbusxr/axx/compare/v0.8.13...v0.8.14) (2026-12-11)
 
 
