@@ -30,7 +30,8 @@ const idle = 8
 // zero value reaches it as the run's environment says.
 type Options struct {
 	// Dial opens a connection from where the run is (default: direct, or
-	// through the SOCKS proxy ALL_PROXY names).
+	// through the SOCKS proxy ALL_PROXY names, but for the machine's own
+	// addresses).
 	Dial func(ctx context.Context, network, addr string) (net.Conn, error)
 	// Proxy is the HTTP proxy a request goes through, nil for none
 	// (default: HTTP_PROXY, HTTPS_PROXY and NO_PROXY).
@@ -56,13 +57,8 @@ type Run struct {
 // serves the browser's connections until Close.
 func Serve(tunnel, key string, opts Options) (*Run, error) {
 	if opts.Dial == nil {
-		d := proxy.FromEnvironmentUsing(&net.Dialer{Timeout: 30 * time.Second})
-		opts.Dial = func(ctx context.Context, network, addr string) (net.Conn, error) {
-			if cd, ok := d.(proxy.ContextDialer); ok {
-				return cd.DialContext(ctx, network, addr)
-			}
-			return d.Dial(network, addr)
-		}
+		direct := &net.Dialer{Timeout: 30 * time.Second}
+		opts.Dial = fromEnvironment(direct, proxy.FromEnvironmentUsing(direct))
 	}
 	if opts.Proxy == nil {
 		opts.Proxy = httpproxy.FromEnvironment().ProxyFunc()
@@ -305,6 +301,25 @@ func (r *Run) dial(ctx context.Context, addr string) (net.Conn, error) {
 		return nil, fmt.Errorf("the proxy %s refused it: %s", via.Host, resp.Status)
 	}
 	return &readAhead{Conn: c, r: br}, nil
+}
+
+// fromEnvironment dials as env does, the dialer of the run's environment
+// (ALL_PROXY's SOCKS proxy, but for what NO_PROXY names), and the machine's
+// own addresses (loopback) as direct does, whatever NO_PROXY names: a proxy
+// would look for them on its own machine, and a sandbox's may refuse them,
+// as an HTTP proxy is never asked for them either.
+func fromEnvironment(direct *net.Dialer, env proxy.Dialer) func(ctx context.Context, network, addr string) (net.Conn, error) {
+	return func(ctx context.Context, network, addr string) (net.Conn, error) {
+		if host, _, err := net.SplitHostPort(addr); err == nil {
+			if ip := net.ParseIP(host); ip != nil && ip.IsLoopback() {
+				return direct.DialContext(ctx, network, addr)
+			}
+		}
+		if cd, ok := env.(proxy.ContextDialer); ok {
+			return cd.DialContext(ctx, network, addr)
+		}
+		return env.Dial(network, addr)
+	}
 }
 
 // isThisMachine reports whether host is localhost or a name under it

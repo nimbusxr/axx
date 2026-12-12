@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"golang.org/x/net/http/httpproxy"
+	"golang.org/x/net/proxy"
 )
 
 // browser is an HTTP client that has the host's side as its proxy, as the
@@ -234,6 +235,63 @@ func TestANameUnderLocalhostIsThisMachine(t *testing.T) {
 			}
 		}
 	})
+}
+
+// TestThisMachineIsReachedPastTheRunsSOCKSProxy: a sandbox that lets its
+// processes out through a SOCKS proxy (ALL_PROXY) has the run reach other
+// sites through it, and the machine's own ports past it, whatever NO_PROXY
+// names, as an HTTP proxy is passed: the proxy would look for them on its
+// own machine, and a sandbox's may refuse them.
+func TestThisMachineIsReachedPastTheRunsSOCKSProxy(t *testing.T) {
+	board := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprintf(w, "the depot's board, asked for as %s", r.Host)
+	}))
+	defer board.Close()
+	sandboxProxy, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sandboxProxy.Close()
+	var asked atomic.Int64
+	go func() {
+		for {
+			c, err := sandboxProxy.Accept()
+			if err != nil {
+				return
+			}
+			asked.Add(1)
+			_ = c.Close()
+		}
+	}()
+	socks, err := proxy.SOCKS5("tcp", sandboxProxy.Addr().String(), nil, &net.Dialer{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, _ := relayTo(t, Options{Dial: fromEnvironment(&net.Dialer{Timeout: 5 * time.Second}, socks), Proxy: noProxy})
+	get := func(address string) string {
+		t.Helper()
+		resp, err := browser(h).Get(address)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, _ := io.ReadAll(resp.Body)
+		_ = resp.Body.Close()
+		return fmt.Sprintf("%d %s", resp.StatusCode, body)
+	}
+
+	_, port, _ := net.SplitHostPort(board.Listener.Addr().String())
+	for _, name := range []string{"localhost", "board.localhost", "127.0.0.1"} {
+		host := net.JoinHostPort(name, port)
+		if got, want := get("http://"+host+"/"), "200 the depot's board, asked for as "+host; got != want {
+			t.Errorf("%s: %q, want %q", name, got, want)
+		}
+	}
+	if n := asked.Load(); n != 0 {
+		t.Errorf("the sandbox's SOCKS proxy was asked for this machine's port %d times", n)
+	}
+	if got := get("http://board.depot.test/"); !strings.HasPrefix(got, "502 ") || asked.Load() == 0 {
+		t.Errorf("another site: %q, with the sandbox's SOCKS proxy asked %d times: want it asked, and its refusal", got, asked.Load())
+	}
 }
 
 // TestTheRunsProxyIsUsed: a sandbox that lets its processes out only through
