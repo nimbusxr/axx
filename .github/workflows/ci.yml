@@ -933,7 +933,7 @@ jobs:
     # reminder's background task outran the 35 seconds it has. On a Mac of more cores they take
     # no longer checked: the Mac mini's nightly run checks them (mac-mini.yml).
     name: ios (${{ matrix.tests }})
-    runs-on: macos-latest
+    runs-on: ${{ matrix.runner || 'macos-latest' }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -985,7 +985,10 @@ jobs:
           # One on an iPhone that folds, shut: its back button floats over the page, in a view as
           # large as the screen, and UIKit's accessibility answered Apple's test framework that
           # nothing of the page behind it is visible (packs/mobile/ios/library/visible.m).
+          # On the xcode-27 image, as the coreml job: GitHub's other Macs have Xcode 26, which has
+          # no iPhone that folds, and no iOS 27.
           - tests: folding
+            runner: xcode-27
             device: iPhone Duo
             select: -test.run=^TestACourierReadsAParcelOnAFoldingIPhone$
     steps:
