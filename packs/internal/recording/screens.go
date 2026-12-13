@@ -14,7 +14,7 @@ import (
 // of its picture. Such a pack watches the screens (Watch); a pack that has a
 // screen says so (Screen) whenever one is watched (Watched), whatever its own
 // videos setting says. The screens are named by what they are: "browser",
-// "phone", "desktop".
+// "phone", "tablet", "foldable" (a phone that folds), "desktop".
 
 // About is what a screen says of itself beside its picture, for what frames
 // the picture as the thing it is of: a browser's window, a phone.
@@ -41,6 +41,11 @@ type About struct {
 	// or "open" (unfolded flat), and "" for a device that does not fold.
 	// None where none folds.
 	Folds []string
+	// Sizes is how large each of Screens' devices' screen is, as it shows
+	// now: its width and its height, in metres, as its device gives its
+	// pixels and how many of them make an inch. Zero for one whose device
+	// does not say; none where none says.
+	Sizes [][2]float64
 }
 
 // AddressOf is a page's address as a browser's address bar shows it to
@@ -98,6 +103,42 @@ func Watched(sc *core.Scenario) bool {
 	wants := watching.wants
 	watching.Unlock()
 	return wants != nil && wants(sc)
+}
+
+// acted is the screen the step running said it acts on, for a scenario that
+// has several screens a step can be on (a phone and a tablet).
+var acted = core.NewStateKey("recording/acted", func(*core.Scenario) *actedOn { return &actedOn{} }, nil)
+
+type actedOn struct {
+	sync.Mutex
+	surface string
+}
+
+// Acted says the step running acts on the scenario's screen of that kind
+// ("phone", "tablet", "foldable"): what watches the screens shows the step on
+// it. It keeps nothing for a scenario nobody watches.
+func Acted(sc *core.Scenario, surface string) {
+	if !Watched(sc) {
+		return
+	}
+	a := acted.Of(sc)
+	a.Lock()
+	a.surface = surface
+	a.Unlock()
+}
+
+// ActedOn is the screen the step running said it acts on, or "" where it said
+// none, and forgets it: each step says its own.
+func ActedOn(sc *core.Scenario) string {
+	a, ok := acted.Peek(sc)
+	if !ok {
+		return ""
+	}
+	a.Lock()
+	defer a.Unlock()
+	s := a.surface
+	a.surface = ""
+	return s
 }
 
 // Screen says the scenario has a screen of that kind, which look sees. It

@@ -92,6 +92,39 @@ type Folding interface {
 	Fold(ctx context.Context) (string, error)
 }
 
+// The kinds of device, as a device says what it is (Kinded), each a surface
+// of its own in a demo: a phone, a tablet, a phone that folds.
+const (
+	KindPhone    = "phone"
+	KindTablet   = "tablet"
+	KindFoldable = "foldable"
+)
+
+// Kinded is a device that says what it is, as its platform tells it: never
+// from the shape of its screenshots.
+type Kinded interface {
+	// Kind is KindPhone, KindTablet or KindFoldable.
+	Kind(ctx context.Context) (string, error)
+}
+
+// Measured is a device that says how large its screen is, which a demo draws
+// the hand beside it by: a wide folding phone is shorter than a phone.
+type Measured interface {
+	// ScreenSize is its screen's width and height as it shows now, in
+	// metres: its pixels, over how many of them make an inch on it.
+	ScreenSize(ctx context.Context) ([2]float64, error)
+}
+
+// kindOf is what a device says it is, a phone where it says nothing.
+func kindOf(ctx context.Context, d Device) string {
+	if k, ok := d.(Kinded); ok {
+		if kind, err := k.Kind(ctx); err == nil && kind != "" {
+			return kind
+		}
+	}
+	return KindPhone
+}
+
 // Folder is a folding phone a step folds and opens: an emulator's, whose
 // hinge the pack moves.
 type Folder interface {

@@ -1357,11 +1357,11 @@ func TestADesktopAppIsItsWindows(t *testing.T) {
 }
 
 // A folding phone is drawn as it is folded, which the run says with each
-// picture of its screen: shut, a body of one screen, thicker than a phone;
-// partly open, its screen across two halves that stand toward each other;
-// unfolded, across the two halves lying flat. Shut and opened, it is another
-// body, and partly open and unfolded the same one. The hand is on the half
-// it touches.
+// picture of its screen, in its own surface: one body of two halves about
+// the hinge, the left one over the right one shut (its outer screen, on that
+// half's back, facing out), both turned a little toward each other partly
+// open, and both flat unfolded. The hand is on the screen it touches: the
+// outer one, then the half it touches.
 func TestAFoldingPhoneIsDrawnAsItIsFolded(t *testing.T) {
 	footage := t.TempDir()
 	states := []struct {
@@ -1375,11 +1375,11 @@ func TestAFoldingPhoneIsDrawnAsItIsFolded(t *testing.T) {
 	for i, d := range states {
 		from := float64(4 * i)
 		file := filepath.Base(drawnScreenOf(t, footage, d.name, d.w, d.h))
-		take.Steps = append(take.Steps, TakeStep{Keyword: "When", Text: `the "PX-1" list item is tapped in the courier app`, Line: 4 + i, Pack: "mobile-android", Status: "passed", Start: from, End: from + 4})
+		take.Steps = append(take.Steps, TakeStep{Keyword: "When", Text: `the "PX-1" list item is tapped in the courier app`, Line: 4 + i, Pack: "mobile-android", Status: "passed", Start: from, End: from + 4, Surface: "foldable"})
 		take.Footage = append(take.Footage,
-			Shot{Surface: "phone", File: file, At: from, Folds: []string{d.fold}},
-			Shot{Surface: "phone", File: file, At: from + 2, Pointer: []int{d.tap[0], d.tap[1]}, Presses: i + 1, Folds: []string{d.fold}})
-		tl.Segments = append(tl.Segments, Segment{Kind: "step", Step: i, From: from, To: from + 4, Start: from, End: from + 4, Show: []string{"phone"}})
+			Shot{Surface: "foldable", File: file, At: from, Folds: []string{d.fold}},
+			Shot{Surface: "foldable", File: file, At: from + 2, Pointer: []int{d.tap[0], d.tap[1]}, Presses: i + 1, Folds: []string{d.fold}})
+		tl.Segments = append(tl.Segments, Segment{Kind: "step", Step: i, From: from, To: from + 4, Start: from, End: from + 4, Show: []string{"foldable"}})
 	}
 	tl.Duration = float64(4 * len(states))
 	s, err := openStudio(context.Background(), t.TempDir(), Settings{footage: footage}, &Staged{Take: take, Timeline: tl})
@@ -1388,21 +1388,24 @@ func TestAFoldingPhoneIsDrawnAsItIsFolded(t *testing.T) {
 	}
 	defer s.close()
 	type body struct {
-		Class   string
-		Screens int
-		Bend    string
-		Hands   []bool
-		W, H    float64
+		Class         string
+		Left, Right   string
+		Right0, Left0 bool
+		Hands         []bool
+		W, H          float64
 	}
 	look := func(i int) body {
 		t.Helper()
 		if _, err := s.seek(time.Duration((float64(4*i) + 2.05) * float64(time.Second))); err != nil {
 			t.Fatal(err)
 		}
+		// The hands, in the order of the screens: the right half's, the left
+		// half's, the outer one's.
 		got, err := s.page.Evaluate(`() => {
-			const p = document.querySelector('.surface-phone .phone'), left = p.querySelector('.fold-left');
-			return JSON.stringify({ class: p.className, screens: p.querySelectorAll('canvas').length,
-				bend: left ? getComputedStyle(left).transform : '', hands: [...p.querySelectorAll('.hand')].map((h) => !h.hidden),
+			const p = document.querySelector('.surface-foldable .phone'), style = getComputedStyle(p);
+			const hand = (q) => !p.querySelector(q + ' .hand').hidden;
+			return JSON.stringify({ class: p.className, left: style.getPropertyValue('--swing-l').trim(), right: style.getPropertyValue('--swing-r').trim(),
+				hands: [hand('.fold-right > .phone-front'), hand('.fold-left > .phone-front'), hand('.fold-back')],
 				w: p.offsetWidth, h: p.offsetHeight });
 		}`)
 		if err != nil {
@@ -1415,49 +1418,48 @@ func TestAFoldingPhoneIsDrawnAsItIsFolded(t *testing.T) {
 		return b
 	}
 	shut, half, open := look(0), look(1), look(2)
-	if shut.Class != "phone fold shut" || shut.Screens != 1 || !slices.Equal(shut.Hands, []bool{true}) {
-		t.Errorf("shut: class %q, %d screens, hands %v; want a shut folding phone of one screen, its hand on it", shut.Class, shut.Screens, shut.Hands)
+	for _, c := range []struct {
+		name        string
+		got         body
+		left, right string
+		hands       []bool
+	}{
+		{"shut", shut, "180.000deg", "0.000deg", []bool{false, false, true}},
+		{"partly open", half, "7.000deg", "7.000deg", []bool{false, true, false}},
+		{"unfolded", open, "0.000deg", "0.000deg", []bool{true, false, false}},
+	} {
+		if c.got.Class != "phone fold" || c.got.Left != c.left || c.got.Right != c.right || !slices.Equal(c.got.Hands, c.hands) {
+			t.Errorf("%s: class %q, halves turned %s and %s, hands %v; want a folding phone, its halves turned %s and %s, hands %v",
+				c.name, c.got.Class, c.got.Left, c.got.Right, c.got.Hands, c.left, c.right, c.hands)
+		}
 	}
-	if half.Class != "phone fold open half" || half.Screens != 2 {
-		t.Errorf("partly open: class %q, %d screens; want an open folding phone, half open, of two halves", half.Class, half.Screens)
-	}
-	if open.Class != "phone fold open" || open.Screens != 2 {
-		t.Errorf("unfolded: class %q, %d screens; want an open folding phone of two halves", open.Class, open.Screens)
-	}
-	// Partly open, its halves are turned; unfolded, they are not.
-	if !strings.HasPrefix(half.Bend, "matrix3d") || strings.HasPrefix(open.Bend, "matrix3d") {
-		t.Errorf("the left half's turn, partly open %q and unfolded %q: want it turned only when partly open", half.Bend, open.Bend)
-	}
-	// The hand is on the half it touches: the left one, then the right one.
-	if !slices.Equal(half.Hands, []bool{true, false}) || !slices.Equal(open.Hands, []bool{false, true}) {
-		t.Errorf("the hands shown, partly open %v and unfolded %v: want the left half's, then the right half's", half.Hands, open.Hands)
-	}
-	// Opened, it is as tall as shut, and about twice as wide.
+	// Opened, it is as tall as shut (its hinge is), and about twice as wide.
 	if math.Abs(open.H-shut.H) > 1 || open.W < 1.7*shut.W {
 		t.Errorf("shut %.0f by %.0f, unfolded %.0f by %.0f: want it as tall, and near twice as wide", shut.W, shut.H, open.W, open.H)
 	}
 }
 
-// A screen stands in the device its picture is of: a phone, or a tablet
-// where the picture is nearer square, upright or on its side as the picture
-// is. A device on its side is as large as it is upright, with its buttons on
-// the edges they turned to, and the hand beside it is as large as a hand is.
+// A phone and a tablet are each drawn in their own surface, as the run's
+// device said what it is, upright or on its side as the picture is. A device
+// on its side is the device upright turned a quarter to its right, as large
+// as it is upright, its buttons where they are on it; and the hand beside it
+// is as large as a hand is.
 func TestATabletAndADeviceOnItsSide(t *testing.T) {
 	footage := t.TempDir()
 	devices := []struct {
-		name string
-		w, h int
-	}{{"phone", 592, 1280}, {"tablet", 820, 1180}, {"tablet-side", 1180, 820}, {"phone-side", 1280, 592}}
+		name, surface string
+		w, h          int
+	}{{"phone", "phone", 592, 1280}, {"tablet", "tablet", 820, 1180}, {"tablet-side", "tablet", 1180, 820}, {"phone-side", "phone", 1280, 592}}
 	take := &Take{Version: TakeVersion, Feature: "f.demo.feature", Scenario: "s", Line: 2, Passed: true}
 	tl := &Timeline{Look: LookFlat, Subtitles: []Subtitle{}, Beats: []float64{}, Camera: []Move{}}
 	for i, d := range devices {
 		from := float64(4 * i)
 		file := filepath.Base(drawnScreenOf(t, footage, d.name, d.w, d.h))
-		take.Steps = append(take.Steps, TakeStep{Keyword: "When", Text: `the "PX-1" list item is tapped in the courier app`, Line: 4 + i, Pack: "mobile-ios", Status: "passed", Start: from, End: from + 4})
+		take.Steps = append(take.Steps, TakeStep{Keyword: "When", Text: `the "PX-1" list item is tapped in the courier app`, Line: 4 + i, Pack: "mobile-ios", Status: "passed", Start: from, End: from + 4, Surface: d.surface})
 		take.Footage = append(take.Footage,
-			Shot{Surface: "phone", File: file, At: from},
-			Shot{Surface: "phone", File: file, At: from + 2, Pointer: []int{d.w / 4, d.h / 4}, Presses: i + 1})
-		tl.Segments = append(tl.Segments, Segment{Kind: "step", Step: i, From: from, To: from + 4, Start: from, End: from + 4, Show: []string{"phone"}})
+			Shot{Surface: d.surface, File: file, At: from},
+			Shot{Surface: d.surface, File: file, At: from + 2, Pointer: []int{d.w / 4, d.h / 4}, Presses: i + 1})
+		tl.Segments = append(tl.Segments, Segment{Kind: "step", Step: i, From: from, To: from + 4, Start: from, End: from + 4, Show: []string{d.surface}})
 	}
 	tl.Duration = float64(4 * len(devices))
 	s, err := openStudio(context.Background(), t.TempDir(), Settings{footage: footage}, &Staged{Take: take, Timeline: tl})
@@ -1466,11 +1468,10 @@ func TestATabletAndADeviceOnItsSide(t *testing.T) {
 	}
 	defer s.close()
 	type body struct {
-		Class      string
-		Long       string
-		W, H       float64
-		Keys       []string
-		Hand, Side float64
+		Class, Long, Turned string
+		W, H                float64
+		Keys                []string
+		Hand, Side          float64
 	}
 	look := func(i int) body {
 		t.Helper()
@@ -1478,13 +1479,13 @@ func TestATabletAndADeviceOnItsSide(t *testing.T) {
 		if _, err := s.seek(time.Duration((float64(4*i) + 2.05) * float64(time.Second))); err != nil {
 			t.Fatal(err)
 		}
-		got, err := s.page.Evaluate(`() => {
-			const p = document.querySelector('.surface-phone .phone'), svg = p.querySelector('.hand svg');
+		got, err := s.page.Evaluate(`(surface) => {
+			const p = document.querySelector('.surface-' + surface + ' .phone'), svg = p.querySelector('.hand svg');
 			const keys = [...p.querySelector('.phone-layer .key').parentElement.querySelectorAll('.key')].map((k) => k.getAttribute('style').split(':')[0]);
 			const r = p.getBoundingClientRect();
-			return JSON.stringify({ class: p.className, long: p.dataset.long, w: p.offsetWidth, h: p.offsetHeight, keys,
+			return JSON.stringify({ class: p.className, long: p.dataset.long, turned: getComputedStyle(p).getPropertyValue('--side').trim(), w: p.offsetWidth, h: p.offsetHeight, keys,
 				hand: svg.getBoundingClientRect().width, side: Math.max(r.width, r.height) });
-		}`)
+		}`, devices[i].surface)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1496,20 +1497,18 @@ func TestATabletAndADeviceOnItsSide(t *testing.T) {
 	}
 	phone, tablet, tabletSide, phoneSide := look(0), look(1), look(2), look(3)
 	for _, c := range []struct {
-		name       string
-		got        body
-		class      string
-		long       string
-		keys       []string
-		upright, w float64
+		name, class, long, turned string
+		got                       body
+		keys                      []string
+		upright, w                float64
 	}{
-		{"a phone upright", phone, "phone", "0.15", []string{"right", "left", "left"}, 0, 0},
-		{"a tablet upright", tablet, "phone tablet", "0.2476", []string{"top", "right", "right"}, 0, 0},
-		{"a tablet on its side", tabletSide, "phone tablet side", "0.2476", []string{"right", "bottom", "bottom"}, tablet.H, tablet.W},
-		{"a phone on its side", phoneSide, "phone side", "0.15", []string{"bottom", "top", "top"}, phone.H, phone.W},
+		{"a phone upright", "phone", "0.1500", "0.000deg", phone, []string{"right", "left", "left"}, 0, 0},
+		{"a tablet upright", "phone tablet", "0.2476", "0.000deg", tablet, []string{"top", "right", "right"}, 0, 0},
+		{"a tablet on its side", "phone tablet", "0.2476", "90.000deg", tabletSide, []string{"top", "right", "right"}, tablet.H, tablet.W},
+		{"a phone on its side", "phone", "0.1500", "90.000deg", phoneSide, []string{"right", "left", "left"}, phone.H, phone.W},
 	} {
-		if c.got.Class != c.class || c.got.Long != c.long || !slices.Equal(c.got.Keys, c.keys) {
-			t.Errorf("%s: class %q, long %q, buttons on %v; want %q, %q, %v", c.name, c.got.Class, c.got.Long, c.got.Keys, c.class, c.long, c.keys)
+		if c.got.Class != c.class || c.got.Long != c.long || c.got.Turned != c.turned || !slices.Equal(c.got.Keys, c.keys) {
+			t.Errorf("%s: class %q, long %q, turned %s, buttons on %v; want %q, %q, %s, %v", c.name, c.got.Class, c.got.Long, c.got.Turned, c.got.Keys, c.class, c.long, c.turned, c.keys)
 		}
 		// Turned, it is as large as it was upright.
 		if c.upright > 0 && (math.Abs(c.got.W-c.upright) > 1 || math.Abs(c.got.H-c.w) > 1) {
@@ -1524,6 +1523,76 @@ func TestATabletAndADeviceOnItsSide(t *testing.T) {
 	// 15 cm long, which it does not change.
 	if beside, want := (tablet.Hand/tablet.Side)/(phone.Hand/phone.Side), 0.15/0.2476; math.Abs(beside/want-1) > 0.06 {
 		t.Errorf("beside a tablet the hand is %.2f as large for the device's size as beside a phone, want %.2f", beside, want)
+	}
+}
+
+// A device is as long as its screen says it is, where its device said how large its screen
+// is: a wide folding phone (an iPhone Duo's, 77.2 by 112.3 mm shut) is shorter than a phone (an
+// iPhone 16's, 65.1 by 141.1 mm), so the hand beside it is larger for its size.
+func TestADeviceIsAsLongAsItsScreenSays(t *testing.T) {
+	footage := t.TempDir()
+	devices := []struct {
+		name, surface string
+		w, h          int
+		fold          string
+		size          [2]float64
+	}{{"phone", "phone", 1179, 2556, "", [2]float64{0.0651, 0.1411}}, {"wide-fold", "foldable", 1398, 2034, "closed", [2]float64{0.0772, 0.1123}}}
+	take := &Take{Version: TakeVersion, Feature: "f.demo.feature", Scenario: "s", Line: 2, Passed: true}
+	tl := &Timeline{Look: LookFlat, Subtitles: []Subtitle{}, Beats: []float64{}, Camera: []Move{}}
+	for i, d := range devices {
+		from := float64(4 * i)
+		file := filepath.Base(drawnScreenOf(t, footage, d.name, d.w, d.h))
+		var folds []string
+		if d.fold != "" {
+			folds = []string{d.fold}
+		}
+		sizes := [][2]float64{d.size}
+		take.Steps = append(take.Steps, TakeStep{Keyword: "When", Text: `the "PX-1" list item is tapped in the courier app`, Line: 4 + i, Pack: "mobile-ios", Status: "passed", Start: from, End: from + 4, Surface: d.surface})
+		take.Footage = append(take.Footage,
+			Shot{Surface: d.surface, File: file, At: from, Folds: folds, Sizes: sizes},
+			Shot{Surface: d.surface, File: file, At: from + 2, Pointer: []int{d.w / 4, d.h / 4}, Presses: i + 1, Folds: folds, Sizes: sizes})
+		tl.Segments = append(tl.Segments, Segment{Kind: "step", Step: i, From: from, To: from + 4, Start: from, End: from + 4, Show: []string{d.surface}})
+	}
+	tl.Duration = float64(4 * len(devices))
+	s, err := openStudio(context.Background(), t.TempDir(), Settings{footage: footage}, &Staged{Take: take, Timeline: tl})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.close()
+	type body struct {
+		Long       string
+		Hand, Side float64
+	}
+	look := func(i int) body {
+		t.Helper()
+		if _, err := s.seek(time.Duration((float64(4*i) + 2.05) * float64(time.Second))); err != nil {
+			t.Fatal(err)
+		}
+		// The hand where the stage has no model of one, and the device's long
+		// side upright (a folding phone shut: its hinge).
+		got, err := s.page.Evaluate(`(surface) => {
+			const p = document.querySelector('.surface-' + surface + ' .phone');
+			const svg = [...p.querySelectorAll('.hand')].find((h) => !h.hidden).querySelector('svg'), r = p.getBoundingClientRect();
+			return JSON.stringify({ long: p.dataset.long, hand: svg.getBoundingClientRect().width, side: r.height });
+		}`, devices[i].surface)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var b body
+		if err := json.Unmarshal([]byte(got.(string)), &b); err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	phone, fold := look(0), look(1)
+	// Each as long as its screen, with its rim: 2% of its length at each end.
+	if phone.Long != "0.1470" || fold.Long != "0.1170" {
+		t.Errorf("the phone is %s m long and the folding phone %s; want 0.1470 and 0.1170", phone.Long, fold.Long)
+	}
+	// Both as long as the room is high, the hand beside the folding phone as
+	// many times larger for its length as the phone is longer.
+	if beside, want := (fold.Hand/fold.Side)/(phone.Hand/phone.Side), 0.1470/0.1170; math.Abs(beside/want-1) > 0.06 {
+		t.Errorf("beside the folding phone the hand is %.2f as large for its length as beside the phone, want %.2f", beside, want)
 	}
 }
 

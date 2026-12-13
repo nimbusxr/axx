@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"math"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -1597,5 +1598,64 @@ func TestAFoldingPhoneIsAsTheRunFoundItForTheNextScenario(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(log); strings.Count(string(b), "device_state") != 1 {
 		t.Errorf("a phone that does not fold was asked how it is folded:\n%s", b)
+	}
+}
+
+// A device that does not fold says whether it is a tablet as Android does: by its screen's size
+// class, as its configuration says (what emulators of a Pixel Tablet, a Pixel 9 Pro Fold unfolded
+// and shut printed), and, for a device another Appium server drives, as Android makes that class
+// of the screen's size and density it reports. Never the shape of its screenshots.
+func TestADeviceSaysWhetherItIsATablet(t *testing.T) {
+	for config, want := range map[string]string{
+		"config: en-rUS-ldltr-sw800dp-w1280dp-h800dp-xlarge-notlong-notround-nowidecg-lowdr-land-xhdpi-finger-keyshidden-nokeys-navhidden-nonav-2560x1600-v37\n":                      "xlarge",
+		"config: en-rUS-ldltr-sw852dp-w852dp-h883dp-large-notlong-notround-nowidecg-lowdr-port-390dpi-finger-keyshidden-nokeys-navhidden-nonav-2152x2076-v37\n":                       "large",
+		"config: mcc310-mnc260-en-rUS-ldltr-sw443dp-w443dp-h994dp-normal-long-notround-nowidecg-lowdr-port-notnight-390dpi-finger-keysexposed-nokeys-navhidden-nonav-2424x1080-v37\n": "normal",
+		"no config here": "",
+	} {
+		if got := configSizeClass(config); got != want {
+			t.Errorf("the size class of %q is %q, want %q", config, got, want)
+		}
+	}
+	for _, c := range []struct {
+		size    string
+		density int
+		want    string
+	}{{"2560x1600", 320, mobilecore.KindTablet}, {"1080x2400", 420, mobilecore.KindPhone}, {"1600x2560", 320, mobilecore.KindTablet}} {
+		app := appiumtest.Start(t, appiumtest.App{Screens: screens(t), Start: "sign-in", Device: appiumtest.DeviceInfo{Size: c.size, Density: c.density}})
+		h := cloudtest.New(t, appcore.Pack(), mobilecore.Pack(), Pack())
+		register(h, app.URL)
+		h.OK("the courier app is launched")
+		var got string
+		if err := mobilecore.OnDevice(h.SC, "courier", func(ctx context.Context, d mobilecore.Device) error {
+			var err error
+			got, err = d.(mobilecore.Kinded).Kind(ctx)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if got != c.want {
+			t.Errorf("a screen of %s at %d dpi is a %s's, want a %s's", c.size, c.density, got, c.want)
+		}
+	}
+}
+
+// A device says how large its screen is as Android's display service does: the display that is
+// on (a folding phone's outer screen shut, its inner one open), its pixels over its pixels an
+// inch, as a Pixel 9 Pro Fold's emulator printed it.
+func TestADeviceSaysHowLargeItsScreenIs(t *testing.T) {
+	for _, c := range []struct {
+		name, out string
+		want      [2]float64
+	}{
+		{"open", "  mViewports=[DisplayViewport{type=INTERNAL, valid=true, isActive=true, displayId=0, uniqueId='local:4619827259835644672', physicalPort=0, orientation=0, densityDpi=390, xDpi=390.0, yDpi=390.0, logicalFrame=Rect(0, 0 - 2076, 2152), physicalFrame=Rect(0, 0 - 2076, 2152), deviceWidth=2076, deviceHeight=2152}]\n", [2]float64{2076.0 / 390 * 0.0254, 2152.0 / 390 * 0.0254}},
+		{"shut", "  mViewports=[DisplayViewport{type=INTERNAL, valid=true, isActive=false, displayId=0, uniqueId='local:4619827259835644672', physicalPort=0, orientation=0, densityDpi=390, xDpi=390.0, yDpi=390.0, logicalFrame=Rect(0, 0 - 2076, 2152), physicalFrame=Rect(0, 0 - 2076, 2152), deviceWidth=2076, deviceHeight=2152}, DisplayViewport{type=INTERNAL, valid=true, isActive=true, displayId=0, uniqueId='local:4619827551948147201', physicalPort=1, orientation=0, densityDpi=390, xDpi=390.0, yDpi=390.0, logicalFrame=Rect(0, 0 - 1080, 2424), physicalFrame=Rect(0, 0 - 1080, 2424), deviceWidth=1080, deviceHeight=2424}]\n", [2]float64{1080.0 / 390 * 0.0254, 2424.0 / 390 * 0.0254}},
+	} {
+		got, err := screenOf(c.out)
+		if err != nil || math.Abs(got[0]-c.want[0]) > 1e-9 || math.Abs(got[1]-c.want[1]) > 1e-9 {
+			t.Errorf("%s: %v %v, want %v", c.name, got, err, c.want)
+		}
+	}
+	if _, err := screenOf("nothing on"); err == nil {
+		t.Error("a display service that says no viewport is on gives a size")
 	}
 }

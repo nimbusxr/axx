@@ -111,9 +111,11 @@ type recordings struct {
 	mu       sync.Mutex
 	feeds    map[string]*feed
 	recorder *recording.Recorder
-	// shown is whether what watches the scenario's screens was shown the
-	// phones.
-	shown bool
+	// kinds are what each app's device is (Kinded), where what watches the
+	// scenario's screens was shown them: each kind is a screen of its own.
+	// shown are the kinds it was shown.
+	kinds map[string]string
+	shown map[string]bool
 	// fine is whether the phones' picture is as fine as their screens are.
 	fine bool
 	// slots are the places the scenario's phones have in its picture, each
@@ -123,7 +125,7 @@ type recordings struct {
 }
 
 var scenarioRecordings = core.NewStateKey(Name+"/recordings", func(*core.Scenario) *recordings {
-	return &recordings{feeds: map[string]*feed{}, traces: map[string][]recording.TraceStep{}}
+	return &recordings{feeds: map[string]*feed{}, traces: map[string][]recording.TraceStep{}, kinds: map[string]string{}, shown: map[string]bool{}}
 }, nil)
 
 // startRecording watches the app's screen from its start, when the settings
@@ -145,7 +147,13 @@ func startRecording(sc *core.Scenario, app string, d Device) {
 		sc.Log("the %s app's device streams no screen: no trace or video shows it", app)
 		return
 	}
-	f := watch(sc, d, url)
+	// What the device is, asked once, for what watches: a phone, a tablet and a
+	// folding phone are each a screen of its own there.
+	kind := ""
+	if watched {
+		kind = kindOf(sc.Context(), d)
+	}
+	f := watch(sc, d, url, watched)
 	rs := scenarioRecordings.Of(sc)
 	rs.mu.Lock()
 	defer rs.mu.Unlock()
@@ -156,27 +164,62 @@ func startRecording(sc *core.Scenario, app string, d Device) {
 	if cfg.videos != "never" && rs.recorder == nil {
 		rs.recorder = recording.Record(sc, func() *image.RGBA { return rs.look(sc) }, video.StreamQuality)
 	}
-	if watched && !rs.shown {
-		rs.shown = true
+	if watched {
+		rs.kinds[app] = kind
+	}
+	if watched && !rs.shown[kind] {
+		rs.shown[kind] = true
 		rs.fine = fine
-		// What watches is shown the phones without the touches drawn, and
-		// told where the finger is: it draws that itself.
-		recording.ScreenOf(sc, "phone", func() *image.RGBA { return rs.picture(sc, false) }, func() recording.About { return rs.about(sc) })
+		// What watches is shown the devices of each kind without the touches
+		// drawn, and told where the finger is: it draws that itself.
+		recording.ScreenOf(sc, kind, func() *image.RGBA { return rs.pictureOf(sc, kind, false) }, func() recording.About { return rs.about(sc, kind) })
 	}
 }
 
-// about is where each of the scenario's phones is in the picture look
-// gives: its screen, within its place. And where the finger is, on the
-// phone that was touched last, with how many touches there were: a finger
-// that moves is where it has got to.
-func (rs *recordings) about(sc *core.Scenario) recording.About {
-	names := scenarioPhones.Of(sc).list()
+// actedOn tells what watches the scenario's screens which of them the step
+// running acts on: the screen of its app's device's kind.
+func actedOn(sc *core.Scenario, app string) {
+	rs, ok := scenarioRecordings.Peek(sc)
+	if !ok {
+		return
+	}
+	rs.mu.Lock()
+	kind := rs.kinds[app]
+	rs.mu.Unlock()
+	if kind != "" {
+		recording.Acted(sc, kind)
+	}
+}
+
+// named are the names of the scenario's apps whose devices are of kind, in
+// the order the scenario registered them; all of them for "". rs.mu is held.
+func (rs *recordings) named(names []string, kind string) []string {
+	if kind == "" {
+		return names
+	}
+	var out []string
+	for _, n := range names {
+		if rs.kinds[n] == kind {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+// about is where each of the scenario's devices of kind is in the picture
+// pictureOf gives: its screen, within its place. And where the finger is, on
+// the device that was touched last, with how many touches there were: a
+// finger that moves is where it has got to.
+func (rs *recordings) about(sc *core.Scenario, kind string) recording.About {
+	all := scenarioPhones.Of(sc).list()
 	rs.mu.Lock()
 	defer rs.mu.Unlock()
+	names := rs.named(all, kind)
 	var out recording.About
 	var latest time.Time
 	var folds []string
-	folding := false
+	var sizes [][2]float64
+	folding, sized := false, false
 	now := time.Now()
 	places, _ := rs.layout(names)
 	for i, n := range names {
@@ -185,7 +228,7 @@ func (rs *recordings) about(sc *core.Scenario) recording.About {
 			continue
 		}
 		f.mu.Lock()
-		img, fold := f.frame, f.fold
+		img, fold, size := f.frame, f.fold, f.size
 		f.mu.Unlock()
 		if img == nil {
 			continue
@@ -193,6 +236,7 @@ func (rs *recordings) about(sc *core.Scenario) recording.About {
 		place := places[i]
 		out.Screens = append(out.Screens, placed(img.Bounds(), place))
 		folds, folding = append(folds, fold), folding || fold != ""
+		sizes, sized = append(sizes, size), sized || size != [2]float64{}
 		at, when, touches := f.finger(place, now)
 		out.Presses += touches
 		if touches > 0 && when.After(latest) {
@@ -201,6 +245,9 @@ func (rs *recordings) about(sc *core.Scenario) recording.About {
 	}
 	if folding {
 		out.Folds = folds
+	}
+	if sized {
+		out.Sizes = sizes
 	}
 	return out
 }
@@ -299,8 +346,14 @@ func (rs *recordings) look(sc *core.Scenario) *image.RGBA { return rs.picture(sc
 
 // picture is look, with the touches drawn or without them.
 func (rs *recordings) picture(sc *core.Scenario, touches bool) *image.RGBA {
-	names := scenarioPhones.Of(sc).list()
+	return rs.pictureOf(sc, "", touches)
+}
+
+// pictureOf is picture of the scenario's devices of kind alone ("" for all).
+func (rs *recordings) pictureOf(sc *core.Scenario, kind string, touches bool) *image.RGBA {
+	all := scenarioPhones.Of(sc).list()
 	rs.mu.Lock()
+	names := rs.named(all, kind)
 	feeds := make([]*feed, len(names))
 	for i, n := range names {
 		feeds[i] = rs.feeds[n]
@@ -514,16 +567,24 @@ type feed struct {
 	folds func(context.Context) (string, error)
 	fold  string
 	shape image.Point
-	ctx   context.Context
+	// measures asks the device how large its screen is (nil: it does not say, or nothing
+	// watches the scenario), and size is what it said last, asked as fold is.
+	measures func(context.Context) ([2]float64, error)
+	size     [2]float64
+	ctx      context.Context
 }
 
 // watch starts reading a device's screen stream, and hears of its
-// session's touches.
-func watch(sc *core.Scenario, d Device, url string) *feed {
+// session's touches. For what watches the scenario's screens (watched), it
+// asks the device how large its screen is, too.
+func watch(sc *core.Scenario, d Device, url string, watched bool) *feed {
 	ctx, cancel := context.WithCancel(context.WithoutCancel(sc.Context()))
 	f := &feed{cancel: cancel, done: make(chan struct{}), ctx: ctx}
 	if fd, ok := d.(Folding); ok {
 		f.folds = fd.Fold
+	}
+	if m, ok := d.(Measured); ok && watched {
+		f.measures = m.ScreenSize
 	}
 	s := d.Session()
 	// A frame half the screen's size, ten a second: enough for a video, and
@@ -591,27 +652,36 @@ func (f *feed) add(b []byte) {
 	f.mu.Lock()
 	f.frame, f.jpeg, f.at = img, b, time.Now()
 	f.frames++
-	// A screen of another shape: the device is asked how it is folded.
+	// A screen of another shape: the device is asked how it is folded, and how
+	// large its screen is.
 	size := img.Bounds().Size()
-	ask := f.folds != nil && size != f.shape
+	ask := (f.folds != nil || f.measures != nil) && size != f.shape
 	f.shape = size
 	f.mu.Unlock()
 	if ask {
-		go f.readFold()
+		go f.readPose()
 	}
 }
 
-// readFold asks the device how it is folded, and keeps what it says.
-func (f *feed) readFold() {
+// readPose asks the device how it is folded and how large its screen is, as
+// far as it says, and keeps what it says.
+func (f *feed) readPose() {
 	ctx, cancel := context.WithTimeout(f.ctx, 10*time.Second)
 	defer cancel()
-	fold, err := f.folds(ctx)
-	if err != nil {
-		return
+	if f.folds != nil {
+		if fold, err := f.folds(ctx); err == nil {
+			f.mu.Lock()
+			f.fold = fold
+			f.mu.Unlock()
+		}
 	}
-	f.mu.Lock()
-	f.fold = fold
-	f.mu.Unlock()
+	if f.measures != nil {
+		if size, err := f.measures(ctx); err == nil {
+			f.mu.Lock()
+			f.size = size
+			f.mu.Unlock()
+		}
+	}
 }
 
 // touch keeps a touch the session made, for as long as it shows.

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/nimbusxr/axx/internal/mirror"
@@ -102,11 +103,11 @@ func handCached() string {
 	return dir
 }
 
-// touched reports whether a take has a phone that was touched: what the hand
+// touched reports whether a take has a phone, a tablet or a folding phone that was touched: what the hand
 // is for.
 func touched(take *Take) bool {
 	for _, shot := range take.Footage {
-		if shot.Surface == "phone" && len(shot.Pointer) == 2 {
+		if slices.Contains(devices, shot.Surface) && len(shot.Pointer) == 2 {
 			return true
 		}
 	}

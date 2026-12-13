@@ -44,7 +44,8 @@ type Take struct {
 
 // Shot is a picture of a screen, at a moment of the run.
 type Shot struct {
-	// Surface is the screen: "browser", "phone", "desktop".
+	// Surface is the screen: "browser", "phone", "tablet", "foldable",
+	// "desktop".
 	Surface string `json:"surface"`
 	// File is the picture, a file beside the take.
 	File string `json:"file"`
@@ -69,11 +70,15 @@ type Shot struct {
 	// phone: "closed" (its outer screen), "half" (partly open) or "open"
 	// (unfolded flat).
 	Folds []string `json:"folds,omitempty"`
+	// Sizes is how large each screen's device's screen is, as it shows then,
+	// its width and its height in metres, where the device says: a hand is
+	// drawn beside it as large as a hand is.
+	Sizes [][2]float64 `json:"sizes,omitempty"`
 }
 
 // saysAs reports whether the two shots' screens say the same of themselves.
 func (s Shot) saysAs(o Shot) bool {
-	return s.Title == o.Title && s.Address == o.Address && slices.Equal(s.Screens, o.Screens) && slices.Equal(s.Pointer, o.Pointer) && s.Presses == o.Presses && s.Scale == o.Scale && slices.Equal(s.Folds, o.Folds)
+	return s.Title == o.Title && s.Address == o.Address && slices.Equal(s.Screens, o.Screens) && slices.Equal(s.Pointer, o.Pointer) && s.Presses == o.Presses && s.Scale == o.Scale && slices.Equal(s.Folds, o.Folds) && slices.Equal(s.Sizes, o.Sizes)
 }
 
 // Peer is something the scenario talked to: a service, a database, a topic,
@@ -100,6 +105,9 @@ type TakeStep struct {
 	// screen, after it ended: what the screen showed until then is the
 	// step's doing. 0 for a step on no screen.
 	Settled float64 `json:"settled,omitempty"`
+	// Surface is the screen it acted on, where its pack said: of a scenario
+	// with a phone and a tablet, the tablet's.
+	Surface string `json:"surface,omitempty"`
 	// Exchanges are what it sent and saw.
 	Exchanges []core.Exchange `json:"exchanges,omitempty"`
 }
@@ -126,7 +134,7 @@ func takeOf(sc *core.Scenario) *Take {
 				st.End = sp.Ended.Sub(t.At).Seconds()
 			}
 		}
-		st.Settled = settledAt(sc, sp.Line)
+		st.Settled, st.Surface = settledAt(sc, sp.Line), actedAt(sc, sp.Line)
 		// A step of a show waits for the presenter before it runs: its time
 		// begins when it goes on.
 		if began := beganAt(sc, sp.Line); began > st.Start {

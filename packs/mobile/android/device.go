@@ -1286,6 +1286,134 @@ func (d *running) Fold(ctx context.Context) (string, error) {
 	return foldOf(out), nil
 }
 
+// Kind is what the device is, as Android says: a folding phone where its state service says it
+// is folded one way or another (Fold); a tablet where its build says it is one
+// (ro.build.characteristics, as a tablet's does) or where Android's own size class of its screen
+// is large or extra large, which apps lay out by (its configuration: a Pixel Tablet's emulator
+// says xlarge, and its build only "emulator"); a phone otherwise ("normal"). A device another
+// Appium server drives says its screen's size and density, of which Android makes that class.
+func (d *running) Kind(ctx context.Context) (string, error) {
+	fold, err := d.Fold(ctx)
+	if err != nil {
+		return "", err
+	}
+	if fold != "" {
+		return mobilecore.KindFoldable, nil
+	}
+	if d.dev == nil {
+		var info struct {
+			Size    string `json:"realDisplaySize"`
+			Density int    `json:"displayDensity"`
+		}
+		if err := d.session.Mobile(ctx, "deviceInfo", nil, &info); err != nil {
+			return "", fmt.Errorf("cannot ask the %s app's device what it is: %w", d.app.name, err)
+		}
+		var w, h int
+		if _, err := fmt.Sscanf(info.Size, "%dx%d", &w, &h); err != nil || info.Density <= 0 {
+			return "", fmt.Errorf("the %s app's device does not say what it is: its screen is %q at %d dpi", d.app.name, info.Size, info.Density)
+		}
+		return kindOfScreen(sizeClass(w, h, info.Density)), nil
+	}
+	chars, err := d.sdk.shell(ctx, d.dev.serial, "getprop", "ro.build.characteristics")
+	if err == nil && slices.Contains(strings.Split(strings.TrimSpace(chars), ","), "tablet") {
+		return mobilecore.KindTablet, nil
+	}
+	config, err := d.sdk.shell(ctx, d.dev.serial, "cmd", "activity", "get-config")
+	if err != nil {
+		return "", fmt.Errorf("cannot ask the %s app's device what it is: %w", d.app.name, err)
+	}
+	return kindOfScreen(configSizeClass(config)), nil
+}
+
+// ScreenSize is how large the device's screen is as it shows now, in metres: the frame of the
+// display that is on, in pixels, over the pixels an inch of it has, as its display service says
+// (the viewport it is active in: a folding phone's outer screen while it is shut, its inner one
+// open). A device another Appium server drives says its screen's size and its density.
+func (d *running) ScreenSize(ctx context.Context) ([2]float64, error) {
+	if d.dev == nil {
+		var info struct {
+			Size    string `json:"realDisplaySize"`
+			Density int    `json:"displayDensity"`
+		}
+		if err := d.session.Mobile(ctx, "deviceInfo", nil, &info); err != nil {
+			return [2]float64{}, err
+		}
+		var w, h float64
+		if _, err := fmt.Sscanf(info.Size, "%fx%f", &w, &h); err != nil || info.Density <= 0 {
+			return [2]float64{}, fmt.Errorf("the %s app's device does not say how large its screen is: %q at %d dpi", d.app.name, info.Size, info.Density)
+		}
+		return [2]float64{w / float64(info.Density) * inch, h / float64(info.Density) * inch}, nil
+	}
+	out, err := d.sdk.shell(ctx, d.dev.serial, "dumpsys", "display")
+	if err != nil {
+		return [2]float64{}, err
+	}
+	return screenOf(out)
+}
+
+// inch is an inch, in metres.
+const inch = 0.0254
+
+// activeViewport is the display viewport that is on, in what `dumpsys display` prints: its
+// pixels across and down (its logical frame, as the screen is turned) and its pixels an inch.
+var activeViewport = regexp.MustCompile(`DisplayViewport\{type=INTERNAL, valid=true, isActive=true,[^}]*?xDpi=([0-9.]+), yDpi=([0-9.]+), logicalFrame=Rect\((-?\d+), (-?\d+) - (-?\d+), (-?\d+)\)`)
+
+// screenOf is how large the screen that is on is, in metres, from what `dumpsys display` prints.
+func screenOf(out string) ([2]float64, error) {
+	m := activeViewport.FindStringSubmatch(out)
+	if m == nil {
+		return [2]float64{}, errors.New("the display service says no viewport is on")
+	}
+	n := make([]float64, 6)
+	for i := range n {
+		n[i], _ = strconv.ParseFloat(m[i+1], 64)
+	}
+	if n[0] <= 0 || n[1] <= 0 {
+		return [2]float64{}, fmt.Errorf("the display service says the screen has %v by %v pixels an inch", n[0], n[1])
+	}
+	return [2]float64{(n[4] - n[2]) / n[0] * inch, (n[5] - n[3]) / n[1] * inch}, nil
+}
+
+// kindOfScreen is the kind of a device that does not fold, by Android's size class of its screen.
+func kindOfScreen(class string) string {
+	if class == "large" || class == "xlarge" {
+		return mobilecore.KindTablet
+	}
+	return mobilecore.KindPhone
+}
+
+// configSizeClass is the size class of the screen in what `cmd activity get-config` prints: a
+// qualifier of its config line, as resources name it ("config: en-rUS-ldltr-sw800dp-...-xlarge-
+// notlong-..."); "" where the line has none.
+func configSizeClass(out string) string {
+	for line := range strings.Lines(out) {
+		rest, ok := strings.CutPrefix(strings.TrimSpace(line), "config:")
+		if !ok {
+			continue
+		}
+		for q := range strings.SplitSeq(strings.TrimSpace(rest), "-") {
+			if q == "small" || q == "normal" || q == "large" || q == "xlarge" {
+				return q
+			}
+		}
+	}
+	return ""
+}
+
+// sizeClass is Android's size class of a screen of w by h pixels at dpi, as Android makes it of
+// the screen's sides in density-independent pixels: extra large from 960 by 720, large from 640 by
+// 480 (Configuration.screenLayout, which WindowManager sets).
+func sizeClass(w, h, dpi int) string {
+	long, short := max(w, h)*160/dpi, min(w, h)*160/dpi
+	switch {
+	case long >= 960 && short >= 720:
+		return "xlarge"
+	case long >= 640 && short >= 480:
+		return "large"
+	}
+	return "normal"
+}
+
 // hinge is the angle of an emulator's hinge, in degrees, for each way a folding phone is left.
 var hinge = map[string]string{"closed": "0", "half": "90", "open": "180"}
 

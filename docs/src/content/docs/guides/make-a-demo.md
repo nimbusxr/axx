@@ -124,7 +124,9 @@ A surface is one thing the picture can show. A step picks its own, and `[show ..
 | --- | --- | --- |
 | `diagram` | The map of your system, with what the run did playing on its lines. | At a step with no screen. |
 | `browser` | The page, in a browser's window with the page's own title and address. The pointer glides to where each step acts. | At a web step. |
-| `phone` | The app's screen, in a phone, a tablet or a folding phone, upright or on its side. A hand taps where the step tapped. | At a phone or tablet step. |
+| `phone` | The app's screen, in a phone, upright or on its side. A hand taps where the step tapped. | At a step on a phone. |
+| `tablet` | The app's screen, in a tablet, upright or on its side. A hand taps where the step tapped. | At a step on a tablet. |
+| `foldable` | The app's screen, in a folding phone, shut, partly open or unfolded. A hand taps where the step tapped. | At a step on a folding phone. |
 | `desktop` | The app's own windows, without the rest of the screen. The pointer glides as in a browser. | At a desktop step. |
 | `api` | A request and what came back, as an API client shows them: the method and the address with the status, and what was sent beside what came back. | Under the diagram, at a request. |
 | `table` | The rows a step found in a database, with what it asked. | Under the diagram, at a selection. |
@@ -145,9 +147,16 @@ Another shows everything a demo can at once: one parcel's day, door to door, fro
 
 A scenario that drives a phone's app is recorded the same way: the video shows the phone at each of its steps, as the simulator or the emulator showed it. Beside a diagram (`[show phone + diagram]`), the phone takes the width it needs and the diagram has the rest.
 
-A tablet's app is shown the same way, in a tablet. Axx tells a tablet from a phone by the shape of its screen: a screen whose short side is more than 0.6 of its long side is a tablet's. The `phone` surface shows both, and the cues that name it work for both. A screen that is wider than it is tall shows the device on its side, turned to its right so that its buttons face the camera. A device on its side is as large as it is upright, so a device that turns during a demo keeps its size. Nothing in the feature file says which way a device stands: the screenshots of the run do.
+A phone, a tablet and a folding phone are each a surface of their own: `phone`, `tablet` and `foldable`, so a cue names the one it means, like `[camera zoom tablet 1.5x]`. The device says which it is, never the shape of its screen:
 
-A folding phone is shown as it is folded at each moment of the run. Shut, it is a thicker phone, with its outer screen. Partly open, its inner screen lies across its two halves, which stand a little toward each other. Unfolded, the two halves lie flat. The run says which of the three it is: an Android emulator reports all three, and an iOS simulator reports whether the outer or the inner screen is on.
+- An iOS device says whether it is an iPad or an iPhone (its interface's idiom), and a simulator with two screens of its own is a folding iPhone.
+- An Android device that has fold states is a folding phone. Otherwise it is a tablet when its build says it is one, or when Android puts its screen in the large or extra large size class, which apps lay out by. An emulator's build never says it is a tablet: a Pixel Tablet's emulator is in the extra large class, a phone's in the normal one.
+
+A scenario that uses a phone and a tablet shows each in its own surface, and each step on the device it used.
+
+A screen that is wider than it is tall shows the device on its side, turned to its right so that its buttons face the camera. A device on its side is as large as it is upright. When its screen turns during the run, the device turns in the video, as a hand turns it, in under a second: the screen shows what the run's showed until the moment it turned, and the picture after it from then, the two showing through each other around that moment. Nothing in the feature file says which way a device stands: the screenshots of the run do.
+
+A folding phone is shown as it is folded at each moment of the run. Shut, it is its two halves one on the other, with its outer screen on the outside. Partly open, its inner screen lies across its two halves, which stand a little toward each other. Unfolded, the two halves lie flat. The run says which of the three it is: an Android emulator reports all three, and an iOS simulator reports whether the outer or the inner screen is on. When it is folded or unfolded during the run, the video shows it as a hand does it: the half with the outer screen swings about the hinge, over the other half to shut it and back out to open it. Shut, it turns on its side as a phone does.
 
 A hand works the phone. It comes up for each tap, touches where the step touched, follows a swipe, and leaves when nothing is touched for a while. It is drawn from a 3D model of a hand, which Axx downloads once with the library that draws it ([Use mirrors](/guides/use-mirrors/) lists both). A machine that cannot download them shows a pointer instead, the small hand a browser shows over a link, and says so.
 

@@ -331,7 +331,7 @@ func TestAFoldingPhoneSaysHowItIsFolded(t *testing.T) {
 		t.Helper()
 		var a recording.About
 		for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
-			if a = rs.about(sc); len(a.Folds) == 1 && a.Folds[0] == want {
+			if a = rs.about(sc, ""); len(a.Folds) == 1 && a.Folds[0] == want {
 				return a
 			}
 		}
@@ -355,7 +355,47 @@ func TestAFoldingPhoneSaysHowItIsFolded(t *testing.T) {
 	rs.feeds["courier"] = plain
 	plain.add(testJPEG(t, 590, 1278, color.RGBA{250, 250, 250, 255}))
 	time.Sleep(50 * time.Millisecond)
-	if a := rs.about(sc); a.Folds != nil {
+	if a := rs.about(sc, ""); a.Folds != nil {
 		t.Errorf("a phone that does not fold says %v", a.Folds)
+	}
+}
+
+// A phone, a tablet and a folding phone are each a screen of their own for what watches the
+// scenario (a demo shows each in its own surface): the picture of a kind has its devices alone,
+// and a step on an app says the screen of its device's kind is the one it acts on.
+func TestEachKindOfDeviceIsAScreenOfItsOwn(t *testing.T) {
+	sc := core.NewScenario(t.Context(), core.ScenarioInfo{}, core.NewSuite(core.SuiteOptions{}), nil)
+	for _, app := range []string{"courier", "depot"} {
+		scenarioPhones.Of(sc).add(app)
+	}
+	rs := scenarioRecordings.Of(sc)
+	rs.feeds["courier"], rs.feeds["depot"] = &feed{ctx: context.Background()}, &feed{ctx: context.Background()}
+	rs.feeds["courier"].add(testJPEG(t, 590, 1278, color.RGBA{250, 250, 250, 255}))
+	rs.feeds["depot"].add(testJPEG(t, 1180, 820, color.RGBA{20, 20, 20, 255}))
+	rs.kinds["courier"], rs.kinds["depot"] = KindPhone, KindTablet
+	for kind, want := range map[string]int{KindPhone: 1, KindTablet: 1, "": 2} {
+		if got := len(rs.about(sc, kind).Screens); got != want {
+			t.Errorf("the %q screen has %d devices, want %d", kind, got, want)
+		}
+	}
+	// A device that says how large its screen is has it said with its picture.
+	rs.feeds["depot"].size = [2]float64{0.2271, 0.1578}
+	if got := rs.about(sc, KindTablet).Sizes; len(got) != 1 || got[0] != [2]float64{0.2271, 0.1578} {
+		t.Errorf("the tablet's screen says it is %v, want 22.71 by 15.78 cm", got)
+	}
+	if got := rs.about(sc, KindPhone).Sizes; got != nil {
+		t.Errorf("the phone, which did not say, says %v", got)
+	}
+	if pic := rs.pictureOf(sc, KindTablet, false); pic == nil || pic.Bounds().Dx() <= pic.Bounds().Dy() {
+		t.Errorf("the tablet's picture is not the tablet's, on its side: %v", pic)
+	}
+	recording.Watch(func(*core.Scenario) bool { return true }, func(*core.Scenario, string, recording.Look, func() recording.About) {})
+	t.Cleanup(func() { recording.Watch(nil, nil) })
+	actedOn(sc, "depot")
+	if got := recording.ActedOn(sc); got != KindTablet {
+		t.Errorf("a step on the depot app acted on %q, want the tablet", got)
+	}
+	if got := recording.ActedOn(sc); got != "" {
+		t.Errorf("the next step acted on %q before it said so", got)
 	}
 }

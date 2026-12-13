@@ -157,7 +157,9 @@ func pictureOf(sc *core.Scenario) error {
 	for _, c := range cams {
 		filmed = append(filmed, c.surface)
 	}
-	if surface := surfaceOf(st.Pack, filmed); len(cams) > 0 && surface != "" {
+	acted := recording.ActedOn(sc)
+	actedNow(sc, st.Line, acted)
+	if surface := surfaceOf(st.Pack, acted, filmed); len(cams) > 0 && surface != "" {
 		release := sc.Hold()
 		settle(cams, surface)
 		release()

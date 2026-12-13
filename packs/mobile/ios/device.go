@@ -2,6 +2,7 @@ package mobileios
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -14,6 +15,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/nimbusxr/axx/core"
@@ -1426,6 +1428,132 @@ func ownScreens(enumerated string) []int {
 	}
 	slices.Sort(areas)
 	return areas
+}
+
+// Kind is what the device is, as it says: a folding phone where its simulator has two screens of
+// its own (an outer one and an inner one, as Fold reads them), and otherwise a tablet where its
+// interface is an iPad's (UIKit's idiom, which WebDriverAgent reports, a farm's device's too), a
+// phone where it is an iPhone's.
+func (d *running) Kind(ctx context.Context) (string, error) {
+	if d.dev != nil {
+		out, err := d.dev.set.simctl(ctx, "io", d.dev.udid, "enumerate")
+		if err != nil {
+			return "", err
+		}
+		if len(ownScreens(out)) >= 2 {
+			return mobilecore.KindFoldable, nil
+		}
+	}
+	// UIUserInterfaceIdiomPad, of UIKit's idioms.
+	const pad = 1
+	var info struct {
+		Idiom *int `json:"userInterfaceIdiom"`
+	}
+	var err error
+	if d.dev == nil {
+		err = d.session.Mobile(ctx, "deviceInfo", nil, &info)
+	} else {
+		err = d.session.Command(ctx, http.MethodGet, "/wda/device/info", nil, &info)
+	}
+	switch {
+	case err != nil:
+		return "", fmt.Errorf("cannot ask the %s app's device what it is: %w", d.app.name, err)
+	case info.Idiom == nil:
+		return "", fmt.Errorf("the %s app's device does not say what it is: its driver gives no interface idiom", d.app.name)
+	case *info.Idiom == pad:
+		return mobilecore.KindTablet, nil
+	}
+	return mobilecore.KindPhone, nil
+}
+
+// ScreenSize is how large the device's screen is as it shows now, in metres: its size in
+// points, as WebDriverAgent says it with its scale, over the pixels an inch of it has, as Xcode
+// has them for the simulator's device type (screenPitch). A farm's device, of which axx knows
+// no device type, does not say.
+func (d *running) ScreenSize(ctx context.Context) ([2]float64, error) {
+	if d.dev == nil {
+		return [2]float64{}, errors.New("a farm's device does not say how large its screen is")
+	}
+	pitch, err := screenPitch(ctx, d.dev)
+	if err != nil {
+		return [2]float64{}, err
+	}
+	var info struct {
+		ScreenSize struct{ Width, Height float64 } `json:"screenSize"`
+		Scale      float64                         `json:"scale"`
+	}
+	if err := d.session.Command(ctx, http.MethodGet, "/wda/screen", nil, &info); err != nil {
+		return [2]float64{}, err
+	}
+	if info.Scale == 0 {
+		info.Scale = 1
+	}
+	const inch = 0.0254
+	return [2]float64{info.ScreenSize.Width * info.Scale / pitch * inch, info.ScreenSize.Height * info.Scale / pitch * inch}, nil
+}
+
+// pitches are the pixels an inch of each simulator's screen has, by its UDID, read once.
+var pitches sync.Map
+
+// screenPitch is how many pixels an inch of a simulator's screen has, as Xcode has it for its
+// device type (capabilities.plist's main-screen-pitch: 460 for an iPhone 16 and an iPhone Duo's
+// two screens, 264 for an iPad (A16), 326 for an iPad mini (A20 Pro)).
+func screenPitch(ctx context.Context, dev *device) (float64, error) {
+	if p, ok := pitches.Load(dev.udid); ok {
+		return p.(float64), nil
+	}
+	sims, err := simulators(ctx, dev.set)
+	if err != nil {
+		return 0, err
+	}
+	typeID := ""
+	for _, s := range sims {
+		if s.UDID == dev.udid {
+			typeID = s.DeviceType
+		}
+	}
+	types, err := deviceTypes(ctx)
+	if err != nil {
+		return 0, err
+	}
+	folder := ""
+	for _, t := range types {
+		if t.Identifier == typeID {
+			folder = t.BundlePath
+		}
+	}
+	if folder == "" {
+		return 0, fmt.Errorf("the simulator %s is of no device type Xcode has (%q)", dev.name, typeID)
+	}
+	plist := filepath.Join(folder, "Contents", "Resources", "capabilities.plist")
+	out, err := exec.CommandContext(ctx, "plutil", "-convert", "json", "-o", "-", plist).Output() //nolint:gosec // Xcode's own file
+	if err != nil {
+		return 0, fmt.Errorf("cannot read %s: %w", plist, err)
+	}
+	pitch, err := pitchOf(out)
+	if err != nil {
+		return 0, fmt.Errorf("%s: %w", plist, err)
+	}
+	pitches.Store(dev.udid, pitch)
+	return pitch, nil
+}
+
+// pitchOf is the pixels an inch of the main screen has, in a device type's capabilities as JSON.
+func pitchOf(capabilities []byte) (float64, error) {
+	var c struct {
+		Capabilities struct {
+			Screen struct {
+				Pitch float64 `json:"main-screen-pitch"`
+			} `json:"ScreenDimensionsCapability"`
+		} `json:"capabilities"`
+	}
+	if err := json.Unmarshal(capabilities, &c); err != nil {
+		return 0, err
+	}
+	if c.Capabilities.Screen.Pitch <= 0 {
+		return 0, errors.New("it says no main-screen-pitch")
+	}
+	return c.Capabilities.Screen.Pitch, nil
 }
 
 // FoldTo is what a run cannot do to a simulator: the Simulator folds its folding iPhone from

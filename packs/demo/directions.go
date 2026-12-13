@@ -28,7 +28,7 @@ type Kind struct {
 // the scenario talks to, the screens the scenario drives, and what the step
 // that plays sent and what came back, each in a window. Modules add
 // theirs (RegisterModule), and a project its own (packs.demo.surfaces).
-var Surfaces = []string{"diagram", "browser", "phone", "desktop", "sent", "seen"}
+var Surfaces = []string{"diagram", "browser", "phone", "tablet", "foldable", "desktop", "sent", "seen"}
 
 // CardBackgrounds are what can be behind a card's words: the stage out of
 // focus and dimmed, a ground of the card's own, or the stage as it is.

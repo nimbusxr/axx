@@ -813,7 +813,7 @@ func CutWith(take *Take, script *Script, pace Pace, style Style) *Timeline {
 			dur = stepTime(st, pace)
 			// A step on a screen lasts as long as it took, to where its
 			// screen last changed: the video plays what happened.
-			if on := onScreen(shows); len(on) > 0 && surfaceOf(st.Pack, filmedOf(take)) != "" && st.Status == "passed" {
+			if on := onScreen(shows); len(on) > 0 && surfaceOf(st.Pack, st.Surface, filmedOf(take)) != "" && st.Status == "passed" {
 				// What the screen showed until the next step began is this
 				// step's doing.
 				to = lastChange(take, on, st.Start, shownUntil(take, i, pace.Live))
@@ -965,10 +965,8 @@ func shownUntil(take *Take, i int, live bool) float64 {
 func onScreen(shows []string) []string {
 	var out []string
 	for _, s := range shows {
-		for _, screen := range screens {
-			if s == screen {
-				out = append(out, s)
-			}
+		if s == "browser" || s == "desktop" || slices.Contains(devices, s) {
+			out = append(out, s)
 		}
 	}
 	return out
@@ -995,9 +993,10 @@ func readingTime(text string, pace Pace) float64 {
 	return pace.Read + float64(len(strings.Fields(text)))*pace.Word
 }
 
-// screens are the packs whose steps happen on a screen, and the surface that
-// shows it.
-var screens = map[string]string{"web": "browser", "mobile": "phone", "desktop": "desktop"}
+// devices are the surfaces of the mobile packs' devices, each a surface of
+// its own, as each device says what it is: a phone, a tablet, a folding
+// phone.
+var devices = []string{"phone", "tablet", "foldable"}
 
 // surfaces is what the picture shows at a step: what a direction said, or
 // what the step's pack works on.
@@ -1006,28 +1005,44 @@ func surfaces(show []string, take *Take, step int) []string {
 		return slices.Clone(show)
 	}
 	if step >= 0 && step < len(take.Steps) {
-		if s := surfaceOf(take.Steps[step].Pack, filmedOf(take)); s != "" {
+		if s := surfaceOf(take.Steps[step].Pack, take.Steps[step].Surface, filmedOf(take)); s != "" {
 			return []string{s}
 		}
 	}
 	return []string{"diagram"}
 }
 
-// surfaceOf is the screen a pack's steps happen on, or "" for a pack with
-// none. The steps of apps (app-core) are the same on a phone and on a
-// desktop: they happen on the one that is recorded, a phone before a desktop.
-func surfaceOf(pack string, filmed []string) string {
-	for prefix, surface := range screens {
-		if pack == prefix || strings.HasPrefix(pack, prefix+"-") {
-			return surface
-		}
+// surfaceOf is the screen a pack's step happens on, or "" for a pack with
+// none: the one the step said it acted on, where the run filmed it (of a
+// scenario with a phone and a tablet). A phone's app is on the device the
+// run filmed. The steps of apps (app-core) are the same on a phone and on a
+// desktop: they happen on the one that is recorded, a phone's device before
+// a desktop.
+func surfaceOf(pack, acted string, filmed []string) string {
+	if acted != "" && slices.Contains(filmed, acted) {
+		return acted
 	}
-	if pack == "app" || strings.HasPrefix(pack, "app-") {
-		for _, surface := range []string{"phone", "desktop"} {
+	of := func(prefix string) bool { return pack == prefix || strings.HasPrefix(pack, prefix+"-") }
+	first := func(of []string) string {
+		for _, surface := range of {
 			if slices.Contains(filmed, surface) {
 				return surface
 			}
 		}
+		return ""
+	}
+	switch {
+	case of("web"):
+		return "browser"
+	case of("desktop"):
+		return "desktop"
+	case of("mobile"):
+		if s := first(devices); s != "" {
+			return s
+		}
+		return devices[0]
+	case of("app"):
+		return first(append(slices.Clone(devices), "desktop"))
 	}
 	return ""
 }

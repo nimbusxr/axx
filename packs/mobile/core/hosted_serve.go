@@ -105,6 +105,21 @@ func (h *hostSide) ops() map[string]hostwire.Handler {
 			}
 			return "", nil
 		}),
+		// What the device is, for what watches the run's screens (a demo shows a phone, a
+		// tablet and a folding phone each as a surface of its own): it names nothing of the
+		// run's.
+		"kind": deviceOp(h, func(ctx context.Context, d *served, _ appRef) (any, error) {
+			return kindOf(ctx, d.Device), nil
+		}),
+		// How large the device's screen is, for what watches the run's screens (a demo draws
+		// the hand beside a device as large as a hand is beside it): it names nothing of the
+		// run's. A device that does not say is of no size.
+		"screenSize": deviceOp(h, func(ctx context.Context, d *served, _ appRef) (any, error) {
+			if m, ok := d.Device.(Measured); ok {
+				return m.ScreenSize(ctx)
+			}
+			return [2]float64{}, nil
+		}),
 		// One of the three ways a folding phone is left, by name: nothing else of the run's.
 		"foldTo": deviceOp(h, func(ctx context.Context, d *served, p textParams) (any, error) {
 			f, ok := d.Device.(Folder)

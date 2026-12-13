@@ -1,6 +1,7 @@
 package mobileios
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -983,4 +984,38 @@ func TestKeysThatWentToTheFieldBeforeAreTakenBack(t *testing.T) {
 			t.Errorf("the Courier ID field holds %q: %v", got, app.Commands())
 		}
 	})
+}
+
+// A device says what it is, as UIKit's idiom of its interface: an iPad is a tablet, an iPhone a
+// phone. Never the shape of its screenshots.
+func TestADeviceSaysWhetherItIsATablet(t *testing.T) {
+	for idiom, want := range map[int]string{0: mobilecore.KindPhone, 1: mobilecore.KindTablet} {
+		app := appiumtest.Start(t, appiumtest.App{Screens: screens(t), Start: "sign-in", Device: appiumtest.DeviceInfo{Idiom: idiom}})
+		h := cloudtest.New(t, appcore.Pack(), mobilecore.Pack(), Pack())
+		register(h, app.URL)
+		h.OK("the courier app is launched")
+		var got string
+		if err := mobilecore.OnDevice(h.SC, "courier", func(ctx context.Context, d mobilecore.Device) error {
+			var err error
+			got, err = d.(mobilecore.Kinded).Kind(ctx)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if got != want {
+			t.Errorf("a device of idiom %d is a %s, want a %s", idiom, got, want)
+		}
+	}
+}
+
+// A simulator's screen has as many pixels an inch as Xcode says its device type's has
+// (capabilities.plist, as plutil gives it as JSON: an iPhone Duo's two screens 460).
+func TestASimulatorsScreenHasThePixelsAnInchXcodeSays(t *testing.T) {
+	got, err := pitchOf([]byte(`{"capabilities":{"hidpi":true,"ScreenDimensionsCapability":{"main-screen-scale":3,"main-screen-height":2034,"main-screen-pitch":460,"main-screen-width":1398},"displays":[{"hdpi":460,"vdpi":460}]}}`))
+	if err != nil || got != 460 {
+		t.Errorf("%v %v, want 460", got, err)
+	}
+	if _, err := pitchOf([]byte(`{"capabilities":{}}`)); err == nil {
+		t.Error("capabilities without a pitch give one")
+	}
 }
