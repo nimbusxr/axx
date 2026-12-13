@@ -815,7 +815,7 @@ func (d *running) Scroll(ctx context.Context, direction string) (bool, error) {
 		if first == nil {
 			first = n
 		}
-		if vertical && n.Bounds.Height > 0 && n.Bounds.Width >= 2*n.Bounds.Height {
+		if vertical && n.Sideways() {
 			continue
 		}
 		moved, ok := d.page(ctx, n, direction)
