@@ -223,6 +223,9 @@
 		tablet: { rim: 2, long: 0.2476, keys: [['top', 84, 7], ['right', 9, 5], ['right', 16, 5]] },
 		foldable: { rim: 2, long: 0.155, keys: [['right', 22, 9], ['right', 36, 12]] },
 	};
+	// A phone's short side, in metres: a phone 15 cm long, of a screen of
+	// 19.5 by 9.
+	const PHONE_SHORT = 0.0725;
 	// A phone's or a tablet's body for its screen's picture, upright: w and h
 	// for a short side of 1, and its rim in hundredths of that short side,
 	// which the stylesheet sizes it by. A screen on its side is the device
@@ -556,6 +559,25 @@
 			// a phone's or a tablet's long side, a folding phone's hinge, which
 			// the hand is sized by.
 			body.dataset.span = ((surface === 'foldable' ? 1 : l.uh) * unit).toFixed(2);
+			// How long it really is, where its device said how large its screen
+			// is (a shot's sizes, in metres): a phone's or a tablet's long side,
+			// a folding phone's hinge (its screen's height open, its long side
+			// shut), with its rim. A wide folding phone is shorter than a phone.
+			// Else as long as one of its kind.
+			const real = (shot.sizes || [])[i], rim = devices[surface].rim / 100;
+			let long = devices[surface].long;
+			if (real && real[0] > 0 && real[1] > 0) {
+				const screen = surface === 'foldable' && poseIn(shot, i).fold !== 'closed' ? real[1] : Math.max(real[0], real[1]);
+				long = screen / (1 - 2 * rim);
+			}
+			body.dataset.long = long.toFixed(4);
+			// What is as large on every device as it really is (its buttons, its
+			// edge, the hand that works it where the stage has no model of one)
+			// is sized for a phone's short side, 7.25 cm, as many times smaller
+			// as this one's short side is larger (--phone-ratio): a tablet's is
+			// 2.5 times a phone's, a wide folding phone's half a little more.
+			const shortSide = surface === 'foldable' ? long * l.hw : long / l.uh;
+			body.style.setProperty('--phone-ratio', (PHONE_SHORT / shortSide).toFixed(4));
 		});
 		// The model of a hand is drawn once the devices are where they are.
 		if (!model) return;

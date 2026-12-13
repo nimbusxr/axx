@@ -990,3 +990,15 @@ func TestADeviceSaysWhetherItIsATablet(t *testing.T) {
 		}
 	}
 }
+
+// A simulator's screen has as many pixels an inch as Xcode says its device type's has
+// (capabilities.plist, as plutil gives it as JSON: an iPhone Duo's two screens 460).
+func TestASimulatorsScreenHasThePixelsAnInchXcodeSays(t *testing.T) {
+	got, err := pitchOf([]byte(`{"capabilities":{"hidpi":true,"ScreenDimensionsCapability":{"main-screen-scale":3,"main-screen-height":2034,"main-screen-pitch":460,"main-screen-width":1398},"displays":[{"hdpi":460,"vdpi":460}]}}`))
+	if err != nil || got != 460 {
+		t.Errorf("%v %v, want 460", got, err)
+	}
+	if _, err := pitchOf([]byte(`{"capabilities":{}}`)); err == nil {
+		t.Error("capabilities without a pitch give one")
+	}
+}

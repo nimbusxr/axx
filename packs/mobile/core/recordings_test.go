@@ -378,6 +378,14 @@ func TestEachKindOfDeviceIsAScreenOfItsOwn(t *testing.T) {
 			t.Errorf("the %q screen has %d devices, want %d", kind, got, want)
 		}
 	}
+	// A device that says how large its screen is has it said with its picture.
+	rs.feeds["depot"].size = [2]float64{0.2271, 0.1578}
+	if got := rs.about(sc, KindTablet).Sizes; len(got) != 1 || got[0] != [2]float64{0.2271, 0.1578} {
+		t.Errorf("the tablet's screen says it is %v, want 22.71 by 15.78 cm", got)
+	}
+	if got := rs.about(sc, KindPhone).Sizes; got != nil {
+		t.Errorf("the phone, which did not say, says %v", got)
+	}
 	if pic := rs.pictureOf(sc, KindTablet, false); pic == nil || pic.Bounds().Dx() <= pic.Bounds().Dy() {
 		t.Errorf("the tablet's picture is not the tablet's, on its side: %v", pic)
 	}

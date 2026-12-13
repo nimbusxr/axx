@@ -1502,10 +1502,10 @@ func TestATabletAndADeviceOnItsSide(t *testing.T) {
 		keys                      []string
 		upright, w                float64
 	}{
-		{"a phone upright", "phone", "0.15", "0.000deg", phone, []string{"right", "left", "left"}, 0, 0},
+		{"a phone upright", "phone", "0.1500", "0.000deg", phone, []string{"right", "left", "left"}, 0, 0},
 		{"a tablet upright", "phone tablet", "0.2476", "0.000deg", tablet, []string{"top", "right", "right"}, 0, 0},
 		{"a tablet on its side", "phone tablet", "0.2476", "90.000deg", tabletSide, []string{"top", "right", "right"}, tablet.H, tablet.W},
-		{"a phone on its side", "phone", "0.15", "90.000deg", phoneSide, []string{"right", "left", "left"}, phone.H, phone.W},
+		{"a phone on its side", "phone", "0.1500", "90.000deg", phoneSide, []string{"right", "left", "left"}, phone.H, phone.W},
 	} {
 		if c.got.Class != c.class || c.got.Long != c.long || c.got.Turned != c.turned || !slices.Equal(c.got.Keys, c.keys) {
 			t.Errorf("%s: class %q, long %q, turned %s, buttons on %v; want %q, %q, %s, %v", c.name, c.got.Class, c.got.Long, c.got.Turned, c.got.Keys, c.class, c.long, c.turned, c.keys)
@@ -1523,6 +1523,76 @@ func TestATabletAndADeviceOnItsSide(t *testing.T) {
 	// 15 cm long, which it does not change.
 	if beside, want := (tablet.Hand/tablet.Side)/(phone.Hand/phone.Side), 0.15/0.2476; math.Abs(beside/want-1) > 0.06 {
 		t.Errorf("beside a tablet the hand is %.2f as large for the device's size as beside a phone, want %.2f", beside, want)
+	}
+}
+
+// A device is as long as its screen says it is, where its device said how large its screen
+// is: a wide folding phone (an iPhone Duo's, 77.2 by 112.3 mm shut) is shorter than a phone (an
+// iPhone 16's, 65.1 by 141.1 mm), so the hand beside it is larger for its size.
+func TestADeviceIsAsLongAsItsScreenSays(t *testing.T) {
+	footage := t.TempDir()
+	devices := []struct {
+		name, surface string
+		w, h          int
+		fold          string
+		size          [2]float64
+	}{{"phone", "phone", 1179, 2556, "", [2]float64{0.0651, 0.1411}}, {"wide-fold", "foldable", 1398, 2034, "closed", [2]float64{0.0772, 0.1123}}}
+	take := &Take{Version: TakeVersion, Feature: "f.demo.feature", Scenario: "s", Line: 2, Passed: true}
+	tl := &Timeline{Look: LookFlat, Subtitles: []Subtitle{}, Beats: []float64{}, Camera: []Move{}}
+	for i, d := range devices {
+		from := float64(4 * i)
+		file := filepath.Base(drawnScreenOf(t, footage, d.name, d.w, d.h))
+		var folds []string
+		if d.fold != "" {
+			folds = []string{d.fold}
+		}
+		sizes := [][2]float64{d.size}
+		take.Steps = append(take.Steps, TakeStep{Keyword: "When", Text: `the "PX-1" list item is tapped in the courier app`, Line: 4 + i, Pack: "mobile-ios", Status: "passed", Start: from, End: from + 4, Surface: d.surface})
+		take.Footage = append(take.Footage,
+			Shot{Surface: d.surface, File: file, At: from, Folds: folds, Sizes: sizes},
+			Shot{Surface: d.surface, File: file, At: from + 2, Pointer: []int{d.w / 4, d.h / 4}, Presses: i + 1, Folds: folds, Sizes: sizes})
+		tl.Segments = append(tl.Segments, Segment{Kind: "step", Step: i, From: from, To: from + 4, Start: from, End: from + 4, Show: []string{d.surface}})
+	}
+	tl.Duration = float64(4 * len(devices))
+	s, err := openStudio(context.Background(), t.TempDir(), Settings{footage: footage}, &Staged{Take: take, Timeline: tl})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.close()
+	type body struct {
+		Long       string
+		Hand, Side float64
+	}
+	look := func(i int) body {
+		t.Helper()
+		if _, err := s.seek(time.Duration((float64(4*i) + 2.05) * float64(time.Second))); err != nil {
+			t.Fatal(err)
+		}
+		// The hand where the stage has no model of one, and the device's long
+		// side upright (a folding phone shut: its hinge).
+		got, err := s.page.Evaluate(`(surface) => {
+			const p = document.querySelector('.surface-' + surface + ' .phone');
+			const svg = [...p.querySelectorAll('.hand')].find((h) => !h.hidden).querySelector('svg'), r = p.getBoundingClientRect();
+			return JSON.stringify({ long: p.dataset.long, hand: svg.getBoundingClientRect().width, side: r.height });
+		}`, devices[i].surface)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var b body
+		if err := json.Unmarshal([]byte(got.(string)), &b); err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	phone, fold := look(0), look(1)
+	// Each as long as its screen, with its rim: 2% of its length at each end.
+	if phone.Long != "0.1470" || fold.Long != "0.1170" {
+		t.Errorf("the phone is %s m long and the folding phone %s; want 0.1470 and 0.1170", phone.Long, fold.Long)
+	}
+	// Both as long as the room is high, the hand beside the folding phone as
+	// many times larger for its length as the phone is longer.
+	if beside, want := (fold.Hand/fold.Side)/(phone.Hand/phone.Side), 0.1470/0.1170; math.Abs(beside/want-1) > 0.06 {
+		t.Errorf("beside the folding phone the hand is %.2f as large for its length as beside the phone, want %.2f", beside, want)
 	}
 }
 

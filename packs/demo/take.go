@@ -70,11 +70,15 @@ type Shot struct {
 	// phone: "closed" (its outer screen), "half" (partly open) or "open"
 	// (unfolded flat).
 	Folds []string `json:"folds,omitempty"`
+	// Sizes is how large each screen's device's screen is, as it shows then,
+	// its width and its height in metres, where the device says: a hand is
+	// drawn beside it as large as a hand is.
+	Sizes [][2]float64 `json:"sizes,omitempty"`
 }
 
 // saysAs reports whether the two shots' screens say the same of themselves.
 func (s Shot) saysAs(o Shot) bool {
-	return s.Title == o.Title && s.Address == o.Address && slices.Equal(s.Screens, o.Screens) && slices.Equal(s.Pointer, o.Pointer) && s.Presses == o.Presses && s.Scale == o.Scale && slices.Equal(s.Folds, o.Folds)
+	return s.Title == o.Title && s.Address == o.Address && slices.Equal(s.Screens, o.Screens) && slices.Equal(s.Pointer, o.Pointer) && s.Presses == o.Presses && s.Scale == o.Scale && slices.Equal(s.Folds, o.Folds) && slices.Equal(s.Sizes, o.Sizes)
 }
 
 // Peer is something the scenario talked to: a service, a database, a topic,

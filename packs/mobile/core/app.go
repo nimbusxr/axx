@@ -107,6 +107,14 @@ type Kinded interface {
 	Kind(ctx context.Context) (string, error)
 }
 
+// Measured is a device that says how large its screen is, which a demo draws
+// the hand beside it by: a wide folding phone is shorter than a phone.
+type Measured interface {
+	// ScreenSize is its screen's width and height as it shows now, in
+	// metres: its pixels, over how many of them make an inch on it.
+	ScreenSize(ctx context.Context) ([2]float64, error)
+}
+
 // kindOf is what a device says it is, a phone where it says nothing.
 func kindOf(ctx context.Context, d Device) string {
 	if k, ok := d.(Kinded); ok {

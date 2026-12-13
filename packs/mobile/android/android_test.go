@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"math"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -1610,5 +1611,26 @@ func TestADeviceSaysWhetherItIsATablet(t *testing.T) {
 		if got != c.want {
 			t.Errorf("a screen of %s at %d dpi is a %s's, want a %s's", c.size, c.density, got, c.want)
 		}
+	}
+}
+
+// A device says how large its screen is as Android's display service does: the display that is
+// on (a folding phone's outer screen shut, its inner one open), its pixels over its pixels an
+// inch, as a Pixel 9 Pro Fold's emulator printed it.
+func TestADeviceSaysHowLargeItsScreenIs(t *testing.T) {
+	for _, c := range []struct {
+		name, out string
+		want      [2]float64
+	}{
+		{"open", "  mViewports=[DisplayViewport{type=INTERNAL, valid=true, isActive=true, displayId=0, uniqueId='local:4619827259835644672', physicalPort=0, orientation=0, densityDpi=390, xDpi=390.0, yDpi=390.0, logicalFrame=Rect(0, 0 - 2076, 2152), physicalFrame=Rect(0, 0 - 2076, 2152), deviceWidth=2076, deviceHeight=2152}]\n", [2]float64{2076.0 / 390 * 0.0254, 2152.0 / 390 * 0.0254}},
+		{"shut", "  mViewports=[DisplayViewport{type=INTERNAL, valid=true, isActive=false, displayId=0, uniqueId='local:4619827259835644672', physicalPort=0, orientation=0, densityDpi=390, xDpi=390.0, yDpi=390.0, logicalFrame=Rect(0, 0 - 2076, 2152), physicalFrame=Rect(0, 0 - 2076, 2152), deviceWidth=2076, deviceHeight=2152}, DisplayViewport{type=INTERNAL, valid=true, isActive=true, displayId=0, uniqueId='local:4619827551948147201', physicalPort=1, orientation=0, densityDpi=390, xDpi=390.0, yDpi=390.0, logicalFrame=Rect(0, 0 - 1080, 2424), physicalFrame=Rect(0, 0 - 1080, 2424), deviceWidth=1080, deviceHeight=2424}]\n", [2]float64{1080.0 / 390 * 0.0254, 2424.0 / 390 * 0.0254}},
+	} {
+		got, err := screenOf(c.out)
+		if err != nil || math.Abs(got[0]-c.want[0]) > 1e-9 || math.Abs(got[1]-c.want[1]) > 1e-9 {
+			t.Errorf("%s: %v %v, want %v", c.name, got, err, c.want)
+		}
+	}
+	if _, err := screenOf("nothing on"); err == nil {
+		t.Error("a display service that says no viewport is on gives a size")
 	}
 }

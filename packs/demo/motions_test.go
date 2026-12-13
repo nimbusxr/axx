@@ -30,24 +30,27 @@ func TestDeviceMotions(t *testing.T) {
 		size = "1920x1080"
 	}
 	// Each device's poses, one every few seconds: its screen's picture's
-	// size, and how it is folded.
+	// size, how it is folded, and how many of its pixels make an inch, as
+	// its device says (Xcode's for the iPhones and the iPad).
 	type pose struct {
 		w, h int
 		fold string
+		ppi  float64
 	}
 	const hold = 2.5
 	for _, d := range []struct {
 		name, surface string
 		poses         []pose
 	}{
-		{"phone", "phone", []pose{{786, 1704, ""}, {1704, 786, ""}, {786, 1704, ""}}},
-		{"tablet", "tablet", []pose{{1640, 2360, ""}, {2360, 1640, ""}, {1640, 2360, ""}}},
+		// An iPhone 16's screen, and an iPad (A16)'s.
+		{"phone", "phone", []pose{{1179, 2556, "", 460}, {2556, 1179, "", 460}, {1179, 2556, "", 460}}},
+		{"tablet", "tablet", []pose{{1640, 2360, "", 264}, {2360, 1640, "", 264}, {1640, 2360, "", 264}}},
 		// A wide folding phone (the iPhone Duo's screens): shut, its outer
 		// screen upright; unfolded, its inner screen wider than it is tall.
-		{"wide-fold", "foldable", []pose{{1398, 2034, "closed"}, {2853, 2007, "open"}, {2853, 2007, "half"}, {2853, 2007, "open"}, {1398, 2034, "closed"}}},
+		{"wide-fold", "foldable", []pose{{1398, 2034, "closed", 460}, {2853, 2007, "open", 460}, {2853, 2007, "half", 460}, {2853, 2007, "open", 460}, {1398, 2034, "closed", 460}}},
 		// A tall folding phone (the Pixel 9 Pro Fold's): unfolded nearly
 		// square; shut on its side, and upright again.
-		{"tall-fold", "foldable", []pose{{1080, 2424, "closed"}, {2076, 2152, "open"}, {1080, 2424, "closed"}, {2424, 1080, "closed"}, {1080, 2424, "closed"}}},
+		{"tall-fold", "foldable", []pose{{1080, 2424, "closed", 422}, {2076, 2152, "open", 373}, {1080, 2424, "closed", 422}, {2424, 1080, "closed", 422}, {1080, 2424, "closed", 422}}},
 	} {
 		t.Run(d.name, func(t *testing.T) {
 			footage := t.TempDir()
@@ -73,9 +76,10 @@ func TestDeviceMotions(t *testing.T) {
 				// across its screen and a quarter down: the hand is on each.
 				at := hold * float64(i)
 				screen := [][4]int{{0, 0, p.w, p.h}}
+				sizes := [][2]float64{{float64(p.w) / p.ppi * 0.0254, float64(p.h) / p.ppi * 0.0254}}
 				take.Footage = append(take.Footage,
-					Shot{Surface: d.surface, File: file, At: at, Screens: screen, Folds: folds},
-					Shot{Surface: d.surface, File: file, At: at + hold/2, Screens: screen, Folds: folds, Pointer: []int{p.w / 3, p.h / 4}, Presses: i + 1})
+					Shot{Surface: d.surface, File: file, At: at, Screens: screen, Folds: folds, Sizes: sizes},
+					Shot{Surface: d.surface, File: file, At: at + hold/2, Screens: screen, Folds: folds, Sizes: sizes, Pointer: []int{p.w / 3, p.h / 4}, Presses: i + 1})
 				label := fmt.Sprintf("%d by %d", p.w, p.h)
 				if p.fold != "" {
 					label += ", " + p.fold

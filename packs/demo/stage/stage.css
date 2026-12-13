@@ -202,7 +202,8 @@ html, body { margin: 0; height: 100%; background: var(--background); color: var(
 
 /* A phone or a tablet: a solid slab, seen from where the camera is
    (footage.js). --u is a hundredth of its short side, which its rim and
-   corners are sized by. --phone-ratio is a phone's width over the device's:
+   corners are sized by. --phone-ratio is a phone's short side over the device's,
+   as footage.js has it from the device's real size:
    1 for a phone, 0.4 for a tablet. --k, --u times it, sizes what is as large
    on every device as it really is: its buttons, its edge, the hand that
    works it. --deep is how thick it is. It is a device of no make; --phone
@@ -222,7 +223,7 @@ html, body { margin: 0; height: 100%; background: var(--background); color: var(
 /* A tablet: the same, with corners of its own, thinner for its
    size, its short side 2.5 times a phone's and its long side (data-long)
    25 cm. Its rim, as every device's, is footage.js's. */
-.phone.tablet { --phone-ratio: 0.401; --corner: 9; --glass: 3; --thick: 8.5; }
+.phone.tablet { --corner: 9; --glass: 3; --thick: 8.5; }
 /* Its buttons stand out from it as a phone's do, so that they are seen. */
 .phone.tablet .phone-layer .key { --key: calc(var(--u) * 0.6); }
 /* A folding phone (footage.js): one body, however it is folded. Its two

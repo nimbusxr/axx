@@ -82,6 +82,9 @@ func (r simRuntime) supports(typeID string) bool {
 type simDeviceType struct {
 	Identifier string `json:"identifier"`
 	Name       string `json:"name"` // iPhone 16
+	// BundlePath is its folder in Xcode, whose capabilities.plist says what
+	// the device type's screen is, its pixels per inch among it.
+	BundlePath string `json:"bundlePath"`
 }
 
 // simSet is a set of simulators: Xcode's own (""), or axx's, in its cache.

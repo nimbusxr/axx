@@ -41,6 +41,11 @@ type About struct {
 	// or "open" (unfolded flat), and "" for a device that does not fold.
 	// None where none folds.
 	Folds []string
+	// Sizes is how large each of Screens' devices' screen is, as it shows
+	// now: its width and its height, in metres, as its device gives its
+	// pixels and how many of them make an inch. Zero for one whose device
+	// does not say; none where none says.
+	Sizes [][2]float64
 }
 
 // AddressOf is a page's address as a browser's address bar shows it to

@@ -192,7 +192,7 @@ func (c *camera) shoot() {
 	shot := Shot{Surface: c.surface}
 	if c.about != nil {
 		said := c.about()
-		shot.Title, shot.Address, shot.Scale, shot.Folds = said.Title, said.Address, said.Scale, said.Folds
+		shot.Title, shot.Address, shot.Scale, shot.Folds, shot.Sizes = said.Title, said.Address, said.Scale, said.Folds, said.Sizes
 		for _, r := range said.Screens {
 			shot.Screens = append(shot.Screens, [4]int{r.Min.X, r.Min.Y, r.Dx(), r.Dy()})
 		}

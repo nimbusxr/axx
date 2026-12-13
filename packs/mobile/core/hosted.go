@@ -565,6 +565,13 @@ func (d *hostedDevice) Kind(ctx context.Context) (string, error) {
 	return kind, err
 }
 
+// ScreenSize is how large the host's device's screen is, in metres.
+func (d *hostedDevice) ScreenSize(ctx context.Context) ([2]float64, error) {
+	var size [2]float64
+	err := d.call(ctx, "screenSize", nil, &size)
+	return size, err
+}
+
 // FoldTo folds the host's device, or opens it.
 func (d *hostedDevice) FoldTo(ctx context.Context, fold string) error {
 	return d.call(ctx, "foldTo", textParams{appRef: d.ref, Text: fold}, nil)

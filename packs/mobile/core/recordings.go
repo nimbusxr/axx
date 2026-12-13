@@ -153,7 +153,7 @@ func startRecording(sc *core.Scenario, app string, d Device) {
 	if watched {
 		kind = kindOf(sc.Context(), d)
 	}
-	f := watch(sc, d, url)
+	f := watch(sc, d, url, watched)
 	rs := scenarioRecordings.Of(sc)
 	rs.mu.Lock()
 	defer rs.mu.Unlock()
@@ -218,7 +218,8 @@ func (rs *recordings) about(sc *core.Scenario, kind string) recording.About {
 	var out recording.About
 	var latest time.Time
 	var folds []string
-	folding := false
+	var sizes [][2]float64
+	folding, sized := false, false
 	now := time.Now()
 	places, _ := rs.layout(names)
 	for i, n := range names {
@@ -227,7 +228,7 @@ func (rs *recordings) about(sc *core.Scenario, kind string) recording.About {
 			continue
 		}
 		f.mu.Lock()
-		img, fold := f.frame, f.fold
+		img, fold, size := f.frame, f.fold, f.size
 		f.mu.Unlock()
 		if img == nil {
 			continue
@@ -235,6 +236,7 @@ func (rs *recordings) about(sc *core.Scenario, kind string) recording.About {
 		place := places[i]
 		out.Screens = append(out.Screens, placed(img.Bounds(), place))
 		folds, folding = append(folds, fold), folding || fold != ""
+		sizes, sized = append(sizes, size), sized || size != [2]float64{}
 		at, when, touches := f.finger(place, now)
 		out.Presses += touches
 		if touches > 0 && when.After(latest) {
@@ -243,6 +245,9 @@ func (rs *recordings) about(sc *core.Scenario, kind string) recording.About {
 	}
 	if folding {
 		out.Folds = folds
+	}
+	if sized {
+		out.Sizes = sizes
 	}
 	return out
 }
@@ -562,16 +567,24 @@ type feed struct {
 	folds func(context.Context) (string, error)
 	fold  string
 	shape image.Point
-	ctx   context.Context
+	// measures asks the device how large its screen is (nil: it does not say, or nothing
+	// watches the scenario), and size is what it said last, asked as fold is.
+	measures func(context.Context) ([2]float64, error)
+	size     [2]float64
+	ctx      context.Context
 }
 
 // watch starts reading a device's screen stream, and hears of its
-// session's touches.
-func watch(sc *core.Scenario, d Device, url string) *feed {
+// session's touches. For what watches the scenario's screens (watched), it
+// asks the device how large its screen is, too.
+func watch(sc *core.Scenario, d Device, url string, watched bool) *feed {
 	ctx, cancel := context.WithCancel(context.WithoutCancel(sc.Context()))
 	f := &feed{cancel: cancel, done: make(chan struct{}), ctx: ctx}
 	if fd, ok := d.(Folding); ok {
 		f.folds = fd.Fold
+	}
+	if m, ok := d.(Measured); ok && watched {
+		f.measures = m.ScreenSize
 	}
 	s := d.Session()
 	// A frame half the screen's size, ten a second: enough for a video, and
@@ -639,27 +652,36 @@ func (f *feed) add(b []byte) {
 	f.mu.Lock()
 	f.frame, f.jpeg, f.at = img, b, time.Now()
 	f.frames++
-	// A screen of another shape: the device is asked how it is folded.
+	// A screen of another shape: the device is asked how it is folded, and how
+	// large its screen is.
 	size := img.Bounds().Size()
-	ask := f.folds != nil && size != f.shape
+	ask := (f.folds != nil || f.measures != nil) && size != f.shape
 	f.shape = size
 	f.mu.Unlock()
 	if ask {
-		go f.readFold()
+		go f.readPose()
 	}
 }
 
-// readFold asks the device how it is folded, and keeps what it says.
-func (f *feed) readFold() {
+// readPose asks the device how it is folded and how large its screen is, as
+// far as it says, and keeps what it says.
+func (f *feed) readPose() {
 	ctx, cancel := context.WithTimeout(f.ctx, 10*time.Second)
 	defer cancel()
-	fold, err := f.folds(ctx)
-	if err != nil {
-		return
+	if f.folds != nil {
+		if fold, err := f.folds(ctx); err == nil {
+			f.mu.Lock()
+			f.fold = fold
+			f.mu.Unlock()
+		}
 	}
-	f.mu.Lock()
-	f.fold = fold
-	f.mu.Unlock()
+	if f.measures != nil {
+		if size, err := f.measures(ctx); err == nil {
+			f.mu.Lock()
+			f.size = size
+			f.mu.Unlock()
+		}
+	}
 }
 
 // touch keeps a touch the session made, for as long as it shows.
