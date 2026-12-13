@@ -44,7 +44,8 @@ type Take struct {
 
 // Shot is a picture of a screen, at a moment of the run.
 type Shot struct {
-	// Surface is the screen: "browser", "phone", "desktop".
+	// Surface is the screen: "browser", "phone", "tablet", "foldable",
+	// "desktop".
 	Surface string `json:"surface"`
 	// File is the picture, a file beside the take.
 	File string `json:"file"`
@@ -100,6 +101,9 @@ type TakeStep struct {
 	// screen, after it ended: what the screen showed until then is the
 	// step's doing. 0 for a step on no screen.
 	Settled float64 `json:"settled,omitempty"`
+	// Surface is the screen it acted on, where its pack said: of a scenario
+	// with a phone and a tablet, the tablet's.
+	Surface string `json:"surface,omitempty"`
 	// Exchanges are what it sent and saw.
 	Exchanges []core.Exchange `json:"exchanges,omitempty"`
 }
@@ -126,7 +130,7 @@ func takeOf(sc *core.Scenario) *Take {
 				st.End = sp.Ended.Sub(t.At).Seconds()
 			}
 		}
-		st.Settled = settledAt(sc, sp.Line)
+		st.Settled, st.Surface = settledAt(sc, sp.Line), actedAt(sc, sp.Line)
 		// A step of a show waits for the presenter before it runs: its time
 		// begins when it goes on.
 		if began := beganAt(sc, sp.Line); began > st.Start {

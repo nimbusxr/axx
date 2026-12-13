@@ -398,11 +398,17 @@ the skills instead: `axx skills install`.
   diagram (`[window top|bottom|left|right]`, a segment's `Window`): at its bottom otherwise. A pack
   says what its steps found with `Scenario.Exchanged`, as logs and otel do (`packs/logs/exchange.go`,
   `packs/otel/exchange.go`): a new kind of thing to show is a kind of exchange and a module, never a special case in
-  the stage. A screen is shown as what it is: a page in a browser's window with its title and address, a phone or a
-  tablet as a solid one, upright or on its side as its screenshots are (`deviceOf` in `stage/footage.js`: a tablet's
-  screen is nearer square; a device on its side is as large as upright), a folding phone as it is folded (shut, partly
-  open or unfolded, which its pack says with each picture: `mobilecore.Folding`, `recording.About.Folds`, a shot's
-  `folds`), a desktop app as its own windows (the platform packs say where they are, `desktopcore.Screen.Windows`).
+  the stage. A screen is shown as what it is: a page in a browser's window with its title and address, a phone, a
+  tablet and a folding phone each a surface of its own (`phone`, `tablet`, `foldable`), as the device says what it is
+  (`mobilecore.Kinded`: never from the shape of its screenshots), each step on the device it acted on
+  (`recording.Acted`, a take step's `surface`), a solid one, upright or on its side as its screenshots are (a device
+  on its side is the device upright, turned a quarter, `--side`, as large as upright), a folding phone as it is folded
+  (shut, partly open or unfolded, which its pack says with each picture: `mobilecore.Folding`,
+  `recording.About.Folds`, a shot's `folds`; one body whose left half swings about the hinge, with the outer screen
+  on its back), and every change of those a motion played around the moment the run's screen showed it
+  (`motionOf` in `stage/footage.js`): a device's pose is worked out from the moment, never from a clock, as all of
+  the stage is. A desktop app is shown as its own windows (the platform packs say where they are,
+  `desktopcore.Screen.Windows`).
   The packs with a screen give a demo the picture without the pointer and say where it is
   (`recording.About`), and the stage draws it: a pointer that glides, and on a phone a hand. A video is wide or
   upright (a phone's), by its `size` alone: the page's short side is always 720 CSS pixels, so the stage's sizes are

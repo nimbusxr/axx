@@ -111,9 +111,11 @@ type recordings struct {
 	mu       sync.Mutex
 	feeds    map[string]*feed
 	recorder *recording.Recorder
-	// shown is whether what watches the scenario's screens was shown the
-	// phones.
-	shown bool
+	// kinds are what each app's device is (Kinded), where what watches the
+	// scenario's screens was shown them: each kind is a screen of its own.
+	// shown are the kinds it was shown.
+	kinds map[string]string
+	shown map[string]bool
 	// fine is whether the phones' picture is as fine as their screens are.
 	fine bool
 	// slots are the places the scenario's phones have in its picture, each
@@ -123,7 +125,7 @@ type recordings struct {
 }
 
 var scenarioRecordings = core.NewStateKey(Name+"/recordings", func(*core.Scenario) *recordings {
-	return &recordings{feeds: map[string]*feed{}, traces: map[string][]recording.TraceStep{}}
+	return &recordings{feeds: map[string]*feed{}, traces: map[string][]recording.TraceStep{}, kinds: map[string]string{}, shown: map[string]bool{}}
 }, nil)
 
 // startRecording watches the app's screen from its start, when the settings
@@ -145,6 +147,12 @@ func startRecording(sc *core.Scenario, app string, d Device) {
 		sc.Log("the %s app's device streams no screen: no trace or video shows it", app)
 		return
 	}
+	// What the device is, asked once, for what watches: a phone, a tablet and a
+	// folding phone are each a screen of its own there.
+	kind := ""
+	if watched {
+		kind = kindOf(sc.Context(), d)
+	}
 	f := watch(sc, d, url)
 	rs := scenarioRecordings.Of(sc)
 	rs.mu.Lock()
@@ -156,23 +164,57 @@ func startRecording(sc *core.Scenario, app string, d Device) {
 	if cfg.videos != "never" && rs.recorder == nil {
 		rs.recorder = recording.Record(sc, func() *image.RGBA { return rs.look(sc) }, video.StreamQuality)
 	}
-	if watched && !rs.shown {
-		rs.shown = true
+	if watched {
+		rs.kinds[app] = kind
+	}
+	if watched && !rs.shown[kind] {
+		rs.shown[kind] = true
 		rs.fine = fine
-		// What watches is shown the phones without the touches drawn, and
-		// told where the finger is: it draws that itself.
-		recording.ScreenOf(sc, "phone", func() *image.RGBA { return rs.picture(sc, false) }, func() recording.About { return rs.about(sc) })
+		// What watches is shown the devices of each kind without the touches
+		// drawn, and told where the finger is: it draws that itself.
+		recording.ScreenOf(sc, kind, func() *image.RGBA { return rs.pictureOf(sc, kind, false) }, func() recording.About { return rs.about(sc, kind) })
 	}
 }
 
-// about is where each of the scenario's phones is in the picture look
-// gives: its screen, within its place. And where the finger is, on the
-// phone that was touched last, with how many touches there were: a finger
-// that moves is where it has got to.
-func (rs *recordings) about(sc *core.Scenario) recording.About {
-	names := scenarioPhones.Of(sc).list()
+// actedOn tells what watches the scenario's screens which of them the step
+// running acts on: the screen of its app's device's kind.
+func actedOn(sc *core.Scenario, app string) {
+	rs, ok := scenarioRecordings.Peek(sc)
+	if !ok {
+		return
+	}
+	rs.mu.Lock()
+	kind := rs.kinds[app]
+	rs.mu.Unlock()
+	if kind != "" {
+		recording.Acted(sc, kind)
+	}
+}
+
+// named are the names of the scenario's apps whose devices are of kind, in
+// the order the scenario registered them; all of them for "". rs.mu is held.
+func (rs *recordings) named(names []string, kind string) []string {
+	if kind == "" {
+		return names
+	}
+	var out []string
+	for _, n := range names {
+		if rs.kinds[n] == kind {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+// about is where each of the scenario's devices of kind is in the picture
+// pictureOf gives: its screen, within its place. And where the finger is, on
+// the device that was touched last, with how many touches there were: a
+// finger that moves is where it has got to.
+func (rs *recordings) about(sc *core.Scenario, kind string) recording.About {
+	all := scenarioPhones.Of(sc).list()
 	rs.mu.Lock()
 	defer rs.mu.Unlock()
+	names := rs.named(all, kind)
 	var out recording.About
 	var latest time.Time
 	var folds []string
@@ -299,8 +341,14 @@ func (rs *recordings) look(sc *core.Scenario) *image.RGBA { return rs.picture(sc
 
 // picture is look, with the touches drawn or without them.
 func (rs *recordings) picture(sc *core.Scenario, touches bool) *image.RGBA {
-	names := scenarioPhones.Of(sc).list()
+	return rs.pictureOf(sc, "", touches)
+}
+
+// pictureOf is picture of the scenario's devices of kind alone ("" for all).
+func (rs *recordings) pictureOf(sc *core.Scenario, kind string, touches bool) *image.RGBA {
+	all := scenarioPhones.Of(sc).list()
 	rs.mu.Lock()
+	names := rs.named(all, kind)
 	feeds := make([]*feed, len(names))
 	for i, n := range names {
 		feeds[i] = rs.feeds[n]

@@ -84,6 +84,7 @@ func onDevice(sc *core.Scenario, app string, start bool, fn func(ctx context.Con
 	if err != nil {
 		return err
 	}
+	actedOn(sc, app)
 	if err := fn(sc.Context(), d); err != nil {
 		screenshot(sc, d, app)
 		return secrets.Hide(sc, err)

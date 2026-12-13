@@ -52,6 +52,18 @@ type App struct {
 	// the app (Android's shade, or a finger from iOS's top edge), and closed
 	// by back or by activating the app.
 	Notifications string
+	// Device is what the device says of itself (mobile: deviceInfo): an iOS
+	// device its interface's idiom (1, an iPad's), an Android device its
+	// screen's size in pixels and its density.
+	Device DeviceInfo
+}
+
+// DeviceInfo is what a device says of itself, as the drivers' deviceInfo
+// command answers.
+type DeviceInfo struct {
+	Idiom   int    `json:"userInterfaceIdiom"`
+	Size    string `json:"realDisplaySize,omitempty"`
+	Density int    `json:"displayDensity,omitempty"`
 }
 
 // Server is a running fake.
@@ -607,6 +619,9 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 			s.state = 3
 		case "mobile: queryAppState":
 			reply(s.state)
+			return
+		case "mobile: deviceInfo":
+			reply(s.app.Device)
 			return
 		case "mobile: deviceScreenInfo":
 			if s.statusBarStale > 0 {

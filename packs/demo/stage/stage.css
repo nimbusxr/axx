@@ -209,49 +209,60 @@ html, body { margin: 0; height: 100%; background: var(--background); color: var(
    and --phone-side change its colors. */
 .phones { display: flex; align-items: center; justify-content: center; }
 .phone { --u: calc(var(--short, var(--wide, 30vmin)) / 100); --k: calc(var(--u) * var(--phone-ratio, 1)); --deep: calc(var(--k) * var(--thick, 10.5)); --phone: #0a0a0b; --phone-side: #2b2b2d; --phone-shine: #a8a8ae; position: relative; flex: none; perspective: calc(var(--wide, 30vmin) * 5.2); }
-.phone-slab { position: absolute; inset: 0; transform-style: preserve-3d; transform-origin: 50% 50% calc(var(--deep) / -2); transform: rotateX(var(--tilt, 3deg)) rotateY(calc(var(--rest, 0deg) + var(--turn, 0deg))) rotateZ(var(--roll, 0deg)); }
+/* The device stands upright in the middle of its box (--uw by --uh), which
+   is as large as the device is as it is turned: on its side, it is turned a
+   quarter to its right (--side), and a turn between is one motion. */
+.phone-slab { position: absolute; left: 50%; top: 50%; width: var(--uw, 100%); height: var(--uh, 100%); margin: calc(var(--uh, 0px) / -2) 0 0 calc(var(--uw, 0px) / -2); transform-style: preserve-3d; transform-origin: 50% 50% calc(var(--deep) / -2); transform: rotateX(var(--tilt, 3deg)) rotateY(calc(var(--rest, 0deg) + var(--turn, 0deg))) rotateZ(calc(var(--roll, 0deg) + var(--side, 0deg))); }
 /* The phone itself, laid out --fine times as large as it shows and made that
    much smaller: what it is made of is measured in its own, larger --u. */
 .phone-large { --u: calc(var(--short, var(--wide, 30vmin)) * var(--fine, 1) / 100); --k: calc(var(--u) * var(--phone-ratio, 1)); --deep: calc(var(--k) * var(--thick, 10.5)); --round: calc(var(--k) * var(--corner, 12)); position: absolute; left: 0; top: 0; width: calc(100% * var(--fine, 1)); height: calc(100% * var(--fine, 1)); transform-style: preserve-3d; transform-origin: 0 0 0; transform: scale3d(calc(1 / var(--fine, 1)), calc(1 / var(--fine, 1)), calc(1 / var(--fine, 1))); }
 .phone-layer { position: absolute; inset: 0; border-radius: var(--round); background: color-mix(in srgb, var(--phone-shine) calc(var(--shine) * 100%), var(--phone-side)); transform: translateZ(calc(var(--deep) * var(--i) / -22)); }
 .phone-layer:first-child { background: var(--phone); }
 .phone-layer .key { --key: var(--k); position: absolute; border-radius: calc(var(--key) * 0.8); background: inherit; }
-/* A tablet: the same, with a rim and corners of its own, thinner for its
+/* A tablet: the same, with corners of its own, thinner for its
    size, its short side 2.5 times a phone's and its long side (data-long)
-   25 cm. footage.js has its rim too. */
-.phone.tablet { --phone-ratio: 0.401; --rim: 6; --corner: 9; --glass: 3; --thick: 8.5; }
+   25 cm. Its rim, as every device's, is footage.js's. */
+.phone.tablet { --phone-ratio: 0.401; --corner: 9; --glass: 3; --thick: 8.5; }
 /* Its buttons stand out from it as a phone's do, so that they are seen. */
 .phone.tablet .phone-layer .key { --key: calc(var(--u) * 0.6); }
-/* A folding phone (footage.js), as it is folded. Shut: twice as thick, of
-   two halves with a seam between them, its spine (the hinge, at its left)
-   less round. Open: thin, its two halves side by side, each with its half
-   of the screen, and a crease where they meet (--crease, how dark):
-   unfolded, they lie flat; partly open (.half), they are turned toward each
-   other about the hinge (--bend). */
-.phone.fold { --rim: 4.2; --corner: 11; --glass: 7; }
-.phone.fold.shut { --thick: 21; }
-.phone.fold.shut .phone-layer, .phone.fold.shut .phone-front, .phone.fold.shut .phone-glass { border-radius: calc(var(--round) * 0.45) var(--round) var(--round) calc(var(--round) * 0.45); }
-.phone.fold.shut .phone-layer.seam { background: #050506; }
-.phone.fold.open { --phone-ratio: 0.52; --rim: 3; --thick: 5.6; --corner: 11; --glass: 7; }
-.fold-half { position: absolute; top: 0; bottom: 0; width: 50%; transform-style: preserve-3d; }
-.phone.fold.open.half { --bend: 7deg; --crease: 1; }
-.fold-left { left: 0; transform-origin: 100% 50% 0; transform: rotateY(var(--bend, 0deg)); }
-.fold-right { right: 0; transform-origin: 0 50% 0; transform: rotateY(calc(var(--bend, 0deg) * -1)); }
-.fold-left .phone-layer, .fold-left .phone-front, .fold-left .phone-glass { border-radius: var(--round) 0 0 var(--round); }
-.fold-right .phone-layer, .fold-right .phone-front, .fold-right .phone-glass { border-radius: 0 var(--round) var(--round) 0; }
+/* A folding phone (footage.js): one body, however it is folded. Its two
+   halves (each --hw wide) stand side by side about the hinge between them,
+   each turned toward the other (--swing-l, --swing-r): unfolded, they lie
+   flat; partly open, both are turned a little, and the crease where they
+   meet darkens (--crease); shut, the left one lies over the right one,
+   turned about the hinge, and the outer screen on its back faces out, its
+   spine (the hinge, at its left) less round. A half's inner screen is not
+   seen from behind. Its rim, as every device's, is footage.js's. */
+.phone.fold { --corner: 11; --glass: 7; --thick: 7.5; }
+.phone.fold .fold-half { position: absolute; top: 0; bottom: 0; width: calc(var(--hw, 50%) * var(--fine, 1)); transform-style: preserve-3d; }
+.phone.fold .fold-right { right: 0; transform-origin: 0 50% 0; transform: rotateY(calc(var(--swing-r, 0deg) * -1)); }
+.phone.fold .fold-left { right: calc(var(--hw, 50%) * var(--fine, 1)); transform-origin: 100% 50% 0; transform: rotateY(var(--swing-l, 0deg)); }
+.phone.fold .fold-half > .phone-front { backface-visibility: hidden; }
+.fold-left > .phone-layer, .fold-left > .phone-front, .fold-left > .phone-front .phone-glass { border-radius: var(--round) 0 0 var(--round); }
+.fold-right > .phone-layer, .fold-right > .phone-front, .fold-right > .phone-front .phone-glass { border-radius: 0 var(--round) var(--round) 0; }
 /* A half's edge ring stops at the hinge: its front reaches past it, and is
    cut off there. */
-.fold-left .phone-front { padding-right: calc(var(--k) * 2); right: calc(var(--k) * -2); clip-path: inset(0 calc(var(--k) * 2) 0 0); }
-.fold-right .phone-front { padding-left: calc(var(--k) * 2); left: calc(var(--k) * -2); clip-path: inset(0 0 0 calc(var(--k) * 2)); }
-.fold-left .phone-glass { right: calc(var(--k) * 2); }
-.fold-right .phone-glass { left: calc(var(--k) * 2); }
-.fold-left .phone-front canvas { border-radius: calc(var(--k) * var(--glass, 7)) 0 0 calc(var(--k) * var(--glass, 7)); }
-.fold-right .phone-front canvas { border-radius: 0 calc(var(--k) * var(--glass, 7)) calc(var(--k) * var(--glass, 7)) 0; }
-.fold-half .phone-screen::after { content: ""; position: absolute; top: 0; bottom: 0; width: calc(var(--k) * 9); pointer-events: none; opacity: var(--crease, 0.55); }
-.fold-left .phone-screen::after { right: 0; background: linear-gradient(to left, rgba(0, 0, 0, 0.26), rgba(0, 0, 0, 0.05) 45%, rgba(0, 0, 0, 0)); }
-.fold-right .phone-screen::after { left: 0; background: linear-gradient(to right, rgba(0, 0, 0, 0.14), rgba(255, 255, 255, 0.07) 30%, rgba(255, 255, 255, 0)); }
+.fold-left > .phone-front { padding-right: calc(var(--k) * 2); right: calc(var(--k) * -2); clip-path: inset(0 calc(var(--k) * 2) 0 0); }
+.fold-right > .phone-front { padding-left: calc(var(--k) * 2); left: calc(var(--k) * -2); clip-path: inset(0 0 0 calc(var(--k) * 2)); }
+.fold-left > .phone-front .phone-glass { right: calc(var(--k) * 2); }
+.fold-right > .phone-front .phone-glass { left: calc(var(--k) * 2); }
+.fold-left > .phone-front canvas { border-radius: calc(var(--k) * var(--glass, 7)) 0 0 calc(var(--k) * var(--glass, 7)); }
+.fold-right > .phone-front canvas { border-radius: 0 calc(var(--k) * var(--glass, 7)) calc(var(--k) * var(--glass, 7)) 0; }
+.fold-half > .phone-front .phone-screen::after { content: ""; position: absolute; top: 0; bottom: 0; width: calc(var(--k) * 9); pointer-events: none; opacity: var(--crease, 0.55); }
+.fold-left > .phone-front .phone-screen::after { right: 0; background: linear-gradient(to left, rgba(0, 0, 0, 0.26), rgba(0, 0, 0, 0.05) 45%, rgba(0, 0, 0, 0)); }
+.fold-right > .phone-front .phone-screen::after { left: 0; background: linear-gradient(to right, rgba(0, 0, 0, 0.14), rgba(255, 255, 255, 0.07) 30%, rgba(255, 255, 255, 0)); }
+/* The outer screen, on the back of the half that swings: behind it as the
+   phone is open, facing out once that half is over the other. */
+.fold-back { position: absolute; inset: 0; transform-style: preserve-3d; transform: translateZ(calc(var(--deep) * -1 - 0.6px)) rotateY(180deg); }
+.fold-back > .phone-front { backface-visibility: hidden; border-radius: calc(var(--round) * 0.45) var(--round) var(--round) calc(var(--round) * 0.45); }
+.fold-back > .phone-front .phone-glass { border-radius: calc(var(--round) * 0.45) var(--round) var(--round) calc(var(--round) * 0.45); }
+/* A half fits the screen that shows, and between the two as it folds: a
+   picture fills its glass. */
+.phone.fold .phone-front canvas { object-fit: cover; }
 .phone-front { position: absolute; inset: 0; box-sizing: border-box; padding: calc(var(--u) * var(--rim, 4.2)); border-radius: var(--round); background: var(--phone); box-shadow: inset 0 0 0 calc(var(--k) * 0.5) color-mix(in srgb, var(--phone-shine) 55%, var(--phone-side)), inset 0 0 0 calc(var(--k) * 1.4) #050608; }
 .phone-front canvas { display: block; width: 100%; height: 100%; max-width: none; max-height: none; border: 0; border-radius: calc(var(--k) * var(--glass, 7.8)); box-shadow: none; }
+/* The picture after a turn over the one before it, as the device turns. */
+.phone-front canvas.next { position: absolute; left: 0; top: 0; }
 /* The hand that works a phone (footage.js): its forefinger's tip is where
    the run touched the screen. It comes up from under the screen (--come,
    from 0 to 1), dips as it touches (--down), and a touch leaves a ring
@@ -278,15 +289,15 @@ html, body { margin: 0; height: 100%; background: var(--background); color: var(
 .phone-shade { position: absolute; left: 4%; right: 4%; bottom: calc(var(--k) * -9); height: calc(var(--k) * 9); border-radius: 50%; background: radial-gradient(closest-side, rgba(0, 0, 0, 0.55), rgba(0, 0, 0, 0)); }
 /* A phone that is turned is a little taller than its room, at the side that
    is nearer: its room does not cut it off, beside another surface either. */
-#stage .surface-phone, #stage .surface-phone[data-slot="half"] { overflow: visible; }
+#stage .surface-device, #stage .surface-device[data-slot="half"] { overflow: visible; }
 /* A phone is narrow: beside something else it takes its own width, and what
    stands beside it has the rest. */
-#stage .surface-phone[data-slot="half"] { flex: 0 0 auto; }
-#stage .surface-phone[data-slot="half"] .screen { width: auto; }
-#stage .surface-diagram[data-slot="half"][data-beside~="phone"] .grid,
-#stage .surface[data-slot="half"][data-beside~="phone"] .maps { font-size: min(1.9vmin, calc(38vmin / var(--rows, 9) / 1.17), calc(min(118vmin, 66.4vw) / var(--cols, 80) / 0.61)); }
-#stage .surface[data-slot="half"][data-beside~="phone"] .msg pre { font-size: 1.6vmin; }
-#stage .surface[data-slot="half"][data-beside~="phone"] .msg .title { font-size: 2vmin; }
+#stage .surface-device[data-slot="half"] { flex: 0 0 auto; }
+#stage .surface-device[data-slot="half"] .screen { width: auto; }
+#stage .surface-diagram[data-slot="half"][data-beside~="device"] .grid,
+#stage .surface[data-slot="half"][data-beside~="device"] .maps { font-size: min(1.9vmin, calc(38vmin / var(--rows, 9) / 1.17), calc(min(118vmin, 66.4vw) / var(--cols, 80) / 0.61)); }
+#stage .surface[data-slot="half"][data-beside~="device"] .msg pre { font-size: 1.6vmin; }
+#stage .surface[data-slot="half"][data-beside~="device"] .msg .title { font-size: 2vmin; }
 
 /* Two surfaces side by side: the diagram's messages stack, to stay readable.
    Each surface says for itself what room it has (data-slot: "solo" or
@@ -319,8 +330,8 @@ html, body { margin: 0; height: 100%; background: var(--background); color: var(
 #stage[data-look="set"] .surface-diagram .maps, #stage[data-look="layers"] .surface-diagram .maps { font-size: min(2.6vmin, calc(39vmin / var(--rows, 9) / 1.17), calc(min(134vmin, 75.4vw) / var(--cols, 80) / 0.61)); }
 #stage[data-look="set"] .surface-diagram[data-slot="half"] .grid, #stage[data-look="layers"] .surface-diagram[data-slot="half"] .grid,
 #stage[data-look="set"] .surface-diagram[data-slot="half"] .maps, #stage[data-look="layers"] .surface-diagram[data-slot="half"] .maps { font-size: min(2.6vmin, calc(39vmin / var(--rows, 9) / 1.17), calc(min(64vmin, 36vw) / var(--cols, 80) / 0.61)); }
-#stage[data-look="set"] .surface-diagram[data-slot="half"][data-beside~="phone"] .grid, #stage[data-look="layers"] .surface-diagram[data-slot="half"][data-beside~="phone"] .grid,
-#stage[data-look="set"] .surface-diagram[data-slot="half"][data-beside~="phone"] .maps, #stage[data-look="layers"] .surface-diagram[data-slot="half"][data-beside~="phone"] .maps { font-size: min(2.6vmin, calc(39vmin / var(--rows, 9) / 1.17), calc(min(98vmin, 55.2vw) / var(--cols, 80) / 0.61)); }
+#stage[data-look="set"] .surface-diagram[data-slot="half"][data-beside~="device"] .grid, #stage[data-look="layers"] .surface-diagram[data-slot="half"][data-beside~="device"] .grid,
+#stage[data-look="set"] .surface-diagram[data-slot="half"][data-beside~="device"] .maps, #stage[data-look="layers"] .surface-diagram[data-slot="half"][data-beside~="device"] .maps { font-size: min(2.6vmin, calc(39vmin / var(--rows, 9) / 1.17), calc(min(98vmin, 55.2vw) / var(--cols, 80) / 0.61)); }
 /* A diagram with its window at a side of it ([window right], [window left])
    has the other part of its room and all of its height, and its window is
    drawn larger: it has the room for it. */
@@ -367,16 +378,16 @@ html, body { margin: 0; height: 100%; background: var(--background); color: var(
 	#stage[data-look] .surface-diagram .grid, #stage[data-look] .surface-diagram .maps { font-size: min(2.6vmin, calc(40vh / var(--rows, 9) / 1.17), calc(84vw / var(--cols, 80) / 0.61)); }
 	#stage .surface[data-slot="half"] .maps, #stage .surface-diagram[data-slot="half"] .grid,
 	#stage[data-look] .surface-diagram[data-slot="half"] .grid, #stage[data-look] .surface-diagram[data-slot="half"] .maps { font-size: min(2.6vmin, calc(17vh / var(--rows, 9) / 1.17), calc(84vw / var(--cols, 80) / 0.61)); }
-	#stage .surface[data-slot="half"][data-beside~="phone"] .maps, #stage .surface-diagram[data-slot="half"][data-beside~="phone"] .grid,
-	#stage[data-look] .surface-diagram[data-slot="half"][data-beside~="phone"] .grid, #stage[data-look] .surface-diagram[data-slot="half"][data-beside~="phone"] .maps { font-size: min(2.6vmin, calc(11vh / var(--rows, 9) / 1.17), calc(84vw / var(--cols, 80) / 0.61)); }
+	#stage .surface[data-slot="half"][data-beside~="device"] .maps, #stage .surface-diagram[data-slot="half"][data-beside~="device"] .grid,
+	#stage[data-look] .surface-diagram[data-slot="half"][data-beside~="device"] .grid, #stage[data-look] .surface-diagram[data-slot="half"][data-beside~="device"] .maps { font-size: min(2.6vmin, calc(11vh / var(--rows, 9) / 1.17), calc(84vw / var(--cols, 80) / 0.61)); }
 	.maps { flex-direction: column; gap: calc(3 * 1.17em); }
 	/* A window that stands under a surface is drawn larger: there is room
 	   for it down the page. */
 	#stage .surface[data-with] > * { zoom: 1.3; }
 	#stage[data-look="set"] .surface-diagram, #stage[data-look="layers"] .surface-diagram { padding: 1.2vmin 2vw; }
 	/* A phone has most of the page, and what stands with it the rest. */
-	#stage .surface-phone[data-slot="half"] { flex: 1.7 1 0; }
-	#stage .surface-phone[data-slot="half"] .screen { width: 100%; }
+	#stage .surface-device[data-slot="half"] { flex: 1.7 1 0; }
+	#stage .surface-device[data-slot="half"] .screen { width: 100%; }
 	.messages { flex-direction: column; height: auto; max-width: none; }
 }
 /* A transition over the whole picture: a dip to black, or on a light theme

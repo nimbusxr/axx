@@ -558,6 +558,13 @@ func (d *hostedDevice) Fold(ctx context.Context) (string, error) {
 	return fold, err
 }
 
+// Kind is what the host's device says it is.
+func (d *hostedDevice) Kind(ctx context.Context) (string, error) {
+	var kind string
+	err := d.call(ctx, "kind", nil, &kind)
+	return kind, err
+}
+
 // FoldTo folds the host's device, or opens it.
 func (d *hostedDevice) FoldTo(ctx context.Context, fold string) error {
 	return d.call(ctx, "foldTo", textParams{appRef: d.ref, Text: fold}, nil)

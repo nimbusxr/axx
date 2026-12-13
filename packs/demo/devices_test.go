@@ -37,12 +37,12 @@ func TestDeviceSheet(t *testing.T) {
 		fold  string
 	}{
 		{"phone-portrait", 786, 1704, [2]int{300, 500}, []string{"phone"}, "A-phone-portrait", "phone, upright", ""},
-		{"ipad-portrait", 1640, 2360, [2]int{300, 500}, []string{"phone"}, "B-ipad-portrait", "iPad, upright", ""},
-		{"ipad-landscape", 2360, 1640, [2]int{300, 500}, []string{"phone"}, "C-ipad-landscape", "iPad, on its side", ""},
-		{"android-tablet", 2560, 1600, [2]int{300, 500}, []string{"phone"}, "D-android-tablet-landscape", "Android tablet, on its side", ""},
+		{"ipad-portrait", 1640, 2360, [2]int{300, 500}, []string{"tablet"}, "B-ipad-portrait", "iPad, upright", ""},
+		{"ipad-landscape", 2360, 1640, [2]int{300, 500}, []string{"tablet"}, "C-ipad-landscape", "iPad, on its side", ""},
+		{"android-tablet", 2560, 1600, [2]int{300, 500}, []string{"tablet"}, "D-android-tablet-landscape", "Android tablet, on its side", ""},
 		{"phone-landscape", 1704, 786, [2]int{300, 200}, []string{"phone"}, "E-phone-landscape", "phone, on its side", ""},
-		{"ipad-portrait", 1640, 2360, [2]int{300, 500}, []string{"phone", "diagram"}, "F-ipad-portrait-beside", "iPad, upright, beside the diagram", ""},
-		{"ipad-landscape", 2360, 1640, [2]int{300, 500}, []string{"phone", "diagram"}, "G-ipad-landscape-beside", "iPad, on its side, beside the diagram", ""},
+		{"ipad-portrait", 1640, 2360, [2]int{300, 500}, []string{"tablet", "diagram"}, "F-ipad-portrait-beside", "iPad, upright, beside the diagram", ""},
+		{"ipad-landscape", 2360, 1640, [2]int{300, 500}, []string{"tablet", "diagram"}, "G-ipad-landscape-beside", "iPad, on its side, beside the diagram", ""},
 	}
 	// AXX_DEMO_DEVICES_SET=fold has the folding phones instead: shut and open,
 	// of the two shapes there are (a tall one that opens nearly square, and a
@@ -60,13 +60,13 @@ func TestDeviceSheet(t *testing.T) {
 				fold  string
 			}{name, w, h, [2]int{300, 500}, show, still, label, fold})
 		}
-		add("fold-shut", 1080, 2424, []string{"phone"}, "A-fold-shut", "folding phone, shut", "closed")
-		add("fold-open", 2076, 2152, []string{"phone"}, "B-fold-half", "folding phone, partly open", "half")
-		add("fold-open", 2076, 2152, []string{"phone"}, "C-fold-open", "folding phone, unfolded", "open")
-		add("wide-fold-shut", 1398, 2034, []string{"phone"}, "D-wide-fold-shut", "wide folding phone, shut", "closed")
-		add("wide-fold-open", 2007, 2853, []string{"phone"}, "E-wide-fold-open", "wide folding phone, unfolded", "open")
+		add("fold-shut", 1080, 2424, []string{"foldable"}, "A-fold-shut", "folding phone, shut", "closed")
+		add("fold-open", 2076, 2152, []string{"foldable"}, "B-fold-half", "folding phone, partly open", "half")
+		add("fold-open", 2076, 2152, []string{"foldable"}, "C-fold-open", "folding phone, unfolded", "open")
+		add("wide-fold-shut", 1398, 2034, []string{"foldable"}, "D-wide-fold-shut", "wide folding phone, shut", "closed")
+		add("wide-fold-open", 2853, 2007, []string{"foldable"}, "E-wide-fold-open", "wide folding phone, unfolded", "open")
 		add("phone-portrait", 786, 1704, []string{"phone"}, "F-phone", "a phone, for size", "")
-		add("fold-open", 2076, 2152, []string{"phone", "diagram"}, "G-fold-open-beside", "folding phone, unfolded, beside the diagram", "open")
+		add("fold-open", 2076, 2152, []string{"foldable", "diagram"}, "G-fold-open-beside", "folding phone, unfolded, beside the diagram", "open")
 	}
 	prefix := os.Getenv("AXX_DEMO_DEVICES_LABEL")
 	footage := t.TempDir()
@@ -76,7 +76,7 @@ func TestDeviceSheet(t *testing.T) {
 	tl := &Timeline{Look: LookSet, Subtitles: []Subtitle{}, Beats: []float64{}, Camera: []Move{}}
 	for i, d := range devices {
 		from := float64(4 * i)
-		step := TakeStep{Keyword: "When", Text: `the "PX-4117" row is tapped in the courier app`, Line: 10 + i, Pack: "mobile-ios", Status: "passed", Start: from, End: from + 4}
+		step := TakeStep{Keyword: "When", Text: `the "PX-4117" row is tapped in the courier app`, Line: 10 + i, Pack: "mobile-ios", Status: "passed", Start: from, End: from + 4, Surface: d.show[0]}
 		if len(d.show) > 1 {
 			step.Exchanges = request.Exchanges
 		}
@@ -98,8 +98,8 @@ func TestDeviceSheet(t *testing.T) {
 			folds = []string{d.fold}
 		}
 		take.Footage = append(take.Footage,
-			Shot{Surface: "phone", File: file, At: from, Folds: folds},
-			Shot{Surface: "phone", File: file, At: from + 2, Pointer: []int{d.tap[0], d.tap[1]}, Presses: i + 1, Folds: folds})
+			Shot{Surface: d.show[0], File: file, At: from, Folds: folds},
+			Shot{Surface: d.show[0], File: file, At: from + 2, Pointer: []int{d.tap[0], d.tap[1]}, Presses: i + 1, Folds: folds})
 		tl.Subtitles = append(tl.Subtitles, Subtitle{Start: float64(4 * i), End: float64(4*i + 4), Text: prefix + d.label})
 		tl.Segments = append(tl.Segments, Segment{Kind: "step", Step: i, From: from, To: from + 4, Start: float64(4 * i), End: float64(4*i + 4), Show: d.show})
 	}

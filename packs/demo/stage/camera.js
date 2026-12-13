@@ -1067,7 +1067,7 @@
 			// Where a step acts: the pointer or the hand on a screen the scene
 			// shows, at a moment, where its page is in the picture now.
 			const pages = {};
-			for (const name of ['browser', 'desktop', 'phone']) {
+			for (const name of Object.keys(PAGES)) {
 				const mo = mounted[name], r = rest_[name];
 				if (!mo || !r) continue;
 				const page = mo.el.querySelector(PAGES[name]);
@@ -1172,8 +1172,10 @@
 		x0 = Math.max(x0, er.left); y0 = Math.max(y0, er.top); x1 = Math.min(x1, er.right); y1 = Math.min(y1, er.bottom);
 		return { fx: (x0 - er.left) / er.width, fy: (y0 - er.top) / er.height, fw: (x1 - x0) / er.width, fh: (y1 - y0) / er.height };
 	}
-	// The part of each screen its pointer or its hand is drawn over.
-	const PAGES = { browser: '.win-page', desktop: '.desk', phone: '.phone-screen' };
+	// The part of each screen its pointer or its hand is drawn over: a folding
+	// phone's, its body, whose screen is across its two halves open and on
+	// the back of one of them shut.
+	const PAGES = { browser: '.win-page', desktop: '.desk', phone: '.phone-screen', tablet: '.phone-screen', foldable: '.phone-large' };
 
 	// card draws the card as a surface: it fills the picture, in front of
 	// the camera, whose moves leave it where it is, and it comes in, goes

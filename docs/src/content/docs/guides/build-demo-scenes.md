@@ -22,7 +22,7 @@ The demo pack is experimental: what this page describes may change in any releas
 | A look, like `[look studio]` | `axxStage.look('studio', ...)` | `packs.demo.own.look` and `packs.demo.scenes` |
 | Colors for a language the stage does not know | `axxStage.language('ini', ...)` | `packs.demo.scenes` |
 
-A surface is a picture a cue can put on the stage with `[show ...]`. The pack has `diagram`, `browser`, `phone`, `desktop`, `sent`, `seen`, `table`, `queue`, `logs`, `trace`, `api`, `terminal` and `editor`. The other parts the pack draws are `card`, `subtitle` and `ticker` (the line at the top that names the step).
+A surface is a picture a cue can put on the stage with `[show ...]`. The pack has `diagram`, `browser`, `phone`, `tablet`, `foldable`, `desktop`, `sent`, `seen`, `table`, `queue`, `logs`, `trace`, `api`, `terminal` and `editor`. The other parts the pack draws are `card`, `subtitle` and `ticker` (the line at the top that names the step).
 
 ## Add a surface, step by step
 

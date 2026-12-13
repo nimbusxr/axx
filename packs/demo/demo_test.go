@@ -436,7 +436,7 @@ func TestShowNamesASurface(t *testing.T) {
 		"[show terminal + diagram]": "",
 		"[show ledger]":             "",
 		"[show ledger + browser]":   "",
-		"[show nothing]":            `show does not know "nothing": it shows diagram, browser, phone, desktop, sent, seen, ledger, api, editor, logs, queue, table, terminal, trace, or auto; a project adds its own in packs.demo.surfaces`,
+		"[show nothing]":            `show does not know "nothing": it shows diagram, browser, phone, tablet, foldable, desktop, sent, seen, ledger, api, editor, logs, queue, table, terminal, trace, or auto; a project adds its own in packs.demo.surfaces`,
 		"[show a + b + c]":          "show takes what to show",
 	} {
 		feature := strings.Replace(holdFeature, "# demo: [2s] The depot's", "# demo: "+src+" The depot's", 1)
@@ -459,20 +459,27 @@ func TestShowNamesASurface(t *testing.T) {
 // nothing said, and they last as long as they took on it.
 func TestAnAppsStepsAreOnTheScreenThatIsFilmed(t *testing.T) {
 	for _, c := range []struct {
-		pack   string
-		filmed []string
-		want   string
+		pack, acted string
+		filmed      []string
+		want        string
 	}{
-		{"app-core", []string{"phone"}, "phone"},
-		{"app-core", []string{"desktop"}, "desktop"},
-		{"app-core", []string{"browser", "desktop", "phone"}, "phone"},
-		{"app-core", nil, ""},
-		{"mobile-ios", nil, "phone"},
-		{"web-core", []string{"phone"}, "browser"},
-		{"rest", []string{"phone"}, ""},
+		{"app-core", "", []string{"phone"}, "phone"},
+		{"app-core", "", []string{"desktop"}, "desktop"},
+		{"app-core", "", []string{"browser", "desktop", "phone"}, "phone"},
+		{"app-core", "", nil, ""},
+		{"mobile-ios", "", nil, "phone"},
+		{"web-core", "", []string{"phone"}, "browser"},
+		{"rest", "", []string{"phone"}, ""},
+		// A tablet and a folding phone are surfaces of their own: a step is on
+		// the device the run filmed, or the one it said it acted on.
+		{"app-core", "", []string{"tablet"}, "tablet"},
+		{"mobile-android", "", []string{"foldable"}, "foldable"},
+		{"app-core", "tablet", []string{"phone", "tablet"}, "tablet"},
+		{"mobile-ios", "foldable", []string{"phone", "foldable"}, "foldable"},
+		{"app-core", "tablet", []string{"phone"}, "phone"},
 	} {
-		if got := surfaceOf(c.pack, c.filmed); got != c.want {
-			t.Errorf("surfaceOf(%q, %v) = %q, want %q", c.pack, c.filmed, got, c.want)
+		if got := surfaceOf(c.pack, c.acted, c.filmed); got != c.want {
+			t.Errorf("surfaceOf(%q, %q, %v) = %q, want %q", c.pack, c.acted, c.filmed, got, c.want)
 		}
 	}
 	take := &Take{

@@ -178,9 +178,11 @@
 		const host = document.querySelector('#stage .surfaces');
 		if (!mounted[name]) {
 			const el = document.createElement('section');
-			el.className = 'surface surface-' + name;
-			host.appendChild(el);
 			const scene = scenes[name] || scenes.missing;
+			// A device's screen (a phone's, a tablet's, a folding phone's) is a
+			// device, which the stylesheet lays out as one.
+			el.className = 'surface surface-' + name + (scene.device ? ' surface-device' : '');
+			host.appendChild(el);
 			mounted[name] = { el, scene };
 			if (scene.mount) scene.mount(el, state);
 		}
@@ -213,7 +215,7 @@
 		if (!pulled || pulled.name !== view.name) {
 			if (pulled) pulled.el.remove();
 			const el = document.createElement('section');
-			el.className = 'surface surface-' + view.name;
+			el.className = 'surface surface-' + view.name + (from.scene.device ? ' surface-device' : '');
 			// What it showed where it stood, it shows here: with another
 			// surface it may have shown something else than by itself.
 			el.dataset.forward = from.el.dataset.with ? 'with' : '';
@@ -323,7 +325,11 @@
 		// stylesheet goes by that.
 		slot(el, name, shown) {
 			el.dataset.slot = shown.length > 1 ? 'half' : 'solo';
-			el.dataset.beside = shown.filter((n) => n !== name).join(' ');
+			// Beside a device (a phone, a tablet, a folding phone), it is beside
+			// a device too.
+			const beside = shown.filter((n) => n !== name);
+			if (beside.some((n) => scenes[n] && scenes[n].device)) beside.push('device');
+			el.dataset.beside = beside.join(' ');
 		},
 		// touch says that the picture changed where the page's elements do not
 		// show it: a scene that draws on a canvas calls it when it has drawn.

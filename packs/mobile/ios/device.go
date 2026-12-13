@@ -1428,6 +1428,42 @@ func ownScreens(enumerated string) []int {
 	return areas
 }
 
+// Kind is what the device is, as it says: a folding phone where its simulator has two screens of
+// its own (an outer one and an inner one, as Fold reads them), and otherwise a tablet where its
+// interface is an iPad's (UIKit's idiom, which WebDriverAgent reports, a farm's device's too), a
+// phone where it is an iPhone's.
+func (d *running) Kind(ctx context.Context) (string, error) {
+	if d.dev != nil {
+		out, err := d.dev.set.simctl(ctx, "io", d.dev.udid, "enumerate")
+		if err != nil {
+			return "", err
+		}
+		if len(ownScreens(out)) >= 2 {
+			return mobilecore.KindFoldable, nil
+		}
+	}
+	// UIUserInterfaceIdiomPad, of UIKit's idioms.
+	const pad = 1
+	var info struct {
+		Idiom *int `json:"userInterfaceIdiom"`
+	}
+	var err error
+	if d.dev == nil {
+		err = d.session.Mobile(ctx, "deviceInfo", nil, &info)
+	} else {
+		err = d.session.Command(ctx, http.MethodGet, "/wda/device/info", nil, &info)
+	}
+	switch {
+	case err != nil:
+		return "", fmt.Errorf("cannot ask the %s app's device what it is: %w", d.app.name, err)
+	case info.Idiom == nil:
+		return "", fmt.Errorf("the %s app's device does not say what it is: its driver gives no interface idiom", d.app.name)
+	case *info.Idiom == pad:
+		return mobilecore.KindTablet, nil
+	}
+	return mobilecore.KindPhone, nil
+}
+
 // FoldTo is what a run cannot do to a simulator: the Simulator folds its folding iPhone from
 // its own Device menu, and Apple gives no command that does.
 func (d *running) FoldTo(context.Context, string) error {

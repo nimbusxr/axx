@@ -1574,3 +1574,41 @@ func TestAFoldingPhoneIsAsTheRunFoundItForTheNextScenario(t *testing.T) {
 		t.Errorf("a phone that does not fold was asked how it is folded:\n%s", b)
 	}
 }
+
+// A device that does not fold says whether it is a tablet as Android does: by its screen's size
+// class, as its configuration says (what emulators of a Pixel Tablet, a Pixel 9 Pro Fold unfolded
+// and shut printed), and, for a device another Appium server drives, as Android makes that class
+// of the screen's size and density it reports. Never the shape of its screenshots.
+func TestADeviceSaysWhetherItIsATablet(t *testing.T) {
+	for config, want := range map[string]string{
+		"config: en-rUS-ldltr-sw800dp-w1280dp-h800dp-xlarge-notlong-notround-nowidecg-lowdr-land-xhdpi-finger-keyshidden-nokeys-navhidden-nonav-2560x1600-v37\n":                      "xlarge",
+		"config: en-rUS-ldltr-sw852dp-w852dp-h883dp-large-notlong-notround-nowidecg-lowdr-port-390dpi-finger-keyshidden-nokeys-navhidden-nonav-2152x2076-v37\n":                       "large",
+		"config: mcc310-mnc260-en-rUS-ldltr-sw443dp-w443dp-h994dp-normal-long-notround-nowidecg-lowdr-port-notnight-390dpi-finger-keysexposed-nokeys-navhidden-nonav-2424x1080-v37\n": "normal",
+		"no config here": "",
+	} {
+		if got := configSizeClass(config); got != want {
+			t.Errorf("the size class of %q is %q, want %q", config, got, want)
+		}
+	}
+	for _, c := range []struct {
+		size    string
+		density int
+		want    string
+	}{{"2560x1600", 320, mobilecore.KindTablet}, {"1080x2400", 420, mobilecore.KindPhone}, {"1600x2560", 320, mobilecore.KindTablet}} {
+		app := appiumtest.Start(t, appiumtest.App{Screens: screens(t), Start: "sign-in", Device: appiumtest.DeviceInfo{Size: c.size, Density: c.density}})
+		h := cloudtest.New(t, appcore.Pack(), mobilecore.Pack(), Pack())
+		register(h, app.URL)
+		h.OK("the courier app is launched")
+		var got string
+		if err := mobilecore.OnDevice(h.SC, "courier", func(ctx context.Context, d mobilecore.Device) error {
+			var err error
+			got, err = d.(mobilecore.Kinded).Kind(ctx)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if got != c.want {
+			t.Errorf("a screen of %s at %d dpi is a %s's, want a %s's", c.size, c.density, got, c.want)
+		}
+	}
+}

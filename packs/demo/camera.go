@@ -93,7 +93,29 @@ var settled = struct {
 	mu    sync.Mutex
 	at    map[*core.Scenario]map[int]float64
 	began map[*core.Scenario]map[int]float64
-}{at: map[*core.Scenario]map[int]float64{}, began: map[*core.Scenario]map[int]float64{}}
+	// acted is the screen each step said it acted on (recording.Acted).
+	acted map[*core.Scenario]map[int]string
+}{at: map[*core.Scenario]map[int]float64{}, began: map[*core.Scenario]map[int]float64{}, acted: map[*core.Scenario]map[int]string{}}
+
+// actedNow keeps the screen the step running said it acted on.
+func actedNow(sc *core.Scenario, line int, surface string) {
+	if surface == "" {
+		return
+	}
+	settled.mu.Lock()
+	defer settled.mu.Unlock()
+	if settled.acted[sc] == nil {
+		settled.acted[sc] = map[int]string{}
+	}
+	settled.acted[sc][line] = surface
+}
+
+// actedAt is the screen a step said it acted on, or "".
+func actedAt(sc *core.Scenario, line int) string {
+	settled.mu.Lock()
+	defer settled.mu.Unlock()
+	return settled.acted[sc][line]
+}
 
 // beganNow notes that the running step goes on now: the time it waited for
 // the presenter is over.
@@ -137,6 +159,7 @@ func forget(sc *core.Scenario) {
 	defer settled.mu.Unlock()
 	delete(settled.at, sc)
 	delete(settled.began, sc)
+	delete(settled.acted, sc)
 }
 
 // video starts a camera on a scenario's screen. Its pictures go into the

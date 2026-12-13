@@ -367,7 +367,7 @@
 		let room = 0.4;
 		for (const seg of (timeline && timeline.segments) || []) {
 			const show = seg.show || [];
-			if (show.includes('diagram') && show.length > 1) room = Math.min(room, show.includes('phone') ? 0.11 : 0.17);
+			if (show.includes('diagram') && show.length > 1) room = Math.min(room, show.some((name) => name === 'phone' || name === 'tablet' || name === 'foldable') ? 0.11 : 0.17);
 		}
 		return room;
 	}

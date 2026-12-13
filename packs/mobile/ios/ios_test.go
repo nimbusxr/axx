@@ -1,6 +1,7 @@
 package mobileios
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -966,4 +967,26 @@ func TestKeysThatWentToTheFieldBeforeAreTakenBack(t *testing.T) {
 			t.Errorf("the Courier ID field holds %q: %v", got, app.Commands())
 		}
 	})
+}
+
+// A device says what it is, as UIKit's idiom of its interface: an iPad is a tablet, an iPhone a
+// phone. Never the shape of its screenshots.
+func TestADeviceSaysWhetherItIsATablet(t *testing.T) {
+	for idiom, want := range map[int]string{0: mobilecore.KindPhone, 1: mobilecore.KindTablet} {
+		app := appiumtest.Start(t, appiumtest.App{Screens: screens(t), Start: "sign-in", Device: appiumtest.DeviceInfo{Idiom: idiom}})
+		h := cloudtest.New(t, appcore.Pack(), mobilecore.Pack(), Pack())
+		register(h, app.URL)
+		h.OK("the courier app is launched")
+		var got string
+		if err := mobilecore.OnDevice(h.SC, "courier", func(ctx context.Context, d mobilecore.Device) error {
+			var err error
+			got, err = d.(mobilecore.Kinded).Kind(ctx)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if got != want {
+			t.Errorf("a device of idiom %d is a %s, want a %s", idiom, got, want)
+		}
+	}
 }
