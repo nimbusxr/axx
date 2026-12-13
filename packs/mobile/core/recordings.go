@@ -276,6 +276,22 @@ func placed(fb, place image.Rectangle) image.Rectangle {
 	return image.Rectangle{Min: corner, Max: corner.Add(image.Pt(w, h))}
 }
 
+// inWindow places a point of an app's window, in the window's points, in a picture of the whole
+// screen drawn at at: the window shows as big as fits the screen, in its middle, as placed places a
+// frame. A window that fills the screen fills the picture. iPadOS shows the window of an app that
+// does not fill the screen that way, smaller, with bands either side of it (every app but Apple's
+// on an iPad mini (A20 Pro), iPadOS 27.2: a window of 768 by 1024 points, at 0.984, on a screen
+// of 756 by 1158, with bands of 75 points above and below), so a point of the window is not the
+// point of the screen with the same numbers.
+func inWindow(window appium.Rect, at image.Rectangle) func(x, y float64) (float64, float64) {
+	k := min(float64(at.Dx())/window.Width, float64(at.Dy())/window.Height)
+	left := float64(at.Min.X) + (float64(at.Dx())-window.Width*k)/2
+	top := float64(at.Min.Y) + (float64(at.Dy())-window.Height*k)/2
+	return func(x, y float64) (float64, float64) {
+		return left + (x-window.X)*k, top + (y-window.Y)*k
+	}
+}
+
 // look is the scenario's phones as they are now, each touch drawn where it
 // is: each phone in its place, in the order the scenario registered them;
 // nil before any shows.
@@ -626,7 +642,8 @@ func (f *feed) finger(place image.Rectangle, now time.Time) (image.Point, time.T
 		k := min(1, float64(since)/float64(t.Length))
 		p = appium.Point{X: t.From.X + (t.To.X-t.From.X)*k, Y: t.From.Y + (t.To.Y-t.From.Y)*k}
 	}
-	return image.Pt(at.Min.X+int((p.X-window.X)*float64(at.Dx())/window.Width), at.Min.Y+int((p.Y-window.Y)*float64(at.Dy())/window.Height)), t.At, n
+	x, y := inWindow(window, at)(p.X, p.Y)
+	return image.Pt(int(x), int(y)), t.At, n
 }
 
 // shot is the device's screen now, as a frame of the stream is (a JPEG, half the screen's size),
@@ -685,16 +702,15 @@ func (f *feed) draw(dst *image.RGBA, place image.Rectangle, now time.Time, shown
 	}
 	fb := img.Bounds()
 	at := placed(fb, place)
-	w, h := at.Dx(), at.Dy()
 	xdraw.ApproxBiLinear.Scale(dst, at, img, fb, xdraw.Src, nil)
 	if !shown || window.Width <= 0 || window.Height <= 0 {
 		return true
 	}
-	// A touch is in the window's coordinates; the frame shows the whole
-	// window.
-	sx, sy := float64(w)/window.Width, float64(h)/window.Height
+	// A touch is in the window's points; the frame is the whole screen, where the window shows.
+	in := inWindow(window, at)
 	pt := func(p appium.Point) image.Point {
-		return image.Pt(at.Min.X+int((p.X-window.X)*sx), at.Min.Y+int((p.Y-window.Y)*sy))
+		x, y := in(p.X, p.Y)
+		return image.Pt(int(x), int(y))
 	}
 	radius := float64(min(place.Dx(), place.Dy())) * 0.034
 	for _, t := range touches {
