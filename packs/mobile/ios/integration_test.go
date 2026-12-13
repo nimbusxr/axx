@@ -21,6 +21,7 @@ import (
 	"github.com/nimbusxr/axx/internal/cloudstep/cloudtest"
 	appcore "github.com/nimbusxr/axx/packs/app/core"
 	mobilecore "github.com/nimbusxr/axx/packs/mobile/core"
+	"github.com/nimbusxr/axx/packs/mobile/internal/appium"
 	"github.com/nimbusxr/axx/packs/mobile/internal/courierapi"
 )
 
@@ -238,6 +239,39 @@ func taskRequestPriority(t *testing.T, h *cloudtest.Harness) string {
 
 var requestPriority = regexp.MustCompile(`resuming, timeouts\([^)]*\) qos\((0x[0-9a-f]+)\)`)
 
+// keyboardStaysUp checks that the on-screen keyboard is up just after a field was filled, and
+// stays up: XCTest types as a keyboard plugged in does, and without the library's keyboard.m the
+// app's keyboard put the on-screen one away for it and brought it back a second later, sliding a
+// sheet over it as a step tapped the sheet's button (an iPad (A16), iOS 27.2: 10 taps of 10 lost).
+// Put away, an iPhone's keyboard is below the screen, and an iPad's is gone.
+func keyboardStaysUp(t *testing.T, h *cloudtest.Harness) {
+	t.Helper()
+	_ = mobilecore.OnDevice(h.SC, "courier", func(ctx context.Context, d mobilecore.Device) error {
+		win, err := d.Session().Window(ctx)
+		if err != nil {
+			t.Errorf("cannot read the window's size: %v", err)
+			return nil
+		}
+		for start := time.Now(); time.Since(start) < 1500*time.Millisecond; {
+			keyboard, err := d.Session().Find(ctx, "class name", "XCUIElementTypeKeyboard")
+			var r appium.Rect
+			if err == nil {
+				r, err = keyboard.Rect(ctx)
+			}
+			if err != nil || r.Y+r.Height > win.Height+1 {
+				t.Errorf("%v after the field was filled, the on-screen keyboard is not up: %+v %v", time.Since(start).Round(time.Millisecond), r, err)
+				return nil
+			}
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(100 * time.Millisecond):
+			}
+		}
+		return nil
+	})
+}
+
 // scenarioLimit is how long a scenario may take: on a hosted runner, a
 // simulator is slow for minutes after it boots, and a journey of twenty-odd
 // steps takes longer than the harness's usual five.
@@ -324,6 +358,7 @@ func TestCouriersOnASimulator(t *testing.T) {
 	h.OK(`the "PX-MOB-9401" list item is tapped in the courier app`)
 	h.OK(`the "Mark delivered" button is disabled in the courier app`)
 	h.OK(`the "Signed by" field in the courier app is filled with "Jonas Weber"`)
+	keyboardStaysUp(t, h)
 	h.OK(`the "Mark delivered" button is tapped in the courier app`)
 	h.OK(`the courier app shows "Mark PX-MOB-9401 delivered?"`)
 	h.OK(`the "Confirm" button is tapped in the courier app`)

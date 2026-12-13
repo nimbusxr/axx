@@ -227,6 +227,8 @@ Where a view cannot be asked, Axx swipes instead, which is slower:
 - on Android with Back, which Android gives to the keyboard while one is up. With no keyboard up Axx presses nothing, so the app stays on its screen;
 - on an iPhone with the Done of the bar over the keyboard when it has one, as a web form's keyboard and a number pad do, and with return otherwise.
 
+**The keyboard while a step types.** On an iOS simulator, Apple's test framework types as a keyboard plugged into the phone does. iOS puts the on-screen keyboard away for it, then brings it back about a second after the text, and a sheet over the keyboard slides up as it comes. iOS takes no notice of a tap while the sheet slides, so a tap on a sheet's button right after one of its fields was filled was lost. On the simulators it boots, Axx keeps the on-screen keyboard up while a step types, as it stays up while a person types. On a device another Appium server drives, Axx changes nothing in the app.
+
 **Web pages in an app.** A page an app shows in a web view (`WKWebView` on iOS, `WebView` on Android) works with the same steps. Its controls are found by what the page says of them: a field by its label, a button by its text. A radio button or a checkbox has the same name as the label beside it, and a form often has several with one name ("Yes"), so name the one you mean by its question:
 
 ```gherkin
