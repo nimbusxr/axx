@@ -347,30 +347,6 @@
 		return null;
 	}
 
-	// The shapes of a folding phone's two screens over the take, for device
-	// i of a surface: its inner screen's (unfolded) and its outer screen's
-	// (shut), as the run showed them, null for one it never showed.
-	const shapes = new WeakMap();
-	function screensOfFold(take, surface, i) {
-		const footage = take.footage || [];
-		let mine = shapes.get(footage);
-		if (!mine || mine.n !== footage.length) {
-			mine = { n: footage.length, by: {} };
-			shapes.set(footage, mine);
-		}
-		const id = surface + ' ' + i;
-		if (mine.by[id]) return mine.by[id];
-		const out = { inner: null, outer: null };
-		for (const s of footage) {
-			const part = s.surface === surface && partsOf(s)[i];
-			if (!part) continue;
-			const fold = (s.folds || [])[i] || '';
-			if (fold === 'closed' && !out.outer) out.outer = part;
-			if (fold !== 'closed' && !out.inner) out.inner = part;
-		}
-		mine.by[id] = out;
-		return out;
-	}
 	// The last picture of device i of a surface by the moment the stage
 	// plays whose pose is what want says, or its first after that moment.
 	function shotWhere(state, surface, i, want) {
@@ -439,9 +415,11 @@
 			return { b, roll, uw: b.w, uh: b.h, now, next, through, moving: !!m };
 		}
 		// A folding phone: its halves as each is as tall as its hinge is long
-		// (1), its rim as thin as a phone's.
-		const fold = screensOfFold(state.take, surface, i), d = devices.foldable, r = d.rim / 100;
-		const inner = fold.inner, outer = fold.outer;
+		// (1), its rim as thin as a phone's. Its screens are the pictures of
+		// them nearest the moment the stage plays.
+		const d = devices.foldable, r = d.rim / 100;
+		const ishot = shotWhere(state, surface, i, (p) => p.fold !== 'closed'), oshot = shotWhere(state, surface, i, (p) => p.fold === 'closed');
+		const inner = ishot && partsOf(ishot)[i], outer = oshot && partsOf(oshot)[i];
 		const [l0, r0] = swingOf(m ? m.from.fold : pose.fold), [l1, r1] = swingOf(m ? m.to.fold : pose.fold);
 		const k = m ? m.k : 0;
 		const left = l0 + (l1 - l0) * k, right = r0 + (r1 - r0) * k;
@@ -466,7 +444,7 @@
 			const t = crossOf(state, m);
 			turn = { before: m.before, after: m.after, through: t > 0 && t < 1 ? t : -1 };
 		}
-		return { b: { kind: 'foldable', ...d, w: uw, h: 1, rim: 100 * r / hw }, roll, uw, uh: 1, hw, left, right, fold, turn, inner: shotWhere(state, surface, i, (p) => p.fold !== 'closed'), outer: shotWhere(state, surface, i, (p) => p.fold === 'closed'), moving: !!m };
+		return { b: { kind: 'foldable', ...d, w: uw, h: 1, rim: 100 * r / hw }, roll, uw, uh: 1, hw, left, right, turn, inner: ishot, outer: oshot, moving: !!m };
 	}
 
 	// render draws the devices of a surface as they stand at the moment the
@@ -574,6 +552,10 @@
 			body.style.setProperty('--side', l.roll.toFixed(3) + 'deg');
 			body.style.setProperty('--fine', fine);
 			body.style.setProperty('--rim', l.b.rim.toFixed(3));
+			// How long the side is that its length in metres (data-long) is of:
+			// a phone's or a tablet's long side, a folding phone's hinge, which
+			// the hand is sized by.
+			body.dataset.span = ((surface === 'foldable' ? 1 : l.uh) * unit).toFixed(2);
 		});
 		// The model of a hand is drawn once the devices are where they are.
 		if (!model) return;

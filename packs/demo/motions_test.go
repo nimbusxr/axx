@@ -12,7 +12,8 @@ import (
 )
 
 // TestDeviceMotions films the devices turning on their side and back, and
-// the folding phones folding shut, partly open and unfolded, into the folder
+// the folding phones folding shut, partly open and unfolded, each tapped
+// while it is still, into the folder
 // AXX_DEMO_MOTIONS names: a video of each, and stills in the middle of each
 // motion, for a person to look at. AXX_DEMO_MOTIONS_SIZE is the video's size
 // (1920x1080). It needs a browser, so it runs only when asked.
@@ -68,8 +69,13 @@ func TestDeviceMotions(t *testing.T) {
 				if p.fold != "" {
 					folds = []string{p.fold}
 				}
+				// Each pose is tapped while the device is still, a third of the way
+				// across its screen and a quarter down: the hand is on each.
 				at := hold * float64(i)
-				take.Footage = append(take.Footage, Shot{Surface: d.surface, File: file, At: at, Screens: [][4]int{{0, 0, p.w, p.h}}, Folds: folds})
+				screen := [][4]int{{0, 0, p.w, p.h}}
+				take.Footage = append(take.Footage,
+					Shot{Surface: d.surface, File: file, At: at, Screens: screen, Folds: folds},
+					Shot{Surface: d.surface, File: file, At: at + hold/2, Screens: screen, Folds: folds, Pointer: []int{p.w / 3, p.h / 4}, Presses: i + 1})
 				label := fmt.Sprintf("%d by %d", p.w, p.h)
 				if p.fold != "" {
 					label += ", " + p.fold

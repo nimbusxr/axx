@@ -478,11 +478,13 @@ function prepare() {
 	return ready;
 }
 
-// One canvas for the hand, over everything the stage shows: a hand reaches
-// past its phone, and is nearer than what stands beside the phone.
+// A canvas for the hand of each device's surface (a phone's, a tablet's, a
+// folding phone's), over everything the stage shows in host: a hand reaches
+// past its device, and is nearer than what stands beside it. Each surface
+// has its own, so that one whose device nobody touches hides only its own.
 const drawn = new WeakMap();
-function canvasOf(host) {
-	let d = drawn.get(host);
+function canvasOf(surface, host) {
+	let d = drawn.get(surface);
 	if (!d) {
 		const canvas = document.createElement('canvas');
 		canvas.className = 'hand-model';
@@ -493,7 +495,7 @@ function canvasOf(host) {
 		const made = new THREE.WebGLRenderTarget(1, 1, { depthTexture: new THREE.DepthTexture(1, 1) });
 		// And what is marked on it, where the hand does not hide it.
 		const marked = new THREE.WebGLRenderTarget(1, 1);
-		drawn.set(host, d = { canvas, renderer, made, marked, key: '' });
+		drawn.set(surface, d = { canvas, renderer, made, marked, key: '' });
 	}
 	return d;
 }
@@ -506,7 +508,7 @@ const api = {
 	// finger's tip is, on the phone's screen, and how the hand shows: shows
 	// (0 to 1, as it comes and goes) and down (0 to 1, as it touches).
 	draw(made, surface, body, mark, how) {
-		const host = surface.parentElement, d = canvasOf(host), canvas = d.canvas;
+		const host = surface.parentElement, d = canvasOf(surface, host), canvas = d.canvas;
 		// Where the phone and the finger's tip are in the picture, as the
 		// camera shows them.
 		const sr = host.getBoundingClientRect(), br = body.getBoundingClientRect(), mr = mark.getBoundingClientRect();
@@ -515,7 +517,11 @@ const api = {
 		// How large a hand is beside it: what it reaches, in the picture's
 		// pixels, is as long as a phone upright is, 15 cm, whatever device it
 		// works (its long side is data-long metres long).
-		const reach = Math.max(phone.w, phone.h) * 0.15 / (parseFloat(body.dataset.long) || 0.15);
+		// Its length is the side its data-span says (a folding phone's hinge,
+		// which an unfolded wide one is narrower along than across), as the
+		// camera shows it, or else its longest side.
+		const span = parseFloat(body.dataset.span) * br.width / (body.offsetWidth || br.width) * k || Math.max(phone.w, phone.h);
+		const reach = span * 0.15 / (parseFloat(body.dataset.long) || 0.15);
 		const style = getComputedStyle(body);
 		const turn = angle(style, '--rest') + angle(style, '--turn'), tilt = style.getPropertyValue('--tilt') ? angle(style, '--tilt') : 3;
 		// The hand is at the phone's screen: as a move turns the screen away
@@ -642,7 +648,7 @@ const api = {
 	},
 	// hide takes the hand off a phone's surface.
 	hide(surface) {
-		const d = drawn.get(surface.parentElement);
+		const d = drawn.get(surface);
 		if (d && !d.canvas.hidden) { d.canvas.hidden = true; d.key = ''; S.touch(); }
 	},
 };
