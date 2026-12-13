@@ -202,29 +202,50 @@ func (family) Fill(sc *core.Scenario, app *appcore.App, field, text string) erro
 		if err != nil {
 			return err
 		}
-		// One command that has the field hold the text and nothing else, where the driver has
-		// one: emptied first and then typed into, a field on Android holds what it held and
-		// the text whenever the driver reads it before the app has emptied it.
-		replaced, err := el.Replace(ctx, text)
-		if !replaced {
-			if err := el.Clear(ctx); err != nil && !appium.IsNoTextField(err) {
-				return fmt.Errorf("cannot empty the %s field: %w", quoted(field), err)
+		err = fillIn(ctx, d, el, field, text)
+		// A field the app drew again between finding it and filling it is gone from the driver's
+		// cache (the page an app draws anew for the larger screen of a phone just unfolded, on
+		// CI's folding emulator): it is found again, and filled, as a tap finds its control again.
+		for range 2 {
+			if err == nil || !appium.IsNoSuchElement(err) && !appium.IsStale(err) {
+				break
 			}
-			err = el.Type(ctx, text)
-		}
-		if appium.IsNoTextField(err) {
-			// A field the driver takes for a slider (a web page's number field on Android): a
-			// person taps it and types. What it held is selected and typed over.
-			err = typeOver(ctx, d, el, text)
+			if el, _, _, err = reached(sc, d, app.Name, kinds["field"], field, actionTimeout); err != nil {
+				return err
+			}
+			err = fillIn(ctx, d, el, field, text)
 		}
 		if err != nil {
-			return fmt.Errorf("cannot type into the %s field: %w", quoted(field), err)
+			return err
 		}
 		if text != "" && typesWithKeys(sc, app.Name) {
 			return typedAgain(ctx, sc, app.Name, el, field, text)
 		}
 		return nil
 	})
+}
+
+// fillIn has the field el hold the text and nothing else.
+func fillIn(ctx context.Context, d Device, el *appium.Element, field, text string) error {
+	// One command that has the field hold the text and nothing else, where the driver has
+	// one: emptied first and then typed into, a field on Android holds what it held and
+	// the text whenever the driver reads it before the app has emptied it.
+	replaced, err := el.Replace(ctx, text)
+	if !replaced {
+		if err := el.Clear(ctx); err != nil && !appium.IsNoTextField(err) {
+			return fmt.Errorf("cannot empty the %s field: %w", quoted(field), err)
+		}
+		err = el.Type(ctx, text)
+	}
+	if appium.IsNoTextField(err) {
+		// A field the driver takes for a slider (a web page's number field on Android): a
+		// person taps it and types. What it held is selected and typed over.
+		err = typeOver(ctx, d, el, text)
+	}
+	if err != nil {
+		return fmt.Errorf("cannot type into the %s field: %w", quoted(field), err)
+	}
+	return nil
 }
 
 // typeOver taps a field and types text over what it holds, a key at a time: the end of the

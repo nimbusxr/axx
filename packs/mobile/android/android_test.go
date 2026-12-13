@@ -1388,6 +1388,31 @@ func TestAFieldThatHoldsATextIsFilledWithAnother(t *testing.T) {
 	}
 }
 
+// A field the app drew again between the step finding it and filling it (a page drawn anew for
+// the larger screen of a phone just unfolded) is gone from the driver: the step finds it again
+// and fills that, twice at most, as a tap finds its control again. One that keeps going fails.
+func TestAFieldDrawnAgainAsItIsFilledIsFoundAgain(t *testing.T) {
+	for _, c := range []struct {
+		stale int
+		fails bool
+	}{{1, false}, {2, false}, {3, true}} {
+		app := courier(t)
+		h := cloudtest.New(t, appcore.Pack(), mobilecore.Pack(), Pack())
+		register(h, app.URL)
+		h.OK("the courier app is launched")
+		app.StaleFields(c.stale)
+		fill := `the "Courier ID" field in the courier app is filled with "CR-LEJ-12"`
+		if c.fails {
+			_ = h.Fails(fill, "stale element reference")
+			continue
+		}
+		h.OK(fill)
+		if got := app.Typed(at(t, screens(t), "sign-in", "Courier ID")); got != "CR-LEJ-12" {
+			t.Errorf("%d stale: the field holds %q, want CR-LEJ-12", c.stale, got)
+		}
+	}
+}
+
 // Back closes a keyboard, and is pressed for nothing else: once the keyboard has closed, the
 // input method still says its input view shows (Android 13, 15 and 17), and a Back pressed for
 // that takes the app a screen back, out of a web page. The input method service says whether the

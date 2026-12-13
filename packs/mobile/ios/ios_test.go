@@ -481,6 +481,23 @@ func TestAPageScrollsPastARowThatScrollsSideways(t *testing.T) {
 	}
 }
 
+// A field the app drew again between the step finding it and filling it is gone from the driver:
+// the step finds it again and fills that, as a tap finds its control again.
+func TestAFieldDrawnAgainAsItIsFilledIsFoundAgain(t *testing.T) {
+	app := courier(t)
+	h := cloudtest.New(t, appcore.Pack(), mobilecore.Pack(), Pack())
+	register(h, app.URL)
+	h.OK("the courier app is launched")
+	app.StaleFields(1)
+	h.OK(`the "Courier ID" field in the courier app is filled with "CR-LEJ-12"`)
+	if got := app.Typed(at(t, screens(t), "sign-in", mobilecore.RoleField, "Courier ID")); got != "CR-LEJ-12" {
+		t.Errorf("the field holds %q, want CR-LEJ-12: %v", got, app.Commands())
+	}
+	if !slices.Contains(app.Commands(), "fill of a stale field") {
+		t.Errorf("the field was never found gone: %v", app.Commands())
+	}
+}
+
 // A sheet that takes no notice of a tap looks just as it did a moment later: its button is
 // tapped again, once. A tap it hears shows, and is not repeated.
 func TestASheetTapItIgnoredIsTappedAgain(t *testing.T) {

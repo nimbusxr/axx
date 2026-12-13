@@ -91,6 +91,10 @@ type Server struct {
 	// expiring are the next taps of a found control that the server no longer has, the app
 	// having drawn it again, as the UiAutomator2 server answers a dialog's button coming in.
 	expiring int
+	// staleFields are the next fills of a found field that find it gone, the app having drawn it
+	// again, as the UiAutomator2 server answers a field of a page drawn anew for a phone just
+	// unfolded.
+	staleFields int
 	// launchTimeouts are the next launches XCTest gives up on, as on a busy Mac; up is whether
 	// the app came up all the same.
 	launchTimeouts int
@@ -198,6 +202,25 @@ func (s *Server) Expiring(taps int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.expiring = taps
+}
+
+// StaleFields has the next fills of found fields (a replace, an emptying, typing) find them gone:
+// the app drew them again after they were found.
+func (s *Server) StaleFields(fills int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.staleFields = fills
+}
+
+// staleField reports whether this fill of a found field finds it gone, and answers so.
+func (s *Server) staleField(fail func(code, message string)) bool {
+	if s.staleFields <= 0 {
+		return false
+	}
+	s.staleFields--
+	s.commands = append(s.commands, "fill of a stale field")
+	fail("stale element reference", "The element does not exist in DOM anymore")
+	return true
 }
 
 // LaunchTimeouts has the next launches answer that XCTest timed out launching the app, as it
@@ -551,6 +574,9 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 					fail("no such element", "The element identified by '"+id+"' is not present in the cache or has expired. Try to find it again")
 					return
 				}
+				if s.staleField(fail) {
+					return
+				}
 				if slices.Contains(s.app.Ranged, xpath) {
 					fail("invalid element state", "ACTION_SET_PROGRESS has failed on the element 'android.view.accessibility.AccessibilityNodeInfo'")
 					return
@@ -716,6 +742,9 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 			}
 			reply(r)
 		case "clear":
+			if s.staleField(fail) {
+				return
+			}
 			if s.lateClears > 0 && s.typed[xpath] != "" {
 				s.lateClears--
 				if s.held == nil {
@@ -726,6 +755,9 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 			s.typed[xpath] = ""
 			reply(nil)
 		case "value":
+			if s.staleField(fail) {
+				return
+			}
 			if slices.Contains(s.app.Ranged, xpath) {
 				fail("invalid element state", "ACTION_SET_PROGRESS has failed on the element 'android.view.accessibility.AccessibilityNodeInfo'")
 				return
