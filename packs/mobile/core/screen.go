@@ -130,11 +130,17 @@ func (s *Screen) Visible() []*Node {
 func (s *Screen) Rows() []*Node {
 	var out []*Node
 	for _, n := range s.Visible() {
-		if n.Scrolling && n.Bounds.Height > 0 && n.Bounds.Width >= 2*n.Bounds.Height {
+		if n.Sideways() {
 			out = append(out, n)
 		}
 	}
 	return out
+}
+
+// Sideways reports whether the node is a view that scrolls sideways: a row of chips, a carousel,
+// at least twice as wide as it is tall. Neither platform says which way a view scrolls.
+func (n *Node) Sideways() bool {
+	return n.Scrolling && n.Bounds.Height > 0 && n.Bounds.Width >= 2*n.Bounds.Height
 }
 
 // Shows reports whether the screen shows text: in a control's text or

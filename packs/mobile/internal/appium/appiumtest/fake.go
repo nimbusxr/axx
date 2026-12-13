@@ -306,6 +306,13 @@ func (s *Server) Show(screen string) {
 	s.screen = screen
 }
 
+// Found is the selector the packs found the element of id by.
+func (s *Server) Found(id string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.elements[id]
+}
+
 // Commands are the mobile: commands and actions the packs sent.
 func (s *Server) Commands() []string {
 	s.mu.Lock()

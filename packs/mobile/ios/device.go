@@ -544,8 +544,8 @@ func (d *running) Swipe(ctx context.Context, direction string) error {
 	return d.session.Gesture(ctx, "/wda/swipe", "swipe", args)
 }
 
-// Scroll scrolls the first thing on the screen that scrolls, and tells
-// whether the screen changed.
+// Scroll scrolls the first thing on the screen that scrolls up and down, and tells whether the
+// screen changed.
 func (d *running) Scroll(ctx context.Context, direction string) (bool, error) {
 	before, err := d.session.Source(ctx)
 	if err != nil {
@@ -578,6 +578,20 @@ func (d *running) Scroll(ctx context.Context, direction string) (bool, error) {
 	if len(views) == 0 {
 		return false, nil
 	}
+	// A row that scrolls sideways is not what scrolls up or down: a drag up it moves nothing, and
+	// one half as long as the row is tall is a tap on what is in it (a shop's row of departments
+	// over its page, 28 points tall: the drag of 14 points opened a department). The views that
+	// are no row come first, as Android asks them first; a row is dragged only when nothing else
+	// scrolls, as a page on its side is as wide as a row.
+	slices.SortStableFunc(views, func(a, b *mobilecore.Node) int {
+		switch {
+		case a.Sideways() == b.Sideways():
+			return 0
+		case a.Sideways():
+			return 1
+		}
+		return -1
+	})
 	// A list that makes its rows as it scrolls has nothing for XCTest to scroll to, so a page of
 	// it is swiped: a finger drags the view by half of what shows of it (the part the keyboard
 	// leaves, when one is up: lower, it would type), at a walking pace and held a moment at the

@@ -1,6 +1,7 @@
 package mobileios
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -437,6 +438,46 @@ func TestScrollingAFormWithTheKeyboardUpDragsAboveIt(t *testing.T) {
 	}
 	if drags == 0 {
 		t.Error("no drag above the keyboard")
+	}
+}
+
+// A row that scrolls sideways over the page (a shop's departments) is not what a step scrolls up
+// and down for a control further down: the page is. A drag up the row, half as long as the row is
+// tall, would tap what is in it.
+func TestAPageScrollsPastARowThatScrollsSideways(t *testing.T) {
+	shop := `<AppiumAUT><XCUIElementTypeApplication type="XCUIElementTypeApplication" name="Shop" label="Shop" x="0" y="0" width="393" height="852" visible="true">
+<XCUIElementTypeScrollView type="XCUIElementTypeScrollView" x="0" y="100" width="393" height="28" visible="true">
+<XCUIElementTypeLink type="XCUIElementTypeLink" name="Home &amp; kitchen" label="Home &amp; kitchen" x="16" y="100" width="120" height="28" visible="true"/>
+</XCUIElementTypeScrollView>
+<XCUIElementTypeScrollView type="XCUIElementTypeScrollView" x="0" y="128" width="393" height="724" visible="true">
+<XCUIElementTypeStaticText type="XCUIElementTypeStaticText" name="Parcel scales" label="Parcel scales" x="16" y="140" width="361" height="22" visible="true"/>
+</XCUIElementTypeScrollView>
+</XCUIElementTypeApplication></AppiumAUT>`
+	app := appiumtest.Start(t, appiumtest.App{Screens: map[string]string{"shop": shop}, Start: "shop"})
+	h := cloudtest.New(t, appcore.Pack(), mobilecore.Pack(), Pack())
+	register(h, app.URL)
+	h.OK("the courier app is launched")
+	t.Cleanup(mobilecore.SetActionTimeout(300 * time.Millisecond))
+	_ = h.Fails(`the "Checkout" button is scrolled into view in the courier app`, `No button named "Checkout"`)
+	scrolls := 0
+	for _, c := range app.Commands() {
+		args, ok := strings.CutPrefix(c, "mobile: scroll ")
+		if !ok {
+			continue
+		}
+		scrolls++
+		var scroll []struct {
+			ElementID string `json:"elementId"`
+		}
+		if err := json.Unmarshal([]byte(args), &scroll); err != nil || len(scroll) != 1 {
+			t.Fatalf("%s: %v", c, err)
+		}
+		if view := app.Found(scroll[0].ElementID); !strings.Contains(view, `@y="128"`) {
+			t.Errorf("scrolled %s, not the page", view)
+		}
+	}
+	if scrolls == 0 {
+		t.Errorf("the page was not scrolled: %q", app.Commands())
 	}
 }
 
