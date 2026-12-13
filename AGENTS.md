@@ -222,7 +222,10 @@ the skills instead: `axx skills install`.
   iPhone's back button floats outside its navigation bar, which stands in for the back button
   it holds with an element labelled with the title of the page it goes back to, and UIKit's
   accessibility gives the floating one no label. A correction changes only the answer that is
-  wrong, has a test that fails without it, and comes out when iOS has it right.
+  wrong, has a test that fails without it, and comes out when iOS has it right. The library
+  also keeps the on-screen keyboard up while a step types (`keyboard.m`): XCTest types as a
+  keyboard plugged in does, and the app's keyboard put the on-screen one away for it and brought
+  it back a second later, sliding a sheet over it as a tap on the sheet came.
   A field is filled by one command of the driver's that replaces what it holds, where the driver
   has one (`appium.Element.Replace`): UiAutomator2's send of keys reads what a field holds and sets
   that and the text unless it is told to replace, so a field that was emptied first and then typed
