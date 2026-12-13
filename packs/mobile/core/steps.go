@@ -319,7 +319,7 @@ func still(ctx context.Context, d Device) error {
 // cannot say.
 func looksOf(ctx context.Context, d Device, r Rect) (image.Image, error) {
 	win, err := d.Session().Window(ctx)
-	if err != nil || win.Width <= 0 || r.Width <= 0 || r.Height <= 0 {
+	if err != nil || win.Width <= 0 || win.Height <= 0 || r.Width <= 0 || r.Height <= 0 {
 		return nil, err
 	}
 	b, err := d.Session().Screenshot(ctx)
@@ -330,9 +330,12 @@ func looksOf(ctx context.Context, d Device, r Rect) (image.Image, error) {
 	if err != nil {
 		return nil, fmt.Errorf("the screenshot is not a PNG: %w", err)
 	}
-	// The screenshot is in pixels, the control in the window's points.
-	scale := float64(shot.Bounds().Dx()) / win.Width
-	area := image.Rect(int(r.X*scale), int(r.Y*scale), int((r.X+r.Width)*scale), int((r.Y+r.Height)*scale)).Add(shot.Bounds().Min).Intersect(shot.Bounds())
+	// The screenshot is the whole screen, in pixels; the control is in the window's points, and the
+	// window shows where inWindow says.
+	in := inWindow(win, shot.Bounds())
+	left, top := in(r.X, r.Y)
+	right, bottom := in(r.X+r.Width, r.Y+r.Height)
+	area := image.Rect(int(left), int(top), int(right), int(bottom)).Intersect(shot.Bounds())
 	part := image.NewRGBA(image.Rect(0, 0, area.Dx(), area.Dy()))
 	draw.Draw(part, part.Bounds(), shot, area.Min, draw.Src)
 	return part, nil

@@ -139,6 +139,37 @@ func TestAFeedSaysWhereTheFingerIs(t *testing.T) {
 	}
 }
 
+// iPadOS shows an app whose window does not fill the screen as big as fits, in the screen's
+// middle (an iPad mini (A20 Pro): a window of 768 by 1024 points on a screen of 756 by 1158): the
+// window's points are placed in the picture of the screen there, for a finger and for what a
+// control looks like; a window that fills the screen fills the picture.
+func TestAWindowSmallerThanTheScreenShowsInItsMiddle(t *testing.T) {
+	boxed := appium.Rect{Width: 768, Height: 1024}
+	screen := image.Rect(0, 0, 1512, 2316) // the iPad mini's screen, in pixels
+	in := inWindow(boxed, screen)
+	for _, c := range []struct{ x, y, wantX, wantY float64 }{
+		{0, 0, 0, 150},                 // the window's corner, under a band 75 points tall
+		{384, 512, 756, 1158},          // its middle, the screen's
+		{768, 1024, 1512, 2166},        // its other corner, over the band below
+		{723, 36, 1423.40625, 220.875}, // a button in its navigation bar
+	} {
+		if x, y := in(c.x, c.y); x != c.wantX || y != c.wantY {
+			t.Errorf("(%v, %v) of the window is at (%v, %v) of the screen, want (%v, %v)", c.x, c.y, x, y, c.wantX, c.wantY)
+		}
+	}
+	if x, y := inWindow(appium.Rect{Width: 820, Height: 1180}, image.Rect(0, 0, 1640, 2360))(410, 590); x != 820 || y != 1180 {
+		t.Errorf("a window that fills the screen: its middle at (%v, %v), want (820, 1180)", x, y)
+	}
+
+	f := &feed{window: boxed}
+	f.add(testJPEG(t, 756, 1158, color.RGBA{250, 250, 250, 255}))
+	now := time.Now()
+	f.touch(appium.Touch{From: appium.Point{X: 384, Y: 0}, To: appium.Point{X: 384, Y: 0}, At: now})
+	if at, _, _ := f.finger(image.Rect(0, 0, 756, 1158), now); at != image.Pt(378, 75) {
+		t.Errorf("a tap on the window's top edge is drawn at %v, want %v, under the band", at, image.Pt(378, 75))
+	}
+}
+
 func TestOutlineShowsTheShownControls(t *testing.T) {
 	root := &Node{Class: "XCUIElementTypeApplication", Label: "Couriers", Displayed: true, Enabled: true}
 	button := &Node{Role: RoleButton, Label: "Deliver", Displayed: true, Parent: root}
