@@ -606,6 +606,11 @@ func TestACourierFoldsThePhoneOnAnEmulator(t *testing.T) {
 	}
 	for i, w := range ways {
 		h.OK(`the courier app's phone is ` + w.step)
+		// A field filled at once: the app draws its page anew for the screen it shows on now, and
+		// the field the step found can be gone as it types (CI's folding emulator, once).
+		if i > 0 {
+			h.OK(`the "Signed by" field in the courier app is filled with "A. Scholz"`)
+		}
 		if got := folded(); got != w.fold {
 			t.Fatalf("after %q the phone says it is %q, want %q", w.step, got, w.fold)
 		}
