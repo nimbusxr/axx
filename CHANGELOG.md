@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.8.18](https://github.com/nimbusxr/axx/compare/v0.8.17...v0.8.18) (2026-12-13)
+
+
+### Features
+
+* **demo:** a phone, a tablet and a folding phone are each a surface of their own, as the device says what it is, and turn and fold in the video as a hand does it ([#519](https://github.com/nimbusxr/axx/issues/519)) ([81b23a7](https://github.com/nimbusxr/axx/commit/81b23a792a30eeeb71719a68ba2ddb4e9d329664))
+
+
+### Bug Fixes
+
+* **mobile-core:** a fill finds its field again when the app drew it again between finding it and typing ([#518](https://github.com/nimbusxr/axx/issues/518)) ([960e5da](https://github.com/nimbusxr/axx/commit/960e5da55febeaf9405bad9c38ce50d403a95113))
+* **mobile-core:** a touch in a video, and what a control looks like, are where an app shows on an iPad that boxes it ([#515](https://github.com/nimbusxr/axx/issues/515)) ([eaf5ea4](https://github.com/nimbusxr/axx/commit/eaf5ea4d1e559b4d1d6cceb8ba7dc2a68e5fab6a))
+* **mobile-ios:** a step that scrolls for a control further down scrolls the page, not a row that scrolls sideways over it ([#514](https://github.com/nimbusxr/axx/issues/514)) ([1a6b000](https://github.com/nimbusxr/axx/commit/1a6b000c1611c2cdb531519406bfc3126ba268cd))
+* **mobile-ios:** a tap right after a field was filled is taken: the on-screen keyboard stays up while a step types ([#516](https://github.com/nimbusxr/axx/issues/516)) ([b48d3fb](https://github.com/nimbusxr/axx/commit/b48d3fb9b4eea6887d831e5117592e564665ee35))
+
 ## [0.8.17](https://github.com/nimbusxr/axx/compare/v0.8.16...v0.8.17) (2026-12-12)
 
 
