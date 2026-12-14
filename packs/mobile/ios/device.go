@@ -216,6 +216,7 @@ type running struct {
 	// ends following a folding iPhone's hinge (followHinge).
 	screenMu   sync.Mutex
 	screen     int64
+	screens    []wdaScreen // the phone's screens, as WebDriverAgent lists them (show)
 	stopFollow func()
 }
 
@@ -350,6 +351,9 @@ func (d *running) reset(ctx context.Context, s *core.Suite) error {
 		d.resets = append(d.resets, "photos: "+strings.Join(d.app.photos, ", "))
 	}
 	if err := d.putDocuments(ctx); err != nil {
+		return err
+	}
+	if err := d.foldBack(ctx); err != nil {
 		return err
 	}
 	d.resets = append(d.resets, "language "+d.app.locale, "time zone "+d.app.timezone)
@@ -1573,12 +1577,6 @@ func pitchOf(capabilities []byte) (float64, error) {
 	return c.Capabilities.Screen.Pitch, nil
 }
 
-// FoldTo is what a run cannot do to a simulator: the Simulator folds its folding iPhone from
-// its own Device menu, and Apple gives no command that does.
-func (d *running) FoldTo(context.Context, string) error {
-	return fmt.Errorf("the %s app's phone cannot be folded by a step on iOS: the Simulator folds its folding iPhone from its Device menu alone. Fold it there before the run, and the scenarios run on it as it is", d.app.name)
-}
-
 // Fold is how the simulator's device is folded, as iOS says it (hinge.go): a folding iPhone is
 // "closed", "half" (partly open) or "open", and WebDriverAgent shows the screen that shows then.
 // Any other simulator, and a farm's device, says "".
@@ -1700,6 +1698,14 @@ func (d *running) Stop(bool) error {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		_, _ = d.dev.set.simctl(ctx, "terminate", d.dev.udid, d.bundleID) // not running is fine
 		cancel()
+		// A folding iPhone a step folded is left as the run found it: the simulator is kept for
+		// the runs after this one, another project's too. The next scenario's reset folds it back
+		// too (foldBack), after a run that ended before this.
+		if d.dev.foldKnown && d.dev.fold != "" && hingeOf(d.dev.udid) != d.dev.fold {
+			ctx, cancel := context.WithTimeout(context.Background(), 2*foldWait)
+			err = errors.Join(err, d.dev.moveHinge(ctx, d.dev.fold))
+			cancel()
+		}
 	}
 	d.releaseDevice()
 	return err

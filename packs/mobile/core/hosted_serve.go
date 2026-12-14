@@ -124,7 +124,7 @@ func (h *hostSide) ops() map[string]hostwire.Handler {
 		"foldTo": deviceOp(h, func(ctx context.Context, d *served, p textParams) (any, error) {
 			f, ok := d.Device.(Folder)
 			if !ok || !slices.Contains([]string{"closed", "half", "open"}, p.Text) {
-				return nil, fmt.Errorf("the %s app's phone cannot be folded: axx folds the phone of an Android emulator of a folding phone", p.App)
+				return nil, fmt.Errorf("the %s app's phone cannot be folded: axx folds the phone of an iOS Simulator of a folding iPhone or an Android emulator of a folding phone", p.App)
 			}
 			return nil, f.FoldTo(ctx, p.Text)
 		}),

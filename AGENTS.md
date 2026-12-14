@@ -244,13 +244,16 @@ the skills instead: `axx skills install`.
   A step folds a folding phone and opens it (`mobilecore.Folder`, `packs/mobile/core/fold.go`): an
   Android emulator's, by its hinge's sensor (`FoldTo` in `packs/mobile/android/device.go`), with
   the lock screen a shut phone shows dismissed, and each scenario's reset puts the phone back as
-  the run found it. The iOS Simulator gives no command that folds its folding iPhone (only its
-  Device menu): the step says so there, and the tools that do it use private interfaces, which
-  axx does not. How the phone is folded, iOS tells an app that asks (`UIHingeInteraction`, iOS
-  27.1): the library asks in SpringBoard and says it in a file (`library/hinge.m`), and the pack has
-  WebDriverAgent film, screenshot and measure the screen that shows (`hinge.go`, its
-  `currentDisplayId`), as XCTest lists both screens as on and the outer one as its main screen
-  whichever shows.
+  the run found it. The iOS Simulator's folding iPhone too (`FoldTo` in `packs/mobile/ios/hinge.go`):
+  Apple gives no command that moves its hinge (Device Hub sends a sensor's angle into the
+  simulator), so the library moves it in SpringBoard with SpringBoard's own tool for its tests
+  (`library/hinge.m`), which SpringBoard acts on as on the sensor's angle. How the phone is folded,
+  iOS tells an app that asks (`UIHingeInteraction`, iOS 27.1): the library asks in SpringBoard and
+  says it in a file, with the screen SpringBoard has on once it is done switching them, and the
+  pack has WebDriverAgent film, screenshot and measure that screen (its `currentDisplayId`), as
+  XCTest lists both screens as on and the outer one as its main screen whichever shows. While the
+  step folds a phone, the video leaves its frames out (`foldingScreen` in
+  `packs/mobile/core/recordings.go`): neither screen shows the app as the phone switches them.
   What an app's camera sees, and its AR, are played from a picture, a video or a glTF scene: on
   a simulator, by a library mobile-ios builds with Xcode (`packs/mobile/ios/ar`); on an emulator,
   by the emulator's own camera, which renders its AVD's environment as axx sets it

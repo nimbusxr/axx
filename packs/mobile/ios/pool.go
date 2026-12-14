@@ -39,6 +39,10 @@ type device struct {
 
 	foldsMu    sync.Mutex
 	twoScreens *bool // whether it is a folding iPhone, once asked (folds)
+	// fold is how a folding iPhone was folded when the run's first scenario had it, which each
+	// scenario's reset leaves it as again (foldBack); foldKnown once that was asked.
+	fold      string
+	foldKnown bool
 }
 
 // pool is the simulators of one kind the run has: a clone for each worker,

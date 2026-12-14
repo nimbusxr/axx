@@ -986,7 +986,7 @@ jobs:
           - tests: shares
             select: -test.run=^(TestACourierSharesTheVanOnASimulator|TestACourierReportsAProblemInAWebViewOnASimulator)$
           - tests: others
-            select: -test.skip=^(TestCouriersOnASimulator|TestRecordingsOnASimulator|TestThePhoneMovesThroughTheScene|TestACourierReadsATornLabelOnASimulator|TestACourierScansALabelOnASimulator|TestTheCameraSeesASceneAnImageOrAVideo|TestACourierMeasuresAParcelOnASimulator|TestACourierWalksUpToAParcelAndMeasuresItOnASimulator|TestACourierPhotographsAParcelAtTheDoorOnASimulator|TestACourierFollowsNotificationsOnASimulator|TestACourierIsRemindedOfTheRoundOnASimulator|TestACourierSharesTheVanOnASimulator|TestACourierReportsAProblemInAWebViewOnASimulator|TestACourierFindsAParcelFarDownTheRoundOnASimulator|TestACourierReadsAParcelOnAFoldingIPhone)$
+            select: -test.skip=^(TestCouriersOnASimulator|TestRecordingsOnASimulator|TestThePhoneMovesThroughTheScene|TestACourierReadsATornLabelOnASimulator|TestACourierScansALabelOnASimulator|TestTheCameraSeesASceneAnImageOrAVideo|TestACourierMeasuresAParcelOnASimulator|TestACourierWalksUpToAParcelAndMeasuresItOnASimulator|TestACourierPhotographsAParcelAtTheDoorOnASimulator|TestACourierFollowsNotificationsOnASimulator|TestACourierIsRemindedOfTheRoundOnASimulator|TestACourierSharesTheVanOnASimulator|TestACourierReportsAProblemInAWebViewOnASimulator|TestACourierFindsAParcelFarDownTheRoundOnASimulator|TestACourierReadsAParcelOnAFoldingIPhone|TestACourierFoldsAFoldingIPhoneOnASimulator)$
           # Four of them again through an axx host, in the tests' process (AXX_TEST_HOSTED): the
           # host's side of the pack leases the simulator and starts the app, as for a run in an
           # agent's sandbox. They read the builds of the part whose tests they run.
@@ -1012,15 +1012,16 @@ jobs:
           - tests: ipad
             device: iPad (A16)
             select: -test.run=^(TestACourierSharesTheVanOnASimulator|TestACourierAttachesADocumentOnASimulator)$
-          # One on an iPhone that folds, shut: its back button floats over the page, in a view as
+          # Two on an iPhone that folds: shut, its back button floats over the page, in a view as
           # large as the screen, and UIKit's accessibility answered Apple's test framework that
-          # nothing of the page behind it is visible (packs/mobile/ios/library/visible.m).
+          # nothing of the page behind it is visible (packs/mobile/ios/library/visible.m); and the
+          # fold step folds it, half folds it and opens it (packs/mobile/ios/library/hinge.m).
           # On the xcode-27 image, as the coreml job: GitHub's other Macs have Xcode 26, which has
           # no iPhone that folds, and no iOS 27.
           - tests: folding
             runner: xcode-27
             device: iPhone Duo
-            select: -test.run=^TestACourierReadsAParcelOnAFoldingIPhone$
+            select: -test.run=^(TestACourierReadsAParcelOnAFoldingIPhone|TestACourierFoldsAFoldingIPhoneOnASimulator)$
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
