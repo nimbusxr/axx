@@ -217,7 +217,7 @@ html, body { margin: 0; height: 100%; background: var(--background); color: var(
 /* The phone itself, laid out --fine times as large as it shows and made that
    much smaller: what it is made of is measured in its own, larger --u. */
 .phone-large { --u: calc(var(--short, var(--wide, 30vmin)) * var(--fine, 1) / 100); --k: calc(var(--u) * var(--phone-ratio, 1)); --deep: calc(var(--k) * var(--thick, 10.5)); --round: calc(var(--k) * var(--corner, 12)); position: absolute; left: 0; top: 0; width: calc(100% * var(--fine, 1)); height: calc(100% * var(--fine, 1)); transform-style: preserve-3d; transform-origin: 0 0 0; transform: scale3d(calc(1 / var(--fine, 1)), calc(1 / var(--fine, 1)), calc(1 / var(--fine, 1))); }
-.phone-layer { position: absolute; inset: 0; border-radius: var(--round); background: color-mix(in srgb, var(--phone-shine) calc(var(--shine) * 100%), var(--phone-side)); transform: translateZ(calc(var(--deep) * var(--i) / -22)); }
+.phone-layer { position: absolute; inset: 0; border-radius: var(--round); background: color-mix(in srgb, var(--phone-shine) calc(var(--shine) * (1 - var(--glassward, 0) * var(--shut, 0)) * 100%), var(--phone-side)); transform: translateZ(calc(var(--deep) * var(--i) / -22)); }
 .phone-layer:first-child { background: var(--phone); }
 .phone-layer .key { --key: var(--k); position: absolute; border-radius: calc(var(--key) * 0.8); background: inherit; }
 /* A tablet: the same, with corners of its own, thinner for its
@@ -229,34 +229,46 @@ html, body { margin: 0; height: 100%; background: var(--background); color: var(
 /* A folding phone (footage.js): one body, however it is folded. Its two
    halves (each --hw wide) stand side by side about the hinge between them,
    each turned toward the other (--swing-l, --swing-r): unfolded, they lie
-   flat; partly open, both are turned a little, and the crease where they
-   meet darkens (--crease); shut, the left one lies over the right one,
-   turned about the hinge, and the outer screen on its back faces out, its
-   spine (the hinge, at its left) less round. A half's inner screen is not
-   seen from behind. Its rim, as every device's, is footage.js's. */
-.phone.fold { --corner: 11; --glass: 7; --thick: 7.5; }
+   flat, one screen across both; partly open, both are turned a little;
+   shut, the left one lies over the right one, turned about the hinge, and
+   the outer screen on its back faces out, its spine (the hinge, at its
+   left) less round. A half's inner screen is not seen from behind. Its rim,
+   as every device's, is footage.js's. It is seen from as far as it is wide
+   as it stands (--uw): open, as from twice as far as shut, so that an open
+   phone, twice as wide, shows no more of its sides than a shut one, and
+   the half that swings toward the camera does not loom. */
+.phone.fold { --corner: 16; --glass: 12.5; --thick: 7.5; perspective: calc(var(--uw, var(--wide, 30vmin)) * 10.4); }
 .phone.fold .fold-half { position: absolute; top: 0; bottom: 0; width: calc(var(--hw, 50%) * var(--fine, 1)); transform-style: preserve-3d; }
 .phone.fold .fold-right { right: 0; transform-origin: 0 50% 0; transform: rotateY(calc(var(--swing-r, 0deg) * -1)); }
 .phone.fold .fold-left { right: calc(var(--hw, 50%) * var(--fine, 1)); transform-origin: 100% 50% 0; transform: rotateY(var(--swing-l, 0deg)); }
 .phone.fold .fold-half > .phone-front { backface-visibility: hidden; }
 .fold-left > .phone-layer, .fold-left > .phone-front, .fold-left > .phone-front .phone-glass { border-radius: var(--round) 0 0 var(--round); }
 .fold-right > .phone-layer, .fold-right > .phone-front, .fold-right > .phone-front .phone-glass { border-radius: 0 var(--round) var(--round) 0; }
+/* Shut (--shut, 0 open, 1 shut), it is one body, as an iPhone Duo is: its
+   spine, the halves' corners at the hinge, is softened a little, as the
+   Duo's hinge is, and square while the halves meet, open; and the edges
+   where the halves' glass meets, in the middle of its side, lose their
+   shine (a layer's --glassward), so that its side is one side, bright at
+   its two faces alone. */
+.phone.fold .phone-large { --spine: calc(var(--round) * 0.15 * var(--shut, 0)); }
+.fold-left > .phone-layer, .fold-left > .phone-front, .fold-left > .phone-front .phone-glass { border-radius: var(--round) var(--spine) var(--spine) var(--round); }
+.fold-right > .phone-layer, .fold-right > .phone-front, .fold-right > .phone-front .phone-glass { border-radius: var(--spine) var(--round) var(--round) var(--spine); }
 /* A half's edge ring stops at the hinge: its front reaches past it, and is
-   cut off there. */
+   cut off there. Open, the two halves are one screen: each half's glass is
+   its part of one shine across both. */
 .fold-left > .phone-front { padding-right: calc(var(--k) * 2); right: calc(var(--k) * -2); clip-path: inset(0 calc(var(--k) * 2) 0 0); }
 .fold-right > .phone-front { padding-left: calc(var(--k) * 2); left: calc(var(--k) * -2); clip-path: inset(0 0 0 calc(var(--k) * 2)); }
-.fold-left > .phone-front .phone-glass { right: calc(var(--k) * 2); }
-.fold-right > .phone-front .phone-glass { left: calc(var(--k) * 2); }
-.fold-left > .phone-front canvas { border-radius: calc(var(--k) * var(--glass, 7)) 0 0 calc(var(--k) * var(--glass, 7)); }
-.fold-right > .phone-front canvas { border-radius: 0 calc(var(--k) * var(--glass, 7)) calc(var(--k) * var(--glass, 7)) 0; }
-.fold-half > .phone-front .phone-screen::after { content: ""; position: absolute; top: 0; bottom: 0; width: calc(var(--k) * 9); pointer-events: none; opacity: var(--crease, 0.55); }
-.fold-left > .phone-front .phone-screen::after { right: 0; background: linear-gradient(to left, rgba(0, 0, 0, 0.26), rgba(0, 0, 0, 0.05) 45%, rgba(0, 0, 0, 0)); }
-.fold-right > .phone-front .phone-screen::after { left: 0; background: linear-gradient(to right, rgba(0, 0, 0, 0.14), rgba(255, 255, 255, 0.07) 30%, rgba(255, 255, 255, 0)); }
+.fold-left > .phone-front .phone-glass, .fold-right > .phone-front .phone-glass { --shine-at: calc(0.5 + (var(--rest, 0deg) + var(--turn, 0deg)) / 1deg * 0.016); background-size: calc(var(--hw, 50%) * var(--fine, 1) * 4.4) 100%; }
+.fold-left > .phone-front .phone-glass { right: calc(var(--k) * 2); background-position: calc(var(--hw, 50%) * var(--fine, 1) * -2.4 * var(--shine-at)) 0; }
+.fold-right > .phone-front .phone-glass { left: calc(var(--k) * 2); background-position: calc(var(--hw, 50%) * var(--fine, 1) * (-2.4 * var(--shine-at) - 1)) 0; }
+.fold-half > .phone-front canvas { --spine-glass: max(0px, var(--spine) - var(--k) * 2); }
+.fold-left > .phone-front canvas { border-radius: calc(var(--k) * var(--glass, 7)) var(--spine-glass) var(--spine-glass) calc(var(--k) * var(--glass, 7)); }
+.fold-right > .phone-front canvas { border-radius: var(--spine-glass) calc(var(--k) * var(--glass, 7)) calc(var(--k) * var(--glass, 7)) var(--spine-glass); }
 /* The outer screen, on the back of the half that swings: behind it as the
    phone is open, facing out once that half is over the other. */
 .fold-back { position: absolute; inset: 0; transform-style: preserve-3d; transform: translateZ(calc(var(--deep) * -1 - 0.6px)) rotateY(180deg); }
-.fold-back > .phone-front { backface-visibility: hidden; border-radius: calc(var(--round) * 0.45) var(--round) var(--round) calc(var(--round) * 0.45); }
-.fold-back > .phone-front .phone-glass { border-radius: calc(var(--round) * 0.45) var(--round) var(--round) calc(var(--round) * 0.45); }
+.fold-back > .phone-front { backface-visibility: hidden; border-radius: calc(var(--round) * 0.15) var(--round) var(--round) calc(var(--round) * 0.15); }
+.fold-back > .phone-front .phone-glass { border-radius: calc(var(--round) * 0.15) var(--round) var(--round) calc(var(--round) * 0.15); }
 /* A half fits the screen that shows, and between the two as it folds: a
    picture fills its glass. */
 .phone.fold .phone-front canvas { object-fit: cover; }
