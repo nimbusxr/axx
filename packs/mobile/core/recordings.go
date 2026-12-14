@@ -780,8 +780,8 @@ const awaitFrames = 40
 // streamLag is how long after it took a frame a device's stream may send it: WebDriverAgent's
 // sends a folding iPhone's whole screen 0.2 to 0.3 seconds after (turned the way up the app is,
 // and encoded again). The frames that come that long after a step folded the phone were taken
-// as it switched screens, and are left out.
-const streamLag = 300 * time.Millisecond
+// as it switched screens, and are left out. A variable, for tests.
+var streamLag = 300 * time.Millisecond
 
 // pauseFold leaves the device's frames out of the picture while a step folds its phone, or opens
 // it: what showed before stays. As the phone switches screens, neither shows the app (a folding
@@ -828,8 +828,9 @@ func (f *feed) resumeFold() {
 }
 
 // resumeWait is how long a step that folded a phone waits for the picture to take up the screen
-// that shows then, at most: a stream that sends nothing does not hold the run.
-const resumeWait = 2 * time.Second
+// that shows then, at most: a stream that sends nothing does not hold the run. A variable, for
+// tests.
+var resumeWait = 2 * time.Second
 
 // foldingScreen leaves the app's screen out of the picture while a step folds its phone
 // (pauseFold), and returns what takes it up again once the step is done (resumeFold).

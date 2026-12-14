@@ -474,6 +474,10 @@ func TestAFoldStepLeavesTheSwitchingScreensOut(t *testing.T) {
 		t.Errorf("as the step folds the phone, the picture shows a frame of %v, folded %v; want the outer screen's, closed", size, folds)
 	}
 	fold.Store("open")
+	// Times the test sets, as a slow machine takes its time between the frames.
+	lag, wait := streamLag, resumeWait
+	streamLag, resumeWait = time.Hour, time.Hour
+	t.Cleanup(func() { streamLag, resumeWait = lag, wait })
 	// The step ends once the picture has the screen that shows.
 	done := make(chan struct{})
 	go func() {
@@ -498,7 +502,10 @@ func TestAFoldStepLeavesTheSwitchingScreensOut(t *testing.T) {
 	if size, _ := shown(); size != image.Pt(540, 1212) {
 		t.Errorf("a frame the stream sent just after the step shows: %v", size)
 	}
-	time.Sleep(streamLag)
+	// The stream's lag over.
+	f.mu.Lock()
+	f.resumed = time.Now().Add(-2 * time.Hour)
+	f.mu.Unlock()
 	f.add(outer)
 	if size, _ := shown(); size != image.Pt(540, 1212) {
 		t.Errorf("after the step, the picture shows a frame of %v before the inner screen's", size)
