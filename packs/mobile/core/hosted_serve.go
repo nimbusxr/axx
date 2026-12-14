@@ -120,6 +120,14 @@ func (h *hostSide) ops() map[string]hostwire.Handler {
 			}
 			return [2]float64{}, nil
 		}),
+		// How round its screen's corners are, for what watches the run's screens (a demo draws
+		// the screen by them): a device that does not say has none.
+		"screenCorners": deviceOp(h, func(ctx context.Context, d *served, _ appRef) (any, error) {
+			if c, ok := d.Device.(Cornered); ok {
+				return c.ScreenCorners(ctx)
+			}
+			return [4]float64{}, nil
+		}),
 		// One of the three ways a folding phone is left, by name: nothing else of the run's.
 		"foldTo": deviceOp(h, func(ctx context.Context, d *served, p textParams) (any, error) {
 			f, ok := d.Device.(Folder)

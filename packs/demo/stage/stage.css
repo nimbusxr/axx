@@ -262,8 +262,8 @@ html, body { margin: 0; height: 100%; background: var(--background); color: var(
 .fold-left > .phone-front .phone-glass { right: calc(var(--k) * 2); background-position: calc(var(--hw, 50%) * var(--fine, 1) * -2.4 * var(--shine-at)) 0; }
 .fold-right > .phone-front .phone-glass { left: calc(var(--k) * 2); background-position: calc(var(--hw, 50%) * var(--fine, 1) * (-2.4 * var(--shine-at) - 1)) 0; }
 .fold-half > .phone-front canvas { --spine-glass: max(0px, var(--spine) - var(--k) * 2); }
-.fold-left > .phone-front canvas { border-radius: calc(var(--k) * var(--glass, 7)) var(--spine-glass) var(--spine-glass) calc(var(--k) * var(--glass, 7)); }
-.fold-right > .phone-front canvas { border-radius: var(--spine-glass) calc(var(--k) * var(--glass, 7)) calc(var(--k) * var(--glass, 7)) var(--spine-glass); }
+.fold-left > .phone-front canvas { border-radius: calc(var(--k) * var(--glass, 7) * var(--screen-ul, 1)) var(--spine-glass) var(--spine-glass) calc(var(--k) * var(--glass, 7) * var(--screen-ll, 1)); }
+.fold-right > .phone-front canvas { border-radius: var(--spine-glass) calc(var(--k) * var(--glass, 7) * var(--screen-ur, 1)) calc(var(--k) * var(--glass, 7) * var(--screen-lr, 1)) var(--spine-glass); }
 /* The outer screen, on the back of the half that swings: behind it as the
    phone is open, facing out once that half is over the other. */
 .fold-back { position: absolute; inset: 0; transform-style: preserve-3d; transform: translateZ(calc(var(--deep) * -1 - 0.6px)) rotateY(180deg); }
@@ -273,7 +273,12 @@ html, body { margin: 0; height: 100%; background: var(--background); color: var(
    picture fills its glass. */
 .phone.fold .phone-front canvas { object-fit: cover; }
 .phone-front { position: absolute; inset: 0; box-sizing: border-box; padding: calc(var(--u) * var(--rim, 4.2)); border-radius: var(--round); background: var(--phone); box-shadow: inset 0 0 0 calc(var(--k) * 0.5) color-mix(in srgb, var(--phone-shine) 55%, var(--phone-side)), inset 0 0 0 calc(var(--k) * 1.4) #050608; }
-.phone-front canvas { display: block; width: 100%; height: 100%; max-width: none; max-height: none; border: 0; border-radius: calc(var(--k) * var(--glass, 7.8)); box-shadow: none; }
+/* Each corner of a screen is as round, next to its roundest, as its device
+   says (--screen-ul, -ur, -lr and -ll: upper left, upper right, lower right
+   and lower left, as the device stands upright): an iPhone Duo's outer
+   screen is nearly square at its hinge. How round the roundest is is the
+   stage's own (--glass). */
+.phone-front canvas { display: block; width: 100%; height: 100%; max-width: none; max-height: none; border: 0; border-radius: calc(var(--k) * var(--glass, 7.8) * var(--screen-ul, 1)) calc(var(--k) * var(--glass, 7.8) * var(--screen-ur, 1)) calc(var(--k) * var(--glass, 7.8) * var(--screen-lr, 1)) calc(var(--k) * var(--glass, 7.8) * var(--screen-ll, 1)); box-shadow: none; }
 /* The picture after a turn over the one before it, as the device turns. */
 .phone-front canvas.next { position: absolute; left: 0; top: 0; }
 /* The hand that works a phone (footage.js): its forefinger's tip is where

@@ -365,22 +365,40 @@
 		return shot || first;
 	}
 
-	// sizeOf is how large device i's screen is in a shot, as the shot says, or
-	// as the nearest shot of the device folded alike says: a device's size is
-	// what it is, and the first pictures of a run may come before the device
-	// said it (it is asked as its screen first shows). Without that, its model
-	// would change as the size came.
-	function sizeOf(state, surface, i, shot) {
-		const ok = (z) => z && z[0] > 0 && z[1] > 0;
-		if (ok((shot.sizes || [])[i])) return shot.sizes[i];
+	// saidOf is what device i said of its screen in a shot (what: its sizes,
+	// how large it is, or its corners, how round), or what the nearest shot of
+	// the device folded alike says: a device's screen is what it is, and the
+	// first pictures of a run may come before the device said it (it is asked
+	// as its screen first shows). Without that, its model would change as
+	// what it said came.
+	function saidOf(state, surface, i, shot, what) {
+		const ok = (z) => !!z && Math.max(...z) > 0;
+		if (!shot) return null;
+		if (ok((shot[what] || [])[i])) return shot[what][i];
 		const shut = (poseIn(shot, i) || {}).fold === 'closed';
 		let best = null, gap = Infinity;
 		for (const s of state.take.footage || []) {
-			const z = (s.sizes || [])[i], pose = poseIn(s, i);
+			const z = (s[what] || [])[i], pose = poseIn(s, i);
 			if (s.surface !== surface || !ok(z) || !pose || (pose.fold === 'closed') !== shut) continue;
 			if (Math.abs(s.at - shot.at) < gap) [best, gap] = [z, Math.abs(s.at - shot.at)];
 		}
 		return best;
+	}
+	// sizeOf is how large device i's screen is in a shot, in metres.
+	function sizeOf(state, surface, i, shot) {
+		return saidOf(state, surface, i, shot, 'sizes');
+	}
+	// rounds gives a screen's glass its corners: each as round, next to the
+	// roundest, as device i says of the screen in a shot (upper left, upper
+	// right, lower right, lower left, as the device stands upright). A device
+	// that does not say is as round at every corner.
+	function rounds(front, state, surface, i, shot) {
+		if (!front) return;
+		const said = saidOf(state, surface, i, shot, 'corners');
+		const most = said ? Math.max(...said) : 0;
+		['ul', 'ur', 'lr', 'll'].forEach((corner, j) => {
+			front.style.setProperty('--screen-' + corner, (most > 0 ? said[j] / most : 1).toFixed(3));
+		});
 	}
 
 	// drawTurned paints a part of a picture on a canvas upright, or a quarter
@@ -525,6 +543,11 @@
 				const back = body.querySelector('.fold-back .phone-screen');
 				if (l.turn && l.turn.through >= 0) show(back, screen(l.turn.before), screen(l.turn.after), l.turn.through);
 				else if (oshot) show(back, screen(oshot));
+				// Each screen's corners as its device says: the outer one's
+				// nearly square at the hinge, as an iPhone Duo's is.
+				rounds(body.querySelector('.fold-back > .phone-front'), state, surface, i, oshot);
+				rounds(body.querySelector('.fold-left > .phone-front'), state, surface, i, ishot);
+				rounds(body.querySelector('.fold-right > .phone-front'), state, surface, i, ishot);
 				// The hand on the screen that shows, while the phone is still.
 				const marks = body.querySelectorAll('.hand');
 				marks.forEach((mark) => (mark.hidden = true));
@@ -546,6 +569,7 @@
 			} else {
 				const screen = body.querySelector('.phone-screen');
 				show(screen, l.now, l.next, l.through);
+				rounds(body.querySelector('.phone-front'), state, surface, i, l.now.shot);
 				const mark = body.querySelector('.hand');
 				down = l.moving ? null : touch(mark, finger, part, l.now.turned);
 				if (l.moving) mark.hidden = true;

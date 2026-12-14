@@ -1439,6 +1439,83 @@ func TestAFoldingPhoneIsDrawnAsItIsFolded(t *testing.T) {
 	}
 }
 
+// Each corner of a screen is as round, next to its roundest, as its device
+// says: an iPhone Duo's outer screen, shut, nearly square at its hinge (8
+// points there, 59 at its free side), from the first picture of it, before the
+// device said; its inner one, open, as round at every corner. A device that
+// does not say has its screen as round at every corner.
+func TestAScreensCornersAreAsItsDeviceSays(t *testing.T) {
+	footage := t.TempDir()
+	m := func(points float64) float64 { return points * 3 / 460 * 0.0254 }
+	outer, inner := [4]float64{m(8), m(59), m(59), m(8)}, [4]float64{m(55), m(55), m(55), m(55)}
+	devices := []struct {
+		name, surface string
+		w, h          int
+		fold          string
+		corners       [4]float64
+	}{{"shut", "foldable", 1398, 2034, "closed", outer}, {"open", "foldable", 2853, 2007, "open", inner}, {"phone", "phone", 1179, 2556, "", [4]float64{}}}
+	take := &Take{Version: TakeVersion, Feature: "f.demo.feature", Scenario: "s", Line: 2, Passed: true}
+	tl := &Timeline{Look: LookFlat, Subtitles: []Subtitle{}, Beats: []float64{}, Camera: []Move{}}
+	for i, d := range devices {
+		from := float64(4 * i)
+		file := filepath.Base(drawnScreenOf(t, footage, d.name, d.w, d.h))
+		var folds []string
+		var corners [][4]float64
+		if d.fold != "" {
+			folds = []string{d.fold}
+		}
+		if d.corners != [4]float64{} {
+			corners = [][4]float64{d.corners}
+		}
+		take.Steps = append(take.Steps, TakeStep{Keyword: "When", Text: `the "PX-1" list item is tapped in the courier app`, Line: 4 + i, Pack: "mobile-ios", Status: "passed", Start: from, End: from + 4, Surface: d.surface})
+		// The first picture of each comes before its device said its corners.
+		take.Footage = append(take.Footage,
+			Shot{Surface: d.surface, File: file, At: from, Folds: folds},
+			Shot{Surface: d.surface, File: file, At: from + 2, Folds: folds, Corners: corners})
+		tl.Segments = append(tl.Segments, Segment{Kind: "step", Step: i, From: from, To: from + 4, Start: from, End: from + 4, Show: []string{d.surface}})
+	}
+	tl.Duration = float64(4 * len(devices))
+	s, err := openStudio(context.Background(), t.TempDir(), Settings{footage: footage}, &Staged{Take: take, Timeline: tl})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.close()
+	// The radii of a screen's glass, upper left, upper right, lower right and
+	// lower left, in the page's pixels, at a moment.
+	radii := func(at float64, surface, screen string) [4]float64 {
+		t.Helper()
+		if _, err := s.seek(time.Duration(at * float64(time.Second))); err != nil {
+			t.Fatal(err)
+		}
+		got, err := s.page.Evaluate(`([surface, screen]) => {
+			const c = getComputedStyle(document.querySelector('.surface-' + surface + ' .phone ' + screen + ' canvas'));
+			return JSON.stringify([c.borderTopLeftRadius, c.borderTopRightRadius, c.borderBottomRightRadius, c.borderBottomLeftRadius].map(parseFloat));
+		}`, []string{surface, screen})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var r [4]float64
+		if err := json.Unmarshal([]byte(got.(string)), &r); err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	near := func(a, b float64) bool { return math.Abs(a-b) <= 0.02*math.Max(a, b)+0.05 }
+	for _, at := range []float64{0.5, 2.5} {
+		r := radii(at, "foldable", ".fold-back > .phone-front")
+		if r[1] <= 0 || !near(r[0], r[1]*8/59) || !near(r[3], r[2]*8/59) || !near(r[1], r[2]) {
+			t.Errorf("shut, at %.1fs: the outer screen's corners are %v; want them at its hinge 8/59 of those at its free side", at, r)
+		}
+	}
+	l, r := radii(6.5, "foldable", ".fold-left > .phone-front"), radii(6.5, "foldable", ".fold-right > .phone-front")
+	if l[0] <= 0 || !near(l[0], l[3]) || !near(l[0], r[1]) || !near(r[1], r[2]) {
+		t.Errorf("open: the inner screen's corners are %v and %v; want its four outer ones alike", l, r)
+	}
+	if p := radii(10.5, "phone", ".phone-front"); p[0] <= 0 || !near(p[0], p[1]) || !near(p[1], p[2]) || !near(p[2], p[3]) {
+		t.Errorf("a phone that does not say: its screen's corners are %v; want them alike", p)
+	}
+}
+
 // A phone and a tablet are each drawn in their own surface, as the run's
 // device said what it is, upright or on its side as the picture is. A device
 // on its side is the device upright turned a quarter to its right, as large

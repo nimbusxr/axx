@@ -572,6 +572,13 @@ func (d *hostedDevice) ScreenSize(ctx context.Context) ([2]float64, error) {
 	return size, err
 }
 
+// ScreenCorners is how round the corners of the host's device's screen are, in metres.
+func (d *hostedDevice) ScreenCorners(ctx context.Context) ([4]float64, error) {
+	var corners [4]float64
+	err := d.call(ctx, "screenCorners", nil, &corners)
+	return corners, err
+}
+
 // FoldTo folds the host's device, or opens it.
 func (d *hostedDevice) FoldTo(ctx context.Context, fold string) error {
 	return d.call(ctx, "foldTo", textParams{appRef: d.ref, Text: fold}, nil)
