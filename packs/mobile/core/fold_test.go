@@ -46,5 +46,5 @@ func TestAStepFoldsThePhone(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.OK("the courier app is launched")
-	_ = h.Fails("the courier app's phone is folded", "the courier app's phone cannot be folded: axx folds the phone of an Android emulator of a folding phone")
+	_ = h.Fails("the courier app's phone is folded", "the courier app's phone cannot be folded: axx folds the phone of an iOS Simulator of a folding iPhone or an Android emulator of a folding phone")
 }

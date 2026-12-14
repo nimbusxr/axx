@@ -384,9 +384,11 @@ When the courier app's phone is half folded
 - `unfolded` opens it flat: the app goes on on its inner screen.
 - `half folded` leaves it partly open, as it stands on a table.
 
-A phone that is shut locks. The step unlocks it, so the app is in front again when the step ends, where it was. Before the app is launched, the step folds the phone the app then starts on. Each scenario starts with the phone as the run found it, whatever the scenario before left.
+An Android phone that is shut locks. The step unlocks it, so the app is in front again when the step ends, where it was. Before the app is launched, the step folds the phone the app then starts on. Each scenario starts with the phone as the run found it, whatever the scenario before left.
 
-The step works on an Android emulator of a folding phone: a device (AVD) made of a folding phone's profile, the Pixel 9 Pro Fold's say, with the system image your other devices have:
+The step works on an iOS Simulator of the iPhone Duo, the folding iPhone Xcode has (`"device": "iPhone Duo"`). A simulator starts shut, and Apple gives no command that opens it: Device Hub, in Xcode, sends it a hinge sensor's angle. axx moves the hinge from inside the simulator instead, with SpringBoard's own tool for it, and iOS shows the app on the screen that goes with it, as Device Hub does. The step ends when iOS says the phone is folded as the step said, and the app is laid out on that screen. A video shows the phone as it was while the step folds it, as neither screen shows the app while the phone switches them, and then the screen that shows it. The phone's videos, screenshots and traces show the screen that is on, the inner one while it is open or partly open, also when you fold it in Device Hub during the run.
+
+It also works on an Android emulator of a folding phone: a device (AVD) made of a folding phone's profile, the Pixel 9 Pro Fold's say, with the system image your other devices have:
 
 ```sh
 avdmanager create avd --name parcels-fold --device pixel_9_pro_fold --package "system-images;android-37.0;google_apis;arm64-v8a"
@@ -395,7 +397,7 @@ avdmanager create avd --name parcels-fold --device pixel_9_pro_fold --package "s
 axx moves the emulator's hinge, and the phone's own state service says when it is folded as the step said. On any other phone the step fails and says why:
 
 - **An emulator of a phone that does not fold** has no hinge to move.
-- **The iOS Simulator** gives a run no way to fold its folding iPhone: only its own Device menu does. Fold it there before the run, and the scenarios run on it as it is. Its videos, screenshots and traces show the screen that is on, the inner one while the phone is open or partly open, also when you fold it during the run.
+- **A simulator of an iPhone that does not fold** has no hinge to move.
 - **A phone in the hand** is folded by hand.
 
 On its outer screen, a folding iPhone shows an app's back button floating over the page. iOS 27 then tells Apple's test framework that nothing of the page behind that button is visible, so a step would find no text, field or button there. It also gives the floating back button no label, so no step could name it. On the simulators it boots, axx corrects both answers inside the app: the page reads as on any iPhone, and the back button is labelled as an iPhone's is, with the title of the page it goes back to (`the "Today's deliveries" button is tapped in the courier app`). A folding iPhone on a device farm has only iOS's own answers.

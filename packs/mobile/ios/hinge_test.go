@@ -6,7 +6,9 @@ import (
 	"path/filepath"
 	"runtime"
 	"strconv"
+	"strings"
 	"testing"
+	"time"
 )
 
 // How a folding iPhone is folded is what the SpringBoard that runs now said (library/hinge.m):
@@ -39,6 +41,16 @@ func TestAFoldingIPhoneIsFoldedAsItsSpringBoardSays(t *testing.T) {
 			t.Errorf("%s: folded %q, want %q", udid, got, want)
 		}
 	}
+	// With the screen SpringBoard has on, where it says (its library since it does).
+	if err := os.WriteFile(filepath.Join(springboardStatuses(), "ON.hinge"), []byte(strconv.Itoa(os.Getpid())+" open 3\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if fold, screen := hingeAndScreen("ON"); fold != "open" || screen != 3 {
+		t.Errorf("SpringBoard said open on screen 3: %q on %d", fold, screen)
+	}
+	if fold, screen := hingeAndScreen("OPEN"); fold != "open" || screen != 0 {
+		t.Errorf("SpringBoard said open, and no screen: %q on %d", fold, screen)
+	}
 	// One that has not said is waited for, and then says why.
 	wait := hingeWait
 	hingeWait = 0
@@ -56,11 +68,59 @@ func TestAFoldingIPhoneIsFoldedAsItsSpringBoardSays(t *testing.T) {
 func TestTheScreenThatShowsIsTheOuterOneOnlyWhileThePhoneIsShut(t *testing.T) {
 	duo := []wdaScreen{{DisplayID: 1, IsMain: true}, {DisplayID: 3}}
 	for fold, want := range map[string]int64{"closed": 1, "half": 3, "open": 3} {
-		if got, err := screenFor(duo, fold); err != nil || got != want {
-			t.Errorf("%s: screen %d (%v), want %d", fold, got, err, want)
+		if got, err := screenFor(duo, fold); err != nil || got.DisplayID != want {
+			t.Errorf("%s: screen %d (%v), want %d", fold, got.DisplayID, err, want)
 		}
 	}
 	if _, err := screenFor([]wdaScreen{{DisplayID: 1, IsMain: true}}, "open"); err == nil {
 		t.Error("a phone with one screen gave a screen to show open")
+	}
+}
+
+// axx asks the simulator's SpringBoard to move the hinge (library/hinge.m): a request file and a
+// notification, and SpringBoard's answer. The fold step returns once the phone says it is folded
+// as asked, and says why when SpringBoard cannot move the hinge or does not answer.
+func TestAFoldingIPhonesHingeIsMovedBySpringBoard(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("iOS simulators run on macOS only")
+	}
+	t.Setenv("HOME", t.TempDir())
+	if err := os.MkdirAll(springboardStatuses(), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// xcrun simctl spawn UDID notifyutil -p NAME, answered as SpringBoard does.
+	tools := t.TempDir()
+	script := `#!/bin/sh
+dir="$AXX_TEST_STATUS"; udid="$3"
+read nonce fold < "$dir/$udid.fold"
+case "$AXX_TEST_SPRINGBOARD" in
+moves) printf '%s ok\n' "$nonce" > "$dir/$udid.fold-done"; printf '%s %s\n' "$AXX_TEST_PID" "$fold" > "$dir/$udid.hinge" ;;
+refuses) printf '%s this iOS has no hinge tool\n' "$nonce" > "$dir/$udid.fold-done" ;;
+esac
+`
+	if err := os.WriteFile(filepath.Join(tools, "xcrun"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", tools+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("AXX_TEST_STATUS", springboardStatuses())
+	t.Setenv("AXX_TEST_PID", strconv.Itoa(os.Getpid()))
+	wait := foldWait
+	foldWait = 500 * time.Millisecond
+	t.Cleanup(func() { foldWait = wait })
+	d := &device{udid: "DUO", name: "iPhone Duo"}
+
+	t.Setenv("AXX_TEST_SPRINGBOARD", "moves")
+	for _, fold := range []string{"open", "half", "closed"} {
+		if err := d.moveHinge(t.Context(), fold); err != nil || hingeOf("DUO") != fold {
+			t.Errorf("moved to %s: the phone says %q (%v)", fold, hingeOf("DUO"), err)
+		}
+	}
+	t.Setenv("AXX_TEST_SPRINGBOARD", "refuses")
+	if err := d.moveHinge(t.Context(), "open"); err == nil || !strings.Contains(err.Error(), "this iOS has no hinge tool") {
+		t.Errorf("a SpringBoard that cannot move the hinge: %v", err)
+	}
+	t.Setenv("AXX_TEST_SPRINGBOARD", "silent")
+	if err := d.moveHinge(t.Context(), "open"); err == nil || !strings.Contains(err.Error(), "did not move the phone's hinge") {
+		t.Errorf("a SpringBoard that does not answer: %v", err)
 	}
 }

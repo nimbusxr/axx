@@ -8774,7 +8774,7 @@
           "id": "mobile-core.phone-fold",
           "expr": "the {word} app's phone is {fold}",
           "keyword": "When",
-          "doc": "Fold the app's folding phone, or open it, as the person holding it does: `folded` shuts it, and the app goes on on its outer screen; `unfolded` opens it flat, and the app goes on on its inner screen; `half folded` leaves it partly open, as it stands on a table. A phone that is shut locks: the step unlocks it, so the app is in front again when it ends. Before the app is launched, it is the phone the app then starts on. The phone is as it was again for the next scenario. On an Android emulator of a folding phone (an AVD of one, the Pixel Fold's say): the iOS Simulator gives a run no way to fold its folding iPhone, and a phone in the hand is folded by hand.",
+          "doc": "Fold the app's folding phone, or open it, as the person holding it does: `folded` shuts it, and the app goes on on its outer screen; `unfolded` opens it flat, and the app goes on on its inner screen; `half folded` leaves it partly open, as it stands on a table. An Android phone that is shut locks: the step unlocks it, so the app is in front again when it ends. Before the app is launched, it is the phone the app then starts on. The phone is as it was again for the next scenario. On an iOS Simulator of a folding iPhone (the iPhone Duo's) and an Android emulator of a folding phone (an AVD of one, the Pixel Fold's say): a phone in the hand is folded by hand.",
           "examples": [
             "When the courier app's phone is folded",
             "When the courier app's phone is unfolded",

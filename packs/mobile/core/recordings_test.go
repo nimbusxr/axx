@@ -325,16 +325,23 @@ func TestAFoldingPhoneSaysHowItIsFolded(t *testing.T) {
 	// The app's window, in points: on the outer screen of an iPhone Duo, then on its inner one.
 	window := atomic.Value{}
 	window.Store(appium.Rect{Width: 466, Height: 678})
+	// While gate is set, the phone has not answered yet.
+	var gate atomic.Value
+	gate.Store(make(chan struct{}))
+	close(gate.Load().(chan struct{}))
 	f := &feed{ctx: context.Background(), folds: func(context.Context) (string, error) {
 		asked.Add(1)
+		<-gate.Load().(chan struct{})
 		return fold.Load().(string), nil
 	}, windowOf: func(context.Context) (appium.Rect, error) { return window.Load().(appium.Rect), nil }}
 	rs := scenarioRecordings.Of(sc)
 	rs.feeds["courier"] = f
-	said := func(want string) recording.About {
+	// The stream goes on sending frame, and the screen says it is folded as wanted.
+	said := func(frame []byte, want string) recording.About {
 		t.Helper()
 		var a recording.About
 		for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
+			f.add(frame)
 			if a = rs.about(sc, ""); len(a.Folds) == 1 && a.Folds[0] == want {
 				return a
 			}
@@ -342,18 +349,30 @@ func TestAFoldingPhoneSaysHowItIsFolded(t *testing.T) {
 		t.Fatalf("the screen says it is folded %v, want %q", a.Folds, want)
 		return a
 	}
-	f.add(testJPEG(t, 540, 1212, color.RGBA{250, 250, 250, 255}))
-	said("closed")
+	shut := testJPEG(t, 540, 1212, color.RGBA{250, 250, 250, 255})
+	said(shut, "closed")
 	// The same screen again asks nothing.
 	f.add(testJPEG(t, 540, 1212, color.RGBA{20, 20, 20, 255}))
 	if n := asked.Load(); n != 1 {
 		t.Errorf("the phone was asked %d times for a screen of one shape, want once", n)
 	}
-	// Opened: its inner screen, of another shape, where the app's window is now.
+	// Opened: its inner screen, of another shape, where the app's window is now. Its frames show
+	// once the phone said how it is folded: until then, the outer screen's frame, shut.
 	fold.Store("open")
 	window.Store(appium.Rect{Width: 669, Height: 951})
-	f.add(testJPEG(t, 1004, 1427, color.RGBA{250, 250, 250, 255}))
-	said("open")
+	inner := testJPEG(t, 1004, 1427, color.RGBA{250, 250, 250, 255})
+	open := make(chan struct{})
+	gate.Store(open)
+	f.add(inner)
+	f.add(inner)
+	f.mu.Lock()
+	still := f.frame.Bounds().Size()
+	f.mu.Unlock()
+	if a := rs.about(sc, ""); len(a.Folds) != 1 || a.Folds[0] != "closed" || still != image.Pt(540, 1212) {
+		t.Errorf("before the phone said it is open, the screen shows a frame of %v, folded %v; want the outer screen's, closed", still, a.Folds)
+	}
+	close(open)
+	said(inner, "open")
 	f.mu.Lock()
 	w := f.window
 	f.mu.Unlock()
@@ -367,7 +386,7 @@ func TestAFoldingPhoneSaysHowItIsFolded(t *testing.T) {
 	ctx, stop := context.WithCancel(t.Context())
 	go f.followFold(ctx)
 	fold.Store("half")
-	said("half")
+	said(inner, "half")
 	stop()
 
 	// A phone that does not fold says nothing.
@@ -417,5 +436,85 @@ func TestEachKindOfDeviceIsAScreenOfItsOwn(t *testing.T) {
 	}
 	if got := recording.ActedOn(sc); got != "" {
 		t.Errorf("the next step acted on %q before it said so", got)
+	}
+}
+
+// While a step folds a phone, or opens it, the picture keeps the phone as it was: as a folding
+// phone switches screens, neither shows the app. Once the step is done, the picture takes up the
+// screen that shows it, from its first frame, the frames of the screen before left out.
+func TestAFoldStepLeavesTheSwitchingScreensOut(t *testing.T) {
+	sc := core.NewScenario(t.Context(), core.ScenarioInfo{}, core.NewSuite(core.SuiteOptions{}), nil)
+	scenarioPhones.Of(sc).add("courier")
+	fold := atomic.Value{}
+	fold.Store("closed")
+	f := &feed{ctx: context.Background(), folds: func(context.Context) (string, error) { return fold.Load().(string), nil }}
+	rs := scenarioRecordings.Of(sc)
+	rs.feeds["courier"] = f
+	shown := func() (image.Point, []string) {
+		f.mu.Lock()
+		var size image.Point
+		if f.frame != nil {
+			size = f.frame.Bounds().Size()
+		}
+		f.mu.Unlock()
+		return size, rs.about(sc, "").Folds
+	}
+	outer := testJPEG(t, 540, 1212, color.RGBA{250, 250, 250, 255})
+	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
+		f.add(outer)
+		if _, folds := shown(); len(folds) == 1 && folds[0] == "closed" {
+			break
+		}
+	}
+	resume := foldingScreen(sc, "courier")
+	// The outer screen going dark, turned with the app; the inner one lighting with the home screen.
+	f.add(testJPEG(t, 1212, 540, color.RGBA{0, 0, 0, 255}))
+	f.add(testJPEG(t, 1004, 1427, color.RGBA{0, 0, 0, 255}))
+	if size, folds := shown(); size != image.Pt(540, 1212) || len(folds) != 1 || folds[0] != "closed" {
+		t.Errorf("as the step folds the phone, the picture shows a frame of %v, folded %v; want the outer screen's, closed", size, folds)
+	}
+	fold.Store("open")
+	// The step ends once the picture has the screen that shows.
+	done := make(chan struct{})
+	go func() {
+		resume()
+		close(done)
+	}()
+	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(time.Millisecond) {
+		f.mu.Lock()
+		awaiting := f.awaiting
+		f.mu.Unlock()
+		if awaiting {
+			break
+		}
+	}
+	// Until the first frame taken up, the phone shows as it was; the frames the stream sends just
+	// after the step, and those of the outer screen, are left out; the inner screen's shows.
+	if size, folds := shown(); size != image.Pt(540, 1212) || len(folds) != 1 || folds[0] != "closed" {
+		t.Errorf("as the step is done, the picture shows a frame of %v, folded %v; want the outer screen's, closed", size, folds)
+	}
+	inner := testJPEG(t, 1004, 1427, color.RGBA{250, 250, 250, 255})
+	f.add(inner)
+	if size, _ := shown(); size != image.Pt(540, 1212) {
+		t.Errorf("a frame the stream sent just after the step shows: %v", size)
+	}
+	time.Sleep(streamLag)
+	f.add(outer)
+	if size, _ := shown(); size != image.Pt(540, 1212) {
+		t.Errorf("after the step, the picture shows a frame of %v before the inner screen's", size)
+	}
+	select {
+	case <-done:
+		t.Error("the step ended before the picture had the screen that shows")
+	default:
+	}
+	f.add(inner)
+	if size, folds := shown(); size != image.Pt(1004, 1427) || len(folds) != 1 || folds[0] != "open" {
+		t.Errorf("after the step, the picture shows a frame of %v, folded %v; want the inner screen's, open", size, folds)
+	}
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Error("the step did not end once the picture had the screen that shows")
 	}
 }

@@ -228,8 +228,9 @@ func (rs *recordings) about(sc *core.Scenario, kind string) recording.About {
 			continue
 		}
 		f.mu.Lock()
-		img, fold, size := f.frame, f.fold, f.size
+		l := f.lookedAt()
 		f.mu.Unlock()
+		img, fold, size := l.img, l.fold, l.size
 		if img == nil {
 			continue
 		}
@@ -571,11 +572,55 @@ type feed struct {
 	fold     string
 	shape    image.Point
 	windowOf func(context.Context) (appium.Rect, error)
+	// held is the latest frame of a folding phone's screen of another shape, which shows once
+	// the phone said how it is folded now (holding until then).
+	held    heldFrame
+	holding bool
+	// paused is whether a step folds the phone, or opens it, now (pauseFold): its frames are
+	// left out. awaiting is whether the screen is taken up again once the step is done
+	// (resumeFold), from the first frame of a shape other than notShape, where it is not zero:
+	// the screen it showed before the step, until the frames of the other come (stale, for
+	// at most awaitFrames).
+	paused   bool
+	awaiting bool
+	notShape image.Point
+	stale    int
+	// resumed is when the step that folded the phone was done, and awaitFold how the phone
+	// said it is folded then, which holds from the first frame taken up.
+	resumed   time.Time
+	awaitFold string
+	// watched is the frame what watches the scenario's screens was last shown (draw, without
+	// the touches), with how the device was folded and how large its screen was then: what it is
+	// told of its picture (about) is of that frame, whatever came since.
+	watched looked
 	// measures asks the device how large its screen is (nil: it does not say, or nothing
 	// watches the scenario), and size is what it said last, asked as fold is.
 	measures func(context.Context) ([2]float64, error)
 	size     [2]float64
 	ctx      context.Context
+}
+
+// looked is a frame, with how the device was folded and how large its screen was as it showed.
+type looked struct {
+	img  image.Image
+	fold string
+	size [2]float64
+}
+
+// lookedAt is the frame what watches the scenario's screens was last shown, or the feed's own
+// before it was shown one; f.mu is held.
+func (f *feed) lookedAt() looked {
+	if f.watched.img != nil {
+		return f.watched
+	}
+	return looked{f.frame, f.fold, f.size}
+}
+
+// heldFrame is a frame of the stream, as feed keeps one: decoded, as it came, and when.
+type heldFrame struct {
+	img  image.Image
+	jpeg []byte
+	at   time.Time
 }
 
 // watch starts reading a device's screen stream, and hears of its
@@ -616,8 +661,9 @@ func watch(sc *core.Scenario, d Device, url string, watched bool) *feed {
 // scenario's screens; a variable, for tests.
 var foldEvery = time.Second
 
-// followFold asks the device each foldEvery how it is folded, until the feed stops, and how
-// large its screen is and where the app's window is when that changed.
+// followFold asks the device each foldEvery how it is folded, until the feed stops. Between
+// partly open and open, a folding phone shows the same screen, and what it says holds at once; to
+// or from shut, it shows its other screen, whose first frame brings what it says (add).
 func (f *feed) followFold(ctx context.Context) {
 	t := time.NewTicker(foldEvery)
 	defer t.Stop()
@@ -631,11 +677,10 @@ func (f *feed) followFold(ctx context.Context) {
 		fold, err := f.folds(ask)
 		cancel()
 		f.mu.Lock()
-		changed := err == nil && fold != f.fold
-		f.mu.Unlock()
-		if changed {
-			f.readPose()
+		if err == nil && fold != f.fold && fold != "closed" && f.fold != "closed" && f.fold != "" {
+			f.fold = fold
 		}
+		f.mu.Unlock()
 	}
 }
 
@@ -685,35 +730,149 @@ func (f *feed) add(b []byte) {
 		return
 	}
 	f.mu.Lock()
-	f.frame, f.jpeg, f.at = img, b, time.Now()
 	f.frames++
+	size := img.Bounds().Size()
+	if f.paused {
+		f.mu.Unlock()
+		return
+	}
+	if f.awaiting {
+		if time.Since(f.resumed) < streamLag || size == f.notShape && f.stale < awaitFrames {
+			f.stale++
+			f.mu.Unlock()
+			return
+		}
+		f.awaiting = false
+		f.held, f.holding = heldFrame{}, false
+		f.fold = f.awaitFold
+		f.frame, f.jpeg, f.at = img, b, time.Now()
+		ask := size != f.shape
+		f.shape = size
+		f.mu.Unlock()
+		if ask {
+			go f.readPose()
+		}
+		return
+	}
 	// A screen of another shape: the device is asked how it is folded, how large
 	// its screen is, and where the app's window is.
-	size := img.Bounds().Size()
 	ask := size != f.shape && (f.folds != nil || f.measures != nil || f.windowOf != nil)
 	f.shape = size
+	// A folding phone's screen of another shape is its other screen: the phone was
+	// opened or shut. Its frames show once the phone said how it is folded now, so
+	// that none shows it folded as it was (a folding iPhone's simulator streams the
+	// one screen of two that shows, which it switches as the hinge moves).
+	if f.folds != nil && (ask || f.holding) {
+		f.held, f.holding = heldFrame{img, b, time.Now()}, true
+	} else {
+		f.frame, f.jpeg, f.at = img, b, time.Now()
+	}
 	f.mu.Unlock()
 	if ask {
 		go f.readPose()
 	}
 }
 
-// readPose asks the device how it is folded and how large its screen is, as
-// far as it says, and where the app's window is, and keeps what it says.
+// awaitFrames is how many frames of the screen a folding phone showed before a step folded it a
+// feed leaves out at most, as it waits for the frames of the other.
+const awaitFrames = 40
+
+// streamLag is how long after it took a frame a device's stream may send it: WebDriverAgent's
+// sends a folding iPhone's whole screen 0.2 to 0.3 seconds after (turned the way up the app is,
+// and encoded again). The frames that come that long after a step folded the phone were taken
+// as it switched screens, and are left out.
+const streamLag = 300 * time.Millisecond
+
+// pauseFold leaves the device's frames out of the picture while a step folds its phone, or opens
+// it: what showed before stays. As the phone switches screens, neither shows the app (a folding
+// iPhone's simulator's outer screen goes dark and turns with the app, and its inner one lights
+// with the home screen before the app is on it; an Android phone that is shut shows its lock
+// screen until the step dismissed it).
+func (f *feed) pauseFold() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.paused = true
+}
+
+// resumeFold takes the device's screen up again once the step that folded it is done: from the
+// first frame of the screen that shows the app then, with how the phone is folded now. Folded to
+// or from shut, a folding phone shows its other screen (its outer one while it is shut), and the
+// frames of the one before, sent as the step ended, are left out.
+func (f *feed) resumeFold() {
+	ctx, cancel := context.WithTimeout(f.ctx, 10*time.Second)
+	defer cancel()
+	fold, err := f.folds(ctx)
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	before := f.fold
+	f.awaitFold = before
+	if err == nil {
+		f.awaitFold = fold
+	}
+	f.paused, f.awaiting, f.stale, f.notShape, f.resumed = false, true, 0, image.Point{}, time.Now()
+	if err == nil && (fold == "closed") != (before == "closed") {
+		f.notShape = f.shape
+	}
+	// The step ends once the picture has the screen that shows: what the step did is in the
+	// picture of the step, as the video has it.
+	f.mu.Unlock()
+	for deadline := time.Now().Add(resumeWait); time.Now().Before(deadline) && ctx.Err() == nil; time.Sleep(20 * time.Millisecond) {
+		f.mu.Lock()
+		taken := !f.awaiting
+		f.mu.Unlock()
+		if taken {
+			break
+		}
+	}
+	f.mu.Lock()
+}
+
+// resumeWait is how long a step that folded a phone waits for the picture to take up the screen
+// that shows then, at most: a stream that sends nothing does not hold the run.
+const resumeWait = 2 * time.Second
+
+// foldingScreen leaves the app's screen out of the picture while a step folds its phone
+// (pauseFold), and returns what takes it up again once the step is done (resumeFold).
+func foldingScreen(sc *core.Scenario, app string) func() {
+	rs, ok := scenarioRecordings.Peek(sc)
+	if !ok {
+		return func() {}
+	}
+	rs.mu.Lock()
+	f := rs.feeds[app]
+	rs.mu.Unlock()
+	if f == nil || f.folds == nil {
+		return func() {}
+	}
+	f.pauseFold()
+	return f.resumeFold
+}
+
+// readPose asks the device how it is folded, and keeps what it says with the
+// frame it held meanwhile: the two show together, as soon as the device said.
+// Then where the app's window is and how large its screen is, as far as it says.
 func (f *feed) readPose() {
 	ctx, cancel := context.WithTimeout(f.ctx, 10*time.Second)
 	defer cancel()
+	var fold string
+	var said bool
+	if f.folds != nil {
+		got, err := f.folds(ctx)
+		fold, said = got, err == nil
+	}
+	f.mu.Lock()
+	if said {
+		f.fold = fold
+	}
+	if f.holding {
+		f.frame, f.jpeg, f.at = f.held.img, f.held.jpeg, f.held.at
+		f.held, f.holding = heldFrame{}, false
+	}
+	f.mu.Unlock()
 	if f.windowOf != nil {
 		if w, err := f.windowOf(ctx); err == nil {
 			f.mu.Lock()
 			f.window = w
-			f.mu.Unlock()
-		}
-	}
-	if f.folds != nil {
-		if fold, err := f.folds(ctx); err == nil {
-			f.mu.Lock()
-			f.fold = fold
 			f.mu.Unlock()
 		}
 	}
@@ -743,7 +902,7 @@ func (f *feed) touch(t appium.Touch) {
 // touches there were: a finger that moves is as far as it has got.
 func (f *feed) finger(place image.Rectangle, now time.Time) (image.Point, time.Time, int) {
 	f.mu.Lock()
-	img, window, t, n := f.frame, f.window, f.last, f.touched
+	img, window, t, n := f.lookedAt().img, f.window, f.last, f.touched
 	f.mu.Unlock()
 	if img == nil || n == 0 || window.Width <= 0 || window.Height <= 0 {
 		return image.Point{}, time.Time{}, 0
@@ -808,6 +967,9 @@ func (f *feed) draw(dst *image.RGBA, place image.Rectangle, now time.Time, shown
 	f.mu.Lock()
 	img, window := f.frame, f.window
 	touches := append([]appium.Touch(nil), f.touches...)
+	if !shown {
+		f.watched = looked{f.frame, f.fold, f.size}
+	}
 	f.mu.Unlock()
 	if img == nil {
 		return false

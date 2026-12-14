@@ -340,6 +340,92 @@ func TestACourierReadsAParcelOnAFoldingIPhone(t *testing.T) {
 	}
 }
 
+// A courier's folding iPhone is folded, half folded and opened by the step, from the simulator
+// as it boots (shut): iOS says it is folded as the step said, the app goes on on the screen that
+// shows, which is what WebDriverAgent films (the inner one, its picture wider than tall, while the
+// phone is open), and the next scenario starts with the phone as the run found it.
+func TestACourierFoldsAFoldingIPhoneOnASimulator(t *testing.T) {
+	device := foldingSimulator(t)
+	courierapi.Start(t)
+	t.Setenv("COURIER_PIN", "4711")
+	h := harness(t)
+	warm(t, h, device)
+	register := func() {
+		h.OK("the courier ios app with the following properties:", [][]string{{"app", courierBuild(t)}, {"device", device}})
+	}
+	// How the phone is folded, and whether the screen WebDriverAgent shows is wider than tall.
+	folded := func() (string, bool) {
+		var fold string
+		var wide bool
+		if err := mobilecore.OnDevice(h.SC, "courier", func(ctx context.Context, d mobilecore.Device) error {
+			var err error
+			if fold, err = d.(mobilecore.Folding).Fold(ctx); err != nil {
+				return err
+			}
+			shot, err := d.Session().Screenshot(ctx)
+			if err != nil {
+				return err
+			}
+			c, _, err := image.DecodeConfig(bytes.NewReader(shot))
+			wide = c.Width > c.Height
+			return err
+		}); err != nil {
+			t.Fatalf("how the phone is folded: %v", err)
+		}
+		return fold, wide
+	}
+	register()
+	signIn(h)
+	h.OK(`the courier app's dialog is accepted`)
+	h.OK(`the courier app shows "Hello, Hanna Wolf"`)
+	found, _ := folded()
+	t.Logf("the run found the phone %q", found)
+	ways := []struct {
+		step, fold string
+		wide       bool
+	}{{"unfolded", "open", true}, {"half folded", "half", true}, {"folded", "closed", false}, {"unfolded", "open", true}}
+	for i, w := range ways {
+		h.OK(`the courier app's phone is ` + w.step)
+		if got, wide := folded(); got != w.fold || wide != w.wide {
+			t.Fatalf("after %q the phone says it is %q and shows a screen wider than tall %v, want %q and %v", w.step, got, wide, w.fold, w.wide)
+		}
+		// The app is in front, where it was, and steps work on the screen that shows.
+		if i == 0 {
+			h.OK(`the courier app shows "Hello, Hanna Wolf"`)
+			h.OK(`the "PX-MOB-9401" list item is tapped in the courier app`)
+		}
+		h.OK(`the courier app shows "PX-MOB-9401"`)
+		h.OK(`the "Measure parcel" button is shown in the courier app`)
+	}
+	// As it is already: nothing to do.
+	h.OK(`the courier app's phone is unfolded`)
+	if err := h.End("passed"); err != nil {
+		t.Fatal(err)
+	}
+
+	h.NewScenarioWithin(scenarioLimit)
+	register()
+	h.OK(`the courier app is launched`)
+	if got, _ := folded(); got != found {
+		t.Errorf("the next scenario starts with the phone %q; the run found it %q", got, found)
+	}
+	if err := h.End("passed"); err != nil {
+		t.Fatal(err)
+	}
+	// Before the app is launched in a scenario, too: the phone it starts on.
+	h.NewScenarioWithin(scenarioLimit)
+	register()
+	h.OK(`the courier app's phone is half folded`)
+	h.OK(`the courier app is launched`)
+	h.OK(`the courier app shows "Sign in"`)
+	if got, wide := folded(); got != "half" || !wide {
+		t.Errorf("the app was launched on a phone that says it is %q, its screen wider than tall %v; want half, and wide", got, wide)
+	}
+	if err := h.End("passed"); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // A courier delivers a parcel on a simulator, with every step of the packs;
 // the next scenario, on the same simulator, starts signed out (the first kept
 // its sign-in in the keychain, which outlives the app), and iOS asks again
