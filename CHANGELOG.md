@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.8.19](https://github.com/nimbusxr/axx/compare/v0.8.18...v0.8.19) (2026-12-14)
+
+
+### Features
+
+* **mobile-ios:** the fold steps fold and open the iOS Simulator's folding iPhone ([#521](https://github.com/nimbusxr/axx/issues/521)) ([254c813](https://github.com/nimbusxr/axx/commit/254c8137d10106dc37c5abb698e9a141b71187b9))
+
+
+### Bug Fixes
+
+* **demo:** a folding phone looks like the iPhone Duo, one body, and stands still as the diagram comes beside it ([#522](https://github.com/nimbusxr/axx/issues/522)) ([d7ef945](https://github.com/nimbusxr/axx/commit/d7ef94517539a30d1875b70a568159f2dde3a094))
+* **mobile-ios:** an open folding iPhone is filmed on its inner screen, and said to be open ([#520](https://github.com/nimbusxr/axx/issues/520)) ([7297b37](https://github.com/nimbusxr/axx/commit/7297b37aa6630de0861ba6cf5180113e555ef571))
+
 ## [0.8.18](https://github.com/nimbusxr/axx/compare/v0.8.17...v0.8.18) (2026-12-13)
 
 
