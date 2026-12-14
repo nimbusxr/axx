@@ -15,7 +15,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/nimbusxr/axx/core"
@@ -38,6 +37,9 @@ import (
 //   - in an app, the on-screen keyboard kept up while a step types (library/keyboard.m): XCTest
 //     types as a keyboard plugged in does, and the app's keyboard puts the on-screen one away for
 //     it and brings it back a second later, sliding what stands over it, which takes no tap then;
+//   - in SpringBoard, how a folding iPhone is folded (library/hinge.m), which iOS tells an app
+//     that asks and nothing outside the simulator says: the pack has WebDriverAgent film the
+//     screen that shows (hinge.go);
 //   - in a process axx starts with documents it put On My iPhone, their bookmarks
 //     (library/springboard.m): iOS takes them in before the app picks one (documents.go).
 //
@@ -151,7 +153,7 @@ func springboardProcess(udid string) (pid int, status, lib string) {
 	if err != nil {
 		return 0, "", ""
 	}
-	if p, err := os.FindProcess(n); err != nil || p.Signal(syscall.Signal(0)) != nil {
+	if !alive(n) {
 		return 0, "", "" // a SpringBoard of an earlier boot
 	}
 	return n, status, strings.TrimSpace(rest)

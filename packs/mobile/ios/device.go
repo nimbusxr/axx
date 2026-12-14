@@ -85,6 +85,13 @@ func (r runner) Start(sc *core.Scenario) (mobilecore.Device, error) {
 		_ = d.Stop(true)
 		return nil, fmt.Errorf("cannot start the %s app: %w", a.name, err)
 	}
+	// The screen's stream shows the app the way up it is: iOS gives a
+	// screen's picture as the screen stands in the phone, with the way up the
+	// app is beside it, and WebDriverAgent turns the stream's pictures by it
+	// only when asked, as it turns its screenshots always. A folding iPhone's
+	// inner screen stands upright in the phone and shows the app on its side.
+	// A farm's WebDriverAgent of before the setting streams as it did.
+	_ = s.Settings(ctx, map[string]any{"mjpegFixOrientation": true})
 	if d.dev != nil {
 		// A scenario answers what it leaves unanswered as it ends (Stop); one
 		// stopped short (a killed run on a kept simulator) leaves its dialog,
@@ -100,6 +107,11 @@ func (r runner) Start(sc *core.Scenario) (mobilecore.Device, error) {
 		if err != nil {
 			_ = d.Stop(true)
 			return nil, fmt.Errorf("cannot start the %s app: a dialog an earlier scenario left open: %w", a.name, err)
+		}
+		// An open folding iPhone shows the app on its inner screen: WebDriverAgent films,
+		// screenshots and measures the screen that shows. The steps work without it.
+		if err := d.followHinge(ctx); err != nil {
+			sc.Suite().Logger().Warn("the folding iPhone's videos, screenshots and size may be of its outer screen while it is open", "simulator", d.dev.name, "error", err)
 		}
 	}
 	return d, nil
@@ -200,6 +212,11 @@ type running struct {
 	bundlePath string // resolved test build, including its build configuration directory
 	// stopTravel ends the route the phone is on (Travel), and waits for it to stop.
 	stopTravel func()
+	// screen is the screen WebDriverAgent was told to show (show), 0 for its main one; stopFollow
+	// ends following a folding iPhone's hinge (followHinge).
+	screenMu   sync.Mutex
+	screen     int64
+	stopFollow func()
 }
 
 func (d *running) Session() *appium.Session { return d.session }
@@ -1431,16 +1448,16 @@ func ownScreens(enumerated string) []int {
 }
 
 // Kind is what the device is, as it says: a folding phone where its simulator has two screens of
-// its own (an outer one and an inner one, as Fold reads them), and otherwise a tablet where its
+// its own (an outer one and an inner one, hinge.go), and otherwise a tablet where its
 // interface is an iPad's (UIKit's idiom, which WebDriverAgent reports, a farm's device's too), a
 // phone where it is an iPhone's.
 func (d *running) Kind(ctx context.Context) (string, error) {
 	if d.dev != nil {
-		out, err := d.dev.set.simctl(ctx, "io", d.dev.udid, "enumerate")
+		folds, err := d.dev.folds(ctx)
 		if err != nil {
 			return "", err
 		}
-		if len(ownScreens(out)) >= 2 {
+		if folds {
 			return mobilecore.KindFoldable, nil
 		}
 	}
@@ -1562,39 +1579,22 @@ func (d *running) FoldTo(context.Context, string) error {
 	return fmt.Errorf("the %s app's phone cannot be folded by a step on iOS: the Simulator folds its folding iPhone from its Device menu alone. Fold it there before the run, and the scenarios run on it as it is", d.app.name)
 }
 
-// Fold is how the simulator's device is folded: one with two screens of its own is a folding
-// iPhone, "closed" while the screen that shows is its smaller one (its outer screen) and "open"
-// while it is its larger (nothing says when one is only partly open). Any other simulator, and
-// a farm's device, says "".
+// Fold is how the simulator's device is folded, as iOS says it (hinge.go): a folding iPhone is
+// "closed", "half" (partly open) or "open", and WebDriverAgent shows the screen that shows then.
+// Any other simulator, and a farm's device, says "".
 func (d *running) Fold(ctx context.Context) (string, error) {
 	if d.dev == nil {
 		return "", nil
 	}
-	out, err := d.dev.set.simctl(ctx, "io", d.dev.udid, "enumerate")
+	folds, err := d.dev.folds(ctx)
+	if err != nil || !folds {
+		return "", err
+	}
+	fold, err := d.dev.hinge(ctx)
 	if err != nil {
 		return "", err
 	}
-	areas := ownScreens(out)
-	if len(areas) < 2 {
-		return "", nil
-	}
-	var info struct {
-		ScreenSize struct{ Width, Height float64 } `json:"screenSize"`
-		Scale      float64                         `json:"scale"`
-	}
-	if err := d.session.Command(ctx, http.MethodGet, "/wda/screen", nil, &info); err != nil {
-		return "", err
-	}
-	if info.Scale == 0 {
-		info.Scale = 1
-	}
-	// The screen that shows is the one whose area is nearest.
-	shows := int(info.ScreenSize.Width * info.Scale * info.ScreenSize.Height * info.Scale)
-	near := func(area int) int { return max(shows-area, area-shows) }
-	if near(areas[0]) <= near(areas[len(areas)-1]) {
-		return "closed", nil
-	}
-	return "open", nil
+	return fold, d.show(ctx, fold)
 }
 
 // statusBarWait is how long the status bar's place is read again for, when iOS drew the bar
@@ -1680,6 +1680,9 @@ func (d *running) Describe() map[string]any {
 // Stop ends the session and gives the simulator back to its pool.
 func (d *running) Stop(bool) error {
 	var err error
+	if d.stopFollow != nil {
+		d.stopFollow()
+	}
 	if d.session != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 		defer cancel()

@@ -563,10 +563,14 @@ type feed struct {
 	shoot func(context.Context) ([]byte, error)
 	// folds asks the device how it is folded (nil: it does not say), fold is what it said
 	// last, and shape the frame's size it was asked for: a folding phone's screen is of
-	// another shape once it is opened or shut, and it is asked again then.
-	folds func(context.Context) (string, error)
-	fold  string
-	shape image.Point
+	// another shape once it is opened or shut, and it is asked again then, and each second
+	// while what watches the scenario's screens watches it (one partly opened and opened
+	// shows the same screen). windowOf asks where the app's window is, again then: on a
+	// folding phone's other screen, it is of another size.
+	folds    func(context.Context) (string, error)
+	fold     string
+	shape    image.Point
+	windowOf func(context.Context) (appium.Rect, error)
 	// measures asks the device how large its screen is (nil: it does not say, or nothing
 	// watches the scenario), and size is what it said last, asked as fold is.
 	measures func(context.Context) ([2]float64, error)
@@ -595,13 +599,44 @@ func watch(sc *core.Scenario, d Device, url string, watched bool) *feed {
 		scaling, quality = 100, 92
 	}
 	_ = s.Settings(ctx, map[string]any{"mjpegServerFramerate": recording.FrameRate, "mjpegScalingFactor": scaling, "mjpegServerScreenshotQuality": quality})
+	f.windowOf = s.Window
 	if w, err := s.Window(ctx); err == nil {
 		f.window = w
 	}
 	s.Touched = f.touch
 	f.shoot = s.Screenshot
 	go f.run(ctx, url)
+	if f.folds != nil && watched {
+		go f.followFold(ctx)
+	}
 	return f
+}
+
+// foldEvery is how often a feed asks the device how it is folded, for what watches the
+// scenario's screens; a variable, for tests.
+var foldEvery = time.Second
+
+// followFold asks the device each foldEvery how it is folded, until the feed stops, and how
+// large its screen is and where the app's window is when that changed.
+func (f *feed) followFold(ctx context.Context) {
+	t := time.NewTicker(foldEvery)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+		ask, cancel := context.WithTimeout(ctx, 10*time.Second)
+		fold, err := f.folds(ask)
+		cancel()
+		f.mu.Lock()
+		changed := err == nil && fold != f.fold
+		f.mu.Unlock()
+		if changed {
+			f.readPose()
+		}
+	}
 }
 
 func (f *feed) stop() {
@@ -652,10 +687,10 @@ func (f *feed) add(b []byte) {
 	f.mu.Lock()
 	f.frame, f.jpeg, f.at = img, b, time.Now()
 	f.frames++
-	// A screen of another shape: the device is asked how it is folded, and how
-	// large its screen is.
+	// A screen of another shape: the device is asked how it is folded, how large
+	// its screen is, and where the app's window is.
 	size := img.Bounds().Size()
-	ask := (f.folds != nil || f.measures != nil) && size != f.shape
+	ask := size != f.shape && (f.folds != nil || f.measures != nil || f.windowOf != nil)
 	f.shape = size
 	f.mu.Unlock()
 	if ask {
@@ -664,10 +699,17 @@ func (f *feed) add(b []byte) {
 }
 
 // readPose asks the device how it is folded and how large its screen is, as
-// far as it says, and keeps what it says.
+// far as it says, and where the app's window is, and keeps what it says.
 func (f *feed) readPose() {
 	ctx, cancel := context.WithTimeout(f.ctx, 10*time.Second)
 	defer cancel()
+	if f.windowOf != nil {
+		if w, err := f.windowOf(ctx); err == nil {
+			f.mu.Lock()
+			f.window = w
+			f.mu.Unlock()
+		}
+	}
 	if f.folds != nil {
 		if fold, err := f.folds(ctx); err == nil {
 			f.mu.Lock()
