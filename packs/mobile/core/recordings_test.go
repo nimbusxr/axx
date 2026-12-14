@@ -314,17 +314,21 @@ func TestThePictureHasAPlaceForEachDevice(t *testing.T) {
 
 // A folding phone's screen says how the phone is folded, for what watches the scenario (a
 // demo draws it shut or open): asked when its screen first shows, and again when the screen is
-// of another shape, as it is once the phone is opened.
+// of another shape, as it is once the phone is opened, with where the app's window is then; and
+// each second, as a phone partly opened and opened shows the same screen.
 func TestAFoldingPhoneSaysHowItIsFolded(t *testing.T) {
 	sc := core.NewScenario(t.Context(), core.ScenarioInfo{}, core.NewSuite(core.SuiteOptions{}), nil)
 	scenarioPhones.Of(sc).add("courier")
 	var asked atomic.Int32
 	fold := atomic.Value{}
 	fold.Store("closed")
+	// The app's window, in points: on the outer screen of an iPhone Duo, then on its inner one.
+	window := atomic.Value{}
+	window.Store(appium.Rect{Width: 466, Height: 678})
 	f := &feed{ctx: context.Background(), folds: func(context.Context) (string, error) {
 		asked.Add(1)
 		return fold.Load().(string), nil
-	}}
+	}, windowOf: func(context.Context) (appium.Rect, error) { return window.Load().(appium.Rect), nil }}
 	rs := scenarioRecordings.Of(sc)
 	rs.feeds["courier"] = f
 	said := func(want string) recording.About {
@@ -345,10 +349,26 @@ func TestAFoldingPhoneSaysHowItIsFolded(t *testing.T) {
 	if n := asked.Load(); n != 1 {
 		t.Errorf("the phone was asked %d times for a screen of one shape, want once", n)
 	}
-	// Opened: its inner screen, of another shape.
+	// Opened: its inner screen, of another shape, where the app's window is now.
 	fold.Store("open")
-	f.add(testJPEG(t, 1038, 1076, color.RGBA{250, 250, 250, 255}))
+	window.Store(appium.Rect{Width: 669, Height: 951})
+	f.add(testJPEG(t, 1004, 1427, color.RGBA{250, 250, 250, 255}))
 	said("open")
+	f.mu.Lock()
+	w := f.window
+	f.mu.Unlock()
+	if w != (appium.Rect{Width: 669, Height: 951}) {
+		t.Errorf("the app's window is at %+v, want the inner screen's 669 by 951", w)
+	}
+	// Partly closed: the same screen, which the phone is asked of each second.
+	every := foldEvery
+	foldEvery = 10 * time.Millisecond
+	t.Cleanup(func() { foldEvery = every })
+	ctx, stop := context.WithCancel(t.Context())
+	go f.followFold(ctx)
+	fold.Store("half")
+	said("half")
+	stop()
 
 	// A phone that does not fold says nothing.
 	plain := &feed{ctx: context.Background(), folds: func(context.Context) (string, error) { return "", nil }}

@@ -395,7 +395,7 @@ avdmanager create avd --name parcels-fold --device pixel_9_pro_fold --package "s
 axx moves the emulator's hinge, and the phone's own state service says when it is folded as the step said. On any other phone the step fails and says why:
 
 - **An emulator of a phone that does not fold** has no hinge to move.
-- **The iOS Simulator** gives a run no way to fold its folding iPhone: only its own Device menu does. Fold it there before the run, and the scenarios run on it as it is.
+- **The iOS Simulator** gives a run no way to fold its folding iPhone: only its own Device menu does. Fold it there before the run, and the scenarios run on it as it is. Its videos, screenshots and traces show the screen that is on, the inner one while the phone is open or partly open, also when you fold it during the run.
 - **A phone in the hand** is folded by hand.
 
 On its outer screen, a folding iPhone shows an app's back button floating over the page. iOS 27 then tells Apple's test framework that nothing of the page behind that button is visible, so a step would find no text, field or button there. It also gives the floating back button no label, so no step could name it. On the simulators it boots, axx corrects both answers inside the app: the page reads as on any iPhone, and the back button is labelled as an iPhone's is, with the title of the page it goes back to (`the "Today's deliveries" button is tapped in the courier app`). A folding iPhone on a device farm has only iOS's own answers.

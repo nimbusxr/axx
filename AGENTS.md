@@ -246,7 +246,11 @@ the skills instead: `axx skills install`.
   the lock screen a shut phone shows dismissed, and each scenario's reset puts the phone back as
   the run found it. The iOS Simulator gives no command that folds its folding iPhone (only its
   Device menu): the step says so there, and the tools that do it use private interfaces, which
-  axx does not.
+  axx does not. How the phone is folded, iOS tells an app that asks (`UIHingeInteraction`, iOS
+  27.1): the library asks in SpringBoard and says it in a file (`library/hinge.m`), and the pack has
+  WebDriverAgent film, screenshot and measure the screen that shows (`hinge.go`, its
+  `currentDisplayId`), as XCTest lists both screens as on and the outer one as its main screen
+  whichever shows.
   What an app's camera sees, and its AR, are played from a picture, a video or a glTF scene: on
   a simulator, by a library mobile-ios builds with Xcode (`packs/mobile/ios/ar`); on an emulator,
   by the emulator's own camera, which renders its AVD's environment as axx sets it

@@ -36,6 +36,9 @@ type device struct {
 	wdaPort   int    // WebDriverAgent's port on the Mac
 	mjpegPort int    // WebDriverAgent's screen stream's port
 	media     bool   // a scenario put photos in its library, which nothing takes out
+
+	foldsMu    sync.Mutex
+	twoScreens *bool // whether it is a folding iPhone, once asked (folds)
 }
 
 // pool is the simulators of one kind the run has: a clone for each worker,
