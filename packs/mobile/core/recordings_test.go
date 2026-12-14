@@ -425,6 +425,14 @@ func TestEachKindOfDeviceIsAScreenOfItsOwn(t *testing.T) {
 	if got := rs.about(sc, KindPhone).Sizes; got != nil {
 		t.Errorf("the phone, which did not say, says %v", got)
 	}
+	// And how round its screen's corners are.
+	rs.feeds["depot"].corners = [4]float64{0.0013, 0.0098, 0.0098, 0.0013}
+	if got := rs.about(sc, KindTablet).Corners; len(got) != 1 || got[0] != [4]float64{0.0013, 0.0098, 0.0098, 0.0013} {
+		t.Errorf("the tablet's screen's corners are %v", got)
+	}
+	if got := rs.about(sc, KindPhone).Corners; got != nil {
+		t.Errorf("the phone, which did not say, has corners %v", got)
+	}
 	if pic := rs.pictureOf(sc, KindTablet, false); pic == nil || pic.Bounds().Dx() <= pic.Bounds().Dy() {
 		t.Errorf("the tablet's picture is not the tablet's, on its side: %v", pic)
 	}
@@ -448,6 +456,25 @@ func TestAFoldStepLeavesTheSwitchingScreensOut(t *testing.T) {
 	fold := atomic.Value{}
 	fold.Store("closed")
 	f := &feed{ctx: context.Background(), folds: func(context.Context) (string, error) { return fold.Load().(string), nil }}
+	// How large each screen is and how round its corners, which the phone says of the inner one
+	// once the test lets it.
+	outerSize, innerSize := [2]float64{0.072, 0.105}, [2]float64{0.152, 0.107}
+	outerCorners, innerCorners := [4]float64{0.0013, 0.0098, 0.0098, 0.0013}, [4]float64{0.0091, 0.0091, 0.0091, 0.0091}
+	gate := make(chan struct{})
+	f.measures = func(context.Context) ([2]float64, error) {
+		if fold.Load() == "open" {
+			<-gate
+			return innerSize, nil
+		}
+		return outerSize, nil
+	}
+	f.rounds = func(context.Context) ([4]float64, error) {
+		if fold.Load() == "open" {
+			<-gate
+			return innerCorners, nil
+		}
+		return outerCorners, nil
+	}
 	rs := scenarioRecordings.Of(sc)
 	rs.feeds["courier"] = f
 	shown := func() (image.Point, []string) {
@@ -462,9 +489,12 @@ func TestAFoldStepLeavesTheSwitchingScreensOut(t *testing.T) {
 	outer := testJPEG(t, 540, 1212, color.RGBA{250, 250, 250, 255})
 	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
 		f.add(outer)
-		if _, folds := shown(); len(folds) == 1 && folds[0] == "closed" {
+		if about := rs.about(sc, ""); len(about.Folds) == 1 && about.Folds[0] == "closed" && len(about.Corners) == 1 {
 			break
 		}
+	}
+	if about := rs.about(sc, ""); len(about.Sizes) != 1 || about.Sizes[0] != outerSize || len(about.Corners) != 1 || about.Corners[0] != outerCorners {
+		t.Fatalf("shut, the picture says the screen is %v, its corners %v; want the outer screen's", about.Sizes, about.Corners)
 	}
 	resume := foldingScreen(sc, "courier")
 	// The outer screen going dark, turned with the app; the inner one lighting with the home screen.
@@ -518,6 +548,20 @@ func TestAFoldStepLeavesTheSwitchingScreensOut(t *testing.T) {
 	f.add(inner)
 	if size, folds := shown(); size != image.Pt(1004, 1427) || len(folds) != 1 || folds[0] != "open" {
 		t.Errorf("after the step, the picture shows a frame of %v, folded %v; want the inner screen's, open", size, folds)
+	}
+	// What the phone said of its outer screen is not said of the inner one's frames: until it
+	// says how large the inner screen is, and how round its corners, they say neither.
+	if about := rs.about(sc, ""); about.Sizes != nil || about.Corners != nil {
+		t.Errorf("the inner screen's frame says the screen is %v, its corners %v: the outer screen's", about.Sizes, about.Corners)
+	}
+	close(gate)
+	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(time.Millisecond) {
+		if about := rs.about(sc, ""); len(about.Corners) == 1 {
+			break
+		}
+	}
+	if about := rs.about(sc, ""); len(about.Sizes) != 1 || about.Sizes[0] != innerSize || len(about.Corners) != 1 || about.Corners[0] != innerCorners {
+		t.Errorf("open, the picture says the screen is %v, its corners %v; want the inner screen's", about.Sizes, about.Corners)
 	}
 	select {
 	case <-done:

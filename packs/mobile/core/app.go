@@ -115,6 +115,16 @@ type Measured interface {
 	ScreenSize(ctx context.Context) ([2]float64, error)
 }
 
+// Cornered is a device that says how round its screen's corners are, which a
+// demo draws its screen by: an iPhone Duo's outer screen is nearly square at
+// its spine.
+type Cornered interface {
+	// ScreenCorners is the radii of the corners of the screen that shows now,
+	// in metres: upper left, upper right, lower right, lower left, as the
+	// device stands upright.
+	ScreenCorners(ctx context.Context) ([4]float64, error)
+}
+
 // kindOf is what a device says it is, a phone where it says nothing.
 func kindOf(ctx context.Context, d Device) string {
 	if k, ok := d.(Kinded); ok {

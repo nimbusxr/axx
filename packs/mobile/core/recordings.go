@@ -219,7 +219,8 @@ func (rs *recordings) about(sc *core.Scenario, kind string) recording.About {
 	var latest time.Time
 	var folds []string
 	var sizes [][2]float64
-	folding, sized := false, false
+	var rounds [][4]float64
+	folding, sized, rounded := false, false, false
 	now := time.Now()
 	places, _ := rs.layout(names)
 	for i, n := range names {
@@ -230,7 +231,7 @@ func (rs *recordings) about(sc *core.Scenario, kind string) recording.About {
 		f.mu.Lock()
 		l := f.lookedAt()
 		f.mu.Unlock()
-		img, fold, size := l.img, l.fold, l.size
+		img, fold, size, corners := l.img, l.fold, l.size, l.corners
 		if img == nil {
 			continue
 		}
@@ -238,6 +239,7 @@ func (rs *recordings) about(sc *core.Scenario, kind string) recording.About {
 		out.Screens = append(out.Screens, placed(img.Bounds(), place))
 		folds, folding = append(folds, fold), folding || fold != ""
 		sizes, sized = append(sizes, size), sized || size != [2]float64{}
+		rounds, rounded = append(rounds, corners), rounded || corners != [4]float64{}
 		at, when, touches := f.finger(place, now)
 		out.Presses += touches
 		if touches > 0 && when.After(latest) {
@@ -246,6 +248,9 @@ func (rs *recordings) about(sc *core.Scenario, kind string) recording.About {
 	}
 	if folding {
 		out.Folds = folds
+	}
+	if rounded {
+		out.Corners = rounds
 	}
 	if sized {
 		out.Sizes = sizes
@@ -597,14 +602,20 @@ type feed struct {
 	// watches the scenario), and size is what it said last, asked as fold is.
 	measures func(context.Context) ([2]float64, error)
 	size     [2]float64
-	ctx      context.Context
+	// rounds asks the device how round its screen's corners are (nil: it does not say, or
+	// nothing watches the scenario), and corners is what it said last, asked as size is.
+	rounds  func(context.Context) ([4]float64, error)
+	corners [4]float64
+	ctx     context.Context
 }
 
-// looked is a frame, with how the device was folded and how large its screen was as it showed.
+// looked is a frame, with how the device was folded, how large its screen was and how round its
+// corners as it showed.
 type looked struct {
-	img  image.Image
-	fold string
-	size [2]float64
+	img     image.Image
+	fold    string
+	size    [2]float64
+	corners [4]float64
 }
 
 // lookedAt is the frame what watches the scenario's screens was last shown, or the feed's own
@@ -613,7 +624,7 @@ func (f *feed) lookedAt() looked {
 	if f.watched.img != nil {
 		return f.watched
 	}
-	return looked{f.frame, f.fold, f.size}
+	return looked{f.frame, f.fold, f.size, f.corners}
 }
 
 // heldFrame is a frame of the stream, as feed keeps one: decoded, as it came, and when.
@@ -634,6 +645,9 @@ func watch(sc *core.Scenario, d Device, url string, watched bool) *feed {
 	}
 	if m, ok := d.(Measured); ok && watched {
 		f.measures = m.ScreenSize
+	}
+	if c, ok := d.(Cornered); ok && watched {
+		f.rounds = c.ScreenCorners
 	}
 	s := d.Session()
 	// A frame half the screen's size, ten a second: enough for a video, and
@@ -744,6 +758,9 @@ func (f *feed) add(b []byte) {
 		}
 		f.awaiting = false
 		f.held, f.holding = heldFrame{}, false
+		if f.fold != f.awaitFold {
+			f.unsaid()
+		}
 		f.fold = f.awaitFold
 		f.frame, f.jpeg, f.at = img, b, time.Now()
 		ask := size != f.shape
@@ -865,6 +882,7 @@ func (f *feed) readPose() {
 	if said {
 		f.fold = fold
 	}
+	f.unsaid()
 	if f.holding {
 		f.frame, f.jpeg, f.at = f.held.img, f.held.jpeg, f.held.at
 		f.held, f.holding = heldFrame{}, false
@@ -884,6 +902,21 @@ func (f *feed) readPose() {
 			f.mu.Unlock()
 		}
 	}
+	if f.rounds != nil {
+		if corners, err := f.rounds(ctx); err == nil {
+			f.mu.Lock()
+			f.corners = corners
+			f.mu.Unlock()
+		}
+	}
+}
+
+// unsaid forgets how large the device said its screen is, and how round its corners, as the
+// screen changes: what it said is of the screen before (a folding phone's other screen), and the
+// frames of this one say nothing until it says it of this one (a demo takes what the nearest frame
+// of the device folded alike says); f.mu is held.
+func (f *feed) unsaid() {
+	f.size, f.corners = [2]float64{}, [4]float64{}
 }
 
 // touch keeps a touch the session made, for as long as it shows.
@@ -969,7 +1002,7 @@ func (f *feed) draw(dst *image.RGBA, place image.Rectangle, now time.Time, shown
 	img, window := f.frame, f.window
 	touches := append([]appium.Touch(nil), f.touches...)
 	if !shown {
-		f.watched = looked{f.frame, f.fold, f.size}
+		f.watched = looked{f.frame, f.fold, f.size, f.corners}
 	}
 	f.mu.Unlock()
 	if img == nil {

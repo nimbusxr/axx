@@ -254,8 +254,10 @@
 		let html = '';
 		for (let i = layers; i >= 1; i--) {
 			// The side is brightest at its two rims, and darker between.
+			// A folding phone's halves are one body shut, their glass faces
+			// together: the shine of those faces' edges goes (--glassward).
 			const along = i / layers, shine = Math.pow(Math.abs(along - 0.5) * 2, 2.2);
-			html += '<i class="phone-layer" style="--i:' + i + ';--shine:' + shine.toFixed(3) + '">' + (along > from && along < to ? keys : '') + '</i>';
+			html += '<i class="phone-layer" style="--i:' + i + ';--shine:' + shine.toFixed(3) + ';--glassward:' + (along < 0.5 ? 1 : 0) + '">' + (along > from && along < to ? keys : '') + '</i>';
 		}
 		return html;
 	};
@@ -361,6 +363,42 @@
 			else if (shot) break;
 		}
 		return shot || first;
+	}
+
+	// saidOf is what device i said of its screen in a shot (what: its sizes,
+	// how large it is, or its corners, how round), or what the nearest shot of
+	// the device folded alike says: a device's screen is what it is, and the
+	// first pictures of a run may come before the device said it (it is asked
+	// as its screen first shows). Without that, its model would change as
+	// what it said came.
+	function saidOf(state, surface, i, shot, what) {
+		const ok = (z) => !!z && Math.max(...z) > 0;
+		if (!shot) return null;
+		if (ok((shot[what] || [])[i])) return shot[what][i];
+		const shut = (poseIn(shot, i) || {}).fold === 'closed';
+		let best = null, gap = Infinity;
+		for (const s of state.take.footage || []) {
+			const z = (s[what] || [])[i], pose = poseIn(s, i);
+			if (s.surface !== surface || !ok(z) || !pose || (pose.fold === 'closed') !== shut) continue;
+			if (Math.abs(s.at - shot.at) < gap) [best, gap] = [z, Math.abs(s.at - shot.at)];
+		}
+		return best;
+	}
+	// sizeOf is how large device i's screen is in a shot, in metres.
+	function sizeOf(state, surface, i, shot) {
+		return saidOf(state, surface, i, shot, 'sizes');
+	}
+	// rounds gives a screen's glass its corners: each as round, next to the
+	// roundest, as device i says of the screen in a shot (upper left, upper
+	// right, lower right, lower left, as the device stands upright). A device
+	// that does not say is as round at every corner.
+	function rounds(front, state, surface, i, shot) {
+		if (!front) return;
+		const said = saidOf(state, surface, i, shot, 'corners');
+		const most = said ? Math.max(...said) : 0;
+		['ul', 'ur', 'lr', 'll'].forEach((corner, j) => {
+			front.style.setProperty('--screen-' + corner, (most > 0 ? said[j] / most : 1).toFixed(3));
+		});
 	}
 
 	// drawTurned paints a part of a picture on a canvas upright, or a quarter
@@ -497,7 +535,11 @@
 				const ishot = l.inner, oshot = l.outer;
 				if (ishot) {
 					const p = partsOf(ishot)[i], w = Math.round(p[2] / 2);
-					show(body.querySelector('.fold-left > .phone-front .phone-screen'), { shot: ishot, part: [p[0], p[1], w, p[3]] });
+					// The left half's picture goes on past the hinge as far as its
+					// glass does (stage.css: 1.5 of the half's hundredths, its rim
+					// left out), under the right half's.
+					const past = Math.min(p[2] - w, Math.round(w * 1.5 / (100 - l.b.rim)));
+					show(body.querySelector('.fold-left > .phone-front .phone-screen'), { shot: ishot, part: [p[0], p[1], w + past, p[3]] });
 					show(body.querySelector('.fold-right > .phone-front .phone-screen'), { shot: ishot, part: [p[0] + w, p[1], p[2] - w, p[3]] });
 				}
 				// A screen on its side is painted on the half upright, turned.
@@ -505,6 +547,11 @@
 				const back = body.querySelector('.fold-back .phone-screen');
 				if (l.turn && l.turn.through >= 0) show(back, screen(l.turn.before), screen(l.turn.after), l.turn.through);
 				else if (oshot) show(back, screen(oshot));
+				// Each screen's corners as its device says: the outer one's
+				// nearly square at the hinge, as an iPhone Duo's is.
+				rounds(body.querySelector('.fold-back > .phone-front'), state, surface, i, oshot);
+				rounds(body.querySelector('.fold-left > .phone-front'), state, surface, i, ishot);
+				rounds(body.querySelector('.fold-right > .phone-front'), state, surface, i, ishot);
 				// The hand on the screen that shows, while the phone is still.
 				const marks = body.querySelectorAll('.hand');
 				marks.forEach((mark) => (mark.hidden = true));
@@ -521,12 +568,14 @@
 				body.style.setProperty('--hw', px(l.hw * unit));
 				body.style.setProperty('--swing-l', l.left.toFixed(3) + 'deg');
 				body.style.setProperty('--swing-r', l.right.toFixed(3) + 'deg');
-				// The crease where the halves meet darkens as they are turned
-				// toward each other.
-				body.style.setProperty('--crease', (0.55 + 0.45 * clamp(Math.min(l.left, l.right) / 7)).toFixed(3));
+				// How far it is shut, which its spine rounds by, and how flat its
+				// halves lie, unfolded, over the last few degrees.
+				body.style.setProperty('--shut', ((1 - Math.cos(l.left * deg)) / 2).toFixed(3));
+				body.style.setProperty('--flat', clamp(1 - (Math.abs(l.left) + Math.abs(l.right)) / 10).toFixed(3));
 			} else {
 				const screen = body.querySelector('.phone-screen');
 				show(screen, l.now, l.next, l.through);
+				rounds(body.querySelector('.phone-front'), state, surface, i, l.now.shot);
 				const mark = body.querySelector('.hand');
 				down = l.moving ? null : touch(mark, finger, part, l.now.turned);
 				if (l.moving) mark.hidden = true;
@@ -536,7 +585,7 @@
 			else delete body.dataset.touched;
 			// Each is turned toward the middle of those it stands among, and
 			// one alone a little to its left.
-			const rest = parts.length > 1 ? (i - (parts.length - 1) / 2) * -18 : beside(el) * 15 || -17;
+			const rest = parts.length > 1 ? (i - (parts.length - 1) / 2) * -18 : restOf(el);
 			// A browser paints what is turned in space at the page's own pixels,
 			// which are fewer than the picture's where the video is large: so
 			// the device is laid out as many times larger as the picture has
@@ -564,7 +613,7 @@
 			// a folding phone's hinge (its screen's height open, its long side
 			// shut), with its rim. A wide folding phone is shorter than a phone.
 			// Else as long as one of its kind.
-			const real = (shot.sizes || [])[i], rim = devices[surface].rim / 100;
+			const real = sizeOf(state, surface, i, shot), rim = devices[surface].rim / 100;
 			let long = devices[surface].long;
 			if (real && real[0] > 0 && real[1] > 0) {
 				const screen = surface === 'foldable' && poseIn(shot, i).fold !== 'closed' ? real[1] : Math.max(real[0], real[1]);
@@ -616,12 +665,16 @@
 		});
 	}
 
-	// Which side of a phone what stands beside it is on: 1 to its right, -1
-	// to its left, 0 where it stands alone.
-	function beside(el) {
-		if (!el.dataset.beside) return 0;
+	// restOf is how far a device stands turned, by where it is on the page:
+	// in its middle, alone, a little to its left (-17deg), so that its side
+	// shows; toward what stands beside it, a quarter of the page away from the
+	// middle, turned to it (15deg). Between the two, between: as the device
+	// slides aside for what comes beside it, it turns as it goes, and its
+	// model does not jump from one way to the other.
+	function restOf(el) {
 		const r = el.getBoundingClientRect();
-		return r.left + r.width / 2 < innerWidth / 2 ? 1 : -1;
+		const d = Math.max(-1, Math.min(1, (r.left + r.width / 2 - innerWidth / 2) / (innerWidth / 4)));
+		return d <= 0 ? -17 + 32 * -d : -17 + 2 * d;
 	}
 
 	// The part of a desktop's pictures its apps' windows are ever in, over

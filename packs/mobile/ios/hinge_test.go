@@ -124,3 +124,30 @@ esac
 		t.Errorf("a SpringBoard that does not answer: %v", err)
 	}
 }
+
+// How round a screen's corners are is what Xcode has for the device type, per screen: an iPhone
+// Duo's outer screen round at its free side and nearly square at its spine, its inner one round
+// all round, turned as the screen stands in the device.
+func TestAScreensCornersAreAsXcodeHasThem(t *testing.T) {
+	duo := []byte(`{"capabilities":{"displays":[
+		{"screenID":1,"cornerRadiusUL":8,"cornerRadiusUR":59,"cornerRadiusLR":59,"cornerRadiusLL":8,"scale":3,"hdpi":460,"nativeOrientation":0},
+		{"screenID":3,"cornerRadiusUL":10,"cornerRadiusUR":20,"cornerRadiusLR":30,"cornerRadiusLL":40,"scale":3,"hdpi":460,"nativeOrientation":270}]}}`)
+	m := func(points float64) float64 { return points * 3 / 460 * 0.0254 }
+	for _, c := range []struct {
+		screen int64
+		want   [4]float64
+	}{
+		{0, [4]float64{m(8), m(59), m(59), m(8)}},
+		{1, [4]float64{m(8), m(59), m(59), m(8)}},
+		// Turned three quarters clockwise: its upper left is what was its upper right.
+		{3, [4]float64{m(20), m(30), m(40), m(10)}},
+	} {
+		got, err := cornersOf(duo, c.screen)
+		if err != nil || got != c.want {
+			t.Errorf("screen %d: %v (%v), want %v", c.screen, got, err, c.want)
+		}
+	}
+	if _, err := cornersOf(duo, 2); err == nil {
+		t.Error("a screen the device type does not list has corners")
+	}
+}

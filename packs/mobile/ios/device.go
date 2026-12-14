@@ -1513,19 +1513,38 @@ func (d *running) ScreenSize(ctx context.Context) ([2]float64, error) {
 	return [2]float64{info.ScreenSize.Width * info.Scale / pitch * inch, info.ScreenSize.Height * info.Scale / pitch * inch}, nil
 }
 
-// pitches are the pixels an inch of each simulator's screen has, by its UDID, read once.
-var pitches sync.Map
+// capabilitiesRead are each simulator's device type's capabilities, as JSON, by its UDID, read
+// once.
+var capabilitiesRead sync.Map
 
 // screenPitch is how many pixels an inch of a simulator's screen has, as Xcode has it for its
 // device type (capabilities.plist's main-screen-pitch: 460 for an iPhone 16 and an iPhone Duo's
 // two screens, 264 for an iPad (A16), 326 for an iPad mini (A20 Pro)).
 func screenPitch(ctx context.Context, dev *device) (float64, error) {
-	if p, ok := pitches.Load(dev.udid); ok {
-		return p.(float64), nil
+	caps, plist, err := capabilities(ctx, dev)
+	if err != nil {
+		return 0, err
+	}
+	pitch, err := pitchOf(caps)
+	if err != nil {
+		return 0, fmt.Errorf("%s: %w", plist, err)
+	}
+	return pitch, nil
+}
+
+// capabilities is what Xcode has of a simulator's device type (its capabilities.plist, as
+// JSON), and where it has it.
+func capabilities(ctx context.Context, dev *device) ([]byte, string, error) {
+	type read struct {
+		caps  []byte
+		plist string
+	}
+	if r, ok := capabilitiesRead.Load(dev.udid); ok {
+		return r.(read).caps, r.(read).plist, nil
 	}
 	sims, err := simulators(ctx, dev.set)
 	if err != nil {
-		return 0, err
+		return nil, "", err
 	}
 	typeID := ""
 	for _, s := range sims {
@@ -1535,7 +1554,7 @@ func screenPitch(ctx context.Context, dev *device) (float64, error) {
 	}
 	types, err := deviceTypes(ctx)
 	if err != nil {
-		return 0, err
+		return nil, "", err
 	}
 	folder := ""
 	for _, t := range types {
@@ -1544,19 +1563,78 @@ func screenPitch(ctx context.Context, dev *device) (float64, error) {
 		}
 	}
 	if folder == "" {
-		return 0, fmt.Errorf("the simulator %s is of no device type Xcode has (%q)", dev.name, typeID)
+		return nil, "", fmt.Errorf("the simulator %s is of no device type Xcode has (%q)", dev.name, typeID)
 	}
 	plist := filepath.Join(folder, "Contents", "Resources", "capabilities.plist")
 	out, err := exec.CommandContext(ctx, "plutil", "-convert", "json", "-o", "-", plist).Output() //nolint:gosec // Xcode's own file
 	if err != nil {
-		return 0, fmt.Errorf("cannot read %s: %w", plist, err)
+		return nil, "", fmt.Errorf("cannot read %s: %w", plist, err)
 	}
-	pitch, err := pitchOf(out)
+	capabilitiesRead.Store(dev.udid, read{out, plist})
+	return out, plist, nil
+}
+
+// ScreenCorners is how round the corners of the screen that shows are, as Xcode has them for the
+// simulator's device type (capabilities.plist's displays, in points), their radii in metres: its
+// upper left, upper right, lower right and lower left, as the device stands upright. An iPhone
+// Duo's outer screen is round at its free side (59 points) and nearly square at its spine (8),
+// its inner one round all round (55). A farm's device does not say.
+func (d *running) ScreenCorners(ctx context.Context) ([4]float64, error) {
+	if d.dev == nil {
+		return [4]float64{}, errors.New("a farm's device does not say how round its screen's corners are")
+	}
+	caps, plist, err := capabilities(ctx, d.dev)
 	if err != nil {
-		return 0, fmt.Errorf("%s: %w", plist, err)
+		return [4]float64{}, err
 	}
-	pitches.Store(dev.udid, pitch)
-	return pitch, nil
+	d.screenMu.Lock()
+	shown := d.screen
+	d.screenMu.Unlock()
+	corners, err := cornersOf(caps, shown)
+	if err != nil {
+		return [4]float64{}, fmt.Errorf("%s: %w", plist, err)
+	}
+	return corners, nil
+}
+
+// cornersOf is how round the corners of a screen are, in metres, in a device type's capabilities
+// as JSON: of the screen numbered so (as WebDriverAgent numbers them), or of its first, its main
+// one, for 0. A screen's corners are given as it stands in its device (its nativeOrientation, in
+// degrees): turned to how the device stands upright, a quarter clockwise for each 90.
+func cornersOf(capabilities []byte, screen int64) ([4]float64, error) {
+	var c struct {
+		Capabilities struct {
+			Displays []struct {
+				ScreenID    int64   `json:"screenID"`
+				UL          float64 `json:"cornerRadiusUL"`
+				UR          float64 `json:"cornerRadiusUR"`
+				LR          float64 `json:"cornerRadiusLR"`
+				LL          float64 `json:"cornerRadiusLL"`
+				Scale       float64 `json:"scale"`
+				DPI         float64 `json:"hdpi"`
+				Orientation int     `json:"nativeOrientation"`
+			} `json:"displays"`
+		} `json:"capabilities"`
+	}
+	if err := json.Unmarshal(capabilities, &c); err != nil {
+		return [4]float64{}, err
+	}
+	for i, d := range c.Capabilities.Displays {
+		if d.ScreenID != screen && (screen != 0 || i > 0) {
+			continue
+		}
+		if d.Scale <= 0 || d.DPI <= 0 {
+			return [4]float64{}, fmt.Errorf("its screen %d says no scale or hdpi", d.ScreenID)
+		}
+		const inch = 0.0254
+		m := func(points float64) float64 { return points * d.Scale / d.DPI * inch }
+		corners := [4]float64{m(d.UL), m(d.UR), m(d.LR), m(d.LL)}
+		for range ((d.Orientation/90)%4 + 4) % 4 {
+			corners = [4]float64{corners[3], corners[0], corners[1], corners[2]}
+		}
+		return corners, nil
+	}
+	return [4]float64{}, fmt.Errorf("it lists no screen %d", screen)
 }
 
 // pitchOf is the pixels an inch of the main screen has, in a device type's capabilities as JSON.

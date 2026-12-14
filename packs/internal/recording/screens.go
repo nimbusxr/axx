@@ -46,6 +46,11 @@ type About struct {
 	// pixels and how many of them make an inch. Zero for one whose device
 	// does not say; none where none says.
 	Sizes [][2]float64
+	// Corners is how round the corners of each of Screens' devices' screen
+	// are as it shows now, their radii in metres (upper left, upper right,
+	// lower right, lower left, as the device stands upright), where the
+	// device says: none where none says.
+	Corners [][4]float64
 }
 
 // AddressOf is a page's address as a browser's address bar shows it to
