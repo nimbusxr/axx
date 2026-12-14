@@ -1516,6 +1516,61 @@ func TestAScreensCornersAreAsItsDeviceSays(t *testing.T) {
 	}
 }
 
+// An unfolded phone's inner screen is one screen across its halves: where the
+// halves' pictures meet, at the hinge, it has no crease, no line darker than
+// the picture there.
+func TestAnUnfoldedPhoneHasNoCrease(t *testing.T) {
+	footage := t.TempDir()
+	file := filepath.Base(drawnScreenOf(t, footage, "open", 2853, 2007))
+	take := &Take{Version: TakeVersion, Feature: "f.demo.feature", Scenario: "s", Line: 2, Passed: true,
+		Steps:   []TakeStep{{Keyword: "When", Text: `the "PX-1" list item is tapped in the courier app`, Line: 4, Pack: "mobile-ios", Status: "passed", Start: 0, End: 4, Surface: "foldable"}},
+		Footage: []Shot{{Surface: "foldable", File: file, At: 0, Folds: []string{"open"}}}}
+	tl := &Timeline{Look: LookFlat, Subtitles: []Subtitle{}, Beats: []float64{}, Camera: []Move{}, Duration: 4,
+		Segments: []Segment{{Kind: "step", Step: 0, From: 0, To: 4, Start: 0, End: 4, Show: []string{"foldable"}}}}
+	s, err := openStudio(context.Background(), t.TempDir(), Settings{footage: footage}, &Staged{Take: take, Timeline: tl})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.close()
+	if _, err := s.seek(2 * time.Second); err != nil {
+		t.Fatal(err)
+	}
+	// Where the right half's picture begins, on the page: the hinge.
+	got, err := s.page.Evaluate(`() => {
+		const r = document.querySelector('.surface-foldable .fold-right > .phone-front canvas').getBoundingClientRect();
+		return JSON.stringify([r.left, r.top, r.bottom, innerWidth]);
+	}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var at [4]float64
+	if err := json.Unmarshal([]byte(got.(string)), &at); err != nil {
+		t.Fatal(err)
+	}
+	img, err := s.shot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	scale := float64(img.Bounds().Dx()) / at[3]
+	hinge := int(at[0] * scale)
+	// The picture's rows and the ground between them, from a fifth of the way
+	// down to the bottom, either side of the hinge as far as a twentieth of the
+	// screen's half.
+	darkest, where := 255.0, image.Point{}
+	near := int(float64(img.Bounds().Dx()) * 0.02)
+	for y := int((at[1] + (at[2]-at[1])*0.2) * scale); y < int((at[2]-(at[2]-at[1])*0.05)*scale); y++ {
+		for x := hinge - near; x <= hinge+near; x++ {
+			r, g, b, _ := img.At(x, y).RGBA()
+			if l := (0.299*float64(r) + 0.587*float64(g) + 0.114*float64(b)) / 257; l < darkest {
+				darkest, where = l, image.Pt(x, y)
+			}
+		}
+	}
+	if darkest < 200 {
+		t.Errorf("unfolded, the screen has a line at its hinge: a pixel of %.0f at %v, where the picture is 228 or lighter", darkest, where)
+	}
+}
+
 // A phone and a tablet are each drawn in their own surface, as the run's
 // device said what it is, upright or on its side as the picture is. A device
 // on its side is the device upright turned a quarter to its right, as large

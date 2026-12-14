@@ -255,11 +255,17 @@ html, body { margin: 0; height: 100%; background: var(--background); color: var(
 .fold-right > .phone-layer, .fold-right > .phone-front, .fold-right > .phone-front .phone-glass { border-radius: var(--spine) var(--round) var(--round) var(--spine); }
 /* A half's edge ring stops at the hinge: its front reaches past it, and is
    cut off there. Open, the two halves are one screen: each half's glass is
-   its part of one shine across both. */
-.fold-left > .phone-front { padding-right: calc(var(--k) * 2); right: calc(var(--k) * -2); clip-path: inset(0 calc(var(--k) * 2) 0 0); }
+   its part of one shine across both, and the left half's picture goes on a
+   little past the hinge (1.5 of a hundredth of the half), under the right
+   one's, as far as the halves lie flat (--flat, footage.js): where the two
+   pictures meet, the edge of the one is softened over the same picture,
+   not over the body, which drew a crease. Its body stops just past the
+   hinge, black over the other's. */
+.fold-left > .phone-front { padding-right: calc(var(--u) * 4); right: calc(var(--u) * -4); clip-path: inset(0 calc(var(--u) * (4 - 1.5 * var(--flat, 0))) 0 0); background: linear-gradient(to right, var(--phone) calc(100% - var(--u) * 3.5), transparent 0); }
+.fold-left > .phone-front canvas { width: calc(100% + var(--u) * 1.5); }
 .fold-right > .phone-front { padding-left: calc(var(--k) * 2); left: calc(var(--k) * -2); clip-path: inset(0 0 0 calc(var(--k) * 2)); }
 .fold-left > .phone-front .phone-glass, .fold-right > .phone-front .phone-glass { --shine-at: calc(0.5 + (var(--rest, 0deg) + var(--turn, 0deg)) / 1deg * 0.016); background-size: calc(var(--hw, 50%) * var(--fine, 1) * 4.4) 100%; }
-.fold-left > .phone-front .phone-glass { right: calc(var(--k) * 2); background-position: calc(var(--hw, 50%) * var(--fine, 1) * -2.4 * var(--shine-at)) 0; }
+.fold-left > .phone-front .phone-glass { right: calc(var(--u) * 4); background-position: calc(var(--hw, 50%) * var(--fine, 1) * -2.4 * var(--shine-at)) 0; }
 .fold-right > .phone-front .phone-glass { left: calc(var(--k) * 2); background-position: calc(var(--hw, 50%) * var(--fine, 1) * (-2.4 * var(--shine-at) - 1)) 0; }
 .fold-half > .phone-front canvas { --spine-glass: max(0px, var(--spine) - var(--k) * 2); }
 .fold-left > .phone-front canvas { border-radius: calc(var(--k) * var(--glass, 7) * var(--screen-ul, 1)) var(--spine-glass) var(--spine-glass) calc(var(--k) * var(--glass, 7) * var(--screen-ll, 1)); }

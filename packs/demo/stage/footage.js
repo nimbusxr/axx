@@ -535,7 +535,11 @@
 				const ishot = l.inner, oshot = l.outer;
 				if (ishot) {
 					const p = partsOf(ishot)[i], w = Math.round(p[2] / 2);
-					show(body.querySelector('.fold-left > .phone-front .phone-screen'), { shot: ishot, part: [p[0], p[1], w, p[3]] });
+					// The left half's picture goes on past the hinge as far as its
+					// glass does (stage.css: 1.5 of the half's hundredths, its rim
+					// left out), under the right half's.
+					const past = Math.min(p[2] - w, Math.round(w * 1.5 / (100 - l.b.rim)));
+					show(body.querySelector('.fold-left > .phone-front .phone-screen'), { shot: ishot, part: [p[0], p[1], w + past, p[3]] });
 					show(body.querySelector('.fold-right > .phone-front .phone-screen'), { shot: ishot, part: [p[0] + w, p[1], p[2] - w, p[3]] });
 				}
 				// A screen on its side is painted on the half upright, turned.
@@ -564,8 +568,10 @@
 				body.style.setProperty('--hw', px(l.hw * unit));
 				body.style.setProperty('--swing-l', l.left.toFixed(3) + 'deg');
 				body.style.setProperty('--swing-r', l.right.toFixed(3) + 'deg');
-				// How far it is shut, which its spine rounds by.
+				// How far it is shut, which its spine rounds by, and how flat its
+				// halves lie, unfolded, over the last few degrees.
 				body.style.setProperty('--shut', ((1 - Math.cos(l.left * deg)) / 2).toFixed(3));
+				body.style.setProperty('--flat', clamp(1 - (Math.abs(l.left) + Math.abs(l.right)) / 10).toFixed(3));
 			} else {
 				const screen = body.querySelector('.phone-screen');
 				show(screen, l.now, l.next, l.through);
