@@ -4323,7 +4323,12 @@ func TestAVideoFilmedInStretchesIsOneVideo(t *testing.T) {
 	take := reelTake(t, footage)
 	tl := reelTimeline(LookSet)
 	tl.Duration = 25 // three stretches, the last a short one
-	st := Settings{Theme: Theme{Caller: "shop"}, Size: "1280x720", footage: footage}
+	// Small: what it checks is where the stretches meet, which is the same
+	// at any size, and a runner of CI draws every pixel in software, twice
+	// over (one browser, then three). At its 30 frames a second, as fewer
+	// change more from one to the next, and the encoder starts a key frame
+	// of its own where a picture is new.
+	st := Settings{Theme: Theme{Caller: "shop"}, Size: "640x360", footage: footage}
 	staged := &Staged{Take: take, Timeline: tl, Theme: st.Theme}
 	film := func(browsers int) *video.Track {
 		t.Helper()
