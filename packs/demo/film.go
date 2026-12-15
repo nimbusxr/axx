@@ -322,6 +322,17 @@ func openStudioOf(ctx context.Context, projectDir string, st Settings, staged fu
 		s.close()
 		return nil, fmt.Errorf("the video is made in a browser, which did not start: %w", err)
 	}
+	// The session the pictures are taken through sees the page as Playwright
+	// lays it out, at the video's pixels: a picture taken through a session
+	// that does not leaves the page at a pixel a point after it, and what the
+	// stage draws by the page's pixels (a phone, the hand, the wind) is
+	// drawn that coarsely from then on.
+	if _, err := s.devtools.Send("Emulation.setDeviceMetricsOverride", map[string]any{
+		"width": s.width, "height": s.height, "deviceScaleFactor": s.scale, "mobile": false,
+	}); err != nil {
+		s.close()
+		return nil, fmt.Errorf("the video is made in a browser, which did not start: %w", err)
+	}
 	// The requests of the stage's page that failed, until it started: what a
 	// stage that does not start says of its files, with the browser's reason;
 	// and whether one was lost to the network (passing reaches whether to
@@ -447,10 +458,7 @@ func (s *studio) shot() (image.Image, error) {
 
 // picture is the PNG shot decodes.
 func (s *studio) picture() ([]byte, error) {
-	said, err := s.devtools.Send("Page.captureScreenshot", map[string]any{
-		"format": "png", "optimizeForSpeed": true,
-		"clip": map[string]any{"x": 0, "y": 0, "width": s.width, "height": s.height, "scale": s.scale},
-	})
+	said, err := s.devtools.Send("Page.captureScreenshot", map[string]any{"format": "png", "optimizeForSpeed": true})
 	if err != nil {
 		return nil, fmt.Errorf("no picture of the stage: %w", err)
 	}

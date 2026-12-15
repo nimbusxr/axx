@@ -4220,6 +4220,38 @@ func TestAShowsDiagramStaysOnItsBoardInAnyWindow(t *testing.T) {
 	}
 }
 
+// A picture of the stage leaves the page as it was, at the video's pixels: a
+// 4K video's every frame is drawn at three pixels a point, its phones laid out
+// as finely as its first frame's, not only the first frame.
+func TestAPictureOfTheStageLeavesItsPixelsAsTheyAre(t *testing.T) {
+	footage := t.TempDir()
+	take := reelTake(t, footage)
+	s, err := openStudio(context.Background(), t.TempDir(), Settings{Size: "3840x2160", footage: footage}, &Staged{Take: take, Timeline: reelTimeline(LookSet)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.close()
+	for i := range 3 {
+		if _, err := s.seek(time.Duration(2+i) * time.Second); err != nil {
+			t.Fatal(err)
+		}
+		img, err := s.shot()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := img.Bounds().Size(); got != image.Pt(3840, 2160) {
+			t.Fatalf("picture %d is %v, want 3840x2160", i+1, got)
+		}
+		ratio, err := s.page.Evaluate(`() => devicePixelRatio`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if fmt.Sprint(ratio) != "3" {
+			t.Fatalf("after picture %d the page has %v pixels a point, want 3", i+1, ratio)
+		}
+	}
+}
+
 // A video is filmed in stretches, by several browsers at once, and is one
 // video all the same: as long as its timeline, every frame of it decoding,
 // with a key frame where each stretch starts. And where they start is the
