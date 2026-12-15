@@ -321,7 +321,11 @@ the skills instead: `axx skills install`.
   play one after another, each with its own beats (`show.arrive`, `show.beats`), as a video has them as chapters. A video's sound is made after its picture, from
   its subtitles with their times (the `.srt` beside it), by a command of the project's (`soundtrack.go`): the pack makes no
   sound and ships no voice, keep it so. The sound is one FLAC track, which `packs/internal/video` encodes itself
-  (`sound.go`). The pack's scenes are
+  (`sound.go`). A demo's guide (`companion.go`, `axx demo --guide`) is a document of the same take, in Markdown,
+  HTML or PDF: a section for each subtitle, with the video's picture of its end and its steps with what they sent and saw.
+  Its words are the subtitles and the text under the file's Feature and Scenario lines, and nothing else: keep it so. It
+  looks as the stage does, and colors its code with the stage's languages, both read from a stage's page (`lookOf`):
+  never a look or a coloring of its own. The pack's scenes are
   registered as a project's are (`axxStage.scene`): keep them no different. What is happening at a moment (which exchange
   plays, what of it shows, a held response) is worked out once, in the stage (`happening`, `state.now`), for every scene:
   a rule of the video goes there, never into one scene. A surface is a scene a cue shows (`[show ...]`): the pack's, a
