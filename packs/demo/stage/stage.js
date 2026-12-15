@@ -255,7 +255,7 @@
 		// Where it is, for whoever waits for it: a stage that does not start
 		// says what it was doing (film.go).
 		S.starting = 'loading the pictures of its screens';
-		if (S.preload) await S.preload(d.take);
+		if (S.preload) await S.preload(d.take, d.sizes);
 		for (const [name, scene] of Object.entries(scenes)) {
 			if (!scene.prepare) continue;
 			S.starting = 'preparing the ' + name + ' scene';

@@ -9,7 +9,14 @@
 // a phone. The window and the phone are drawn here, of no make.
 (() => {
 	const pictures = {};
-	axxStage.preload = (take) => {
+	// A stage that films loads a picture only as a frame asks for it (film.go:
+	// asked), knowing each one's size from the start: sized, by file. Those
+	// on their way, and when each was last asked for, by the video's time.
+	let sized = null;
+	const coming = new Set(), used = {};
+	axxStage.preload = (take, sizes) => {
+		sized = sizes || null;
+		if (sized) return Promise.resolve();
 		const wanted = (take.footage || []).filter((shot) => !pictures[shot.file]);
 		let left = wanted.length;
 		const say = () => { axxStage.starting = 'loading the pictures of its screens: ' + left + ' of ' + wanted.length + ' to come'; };
@@ -21,6 +28,38 @@
 			pictures[shot.file] = img;
 		})));
 	};
+	// pictureOf is a shot's picture: where the stage loads them as asked, it
+	// is on its way the first time, and seek waits for it (film.go).
+	function pictureOf(shot) {
+		let img = pictures[shot.file];
+		if (!sized) return img;
+		if (axxStage.measuring) return img || notHere;
+		if (axxStage.state) used[shot.file] = axxStage.state.t;
+		if (img) return img;
+		// Loaded as a preloaded one is: a picture decoded otherwise (decode())
+		// can be drawn a shade apart.
+		img = new Image();
+		const on = new Promise((done) => { img.onload = img.onerror = done; }).then(() => coming.delete(on));
+		coming.add(on);
+		img.src = 'footage/' + shot.file;
+		pictures[shot.file] = img;
+		return img;
+	}
+	// What a screen has of a picture that has not come: its size is known.
+	const notHere = {};
+	// Whether a picture a frame asked for is on its way, and its coming.
+	axxStage.loading = () => coming.size > 0;
+	axxStage.loaded = async () => {
+		while (coming.size) await Promise.all([...coming]);
+		// What has not been asked for in a while goes: a canvas keeps what was
+		// drawn of it, and a picture asked for again is loaded again.
+		const now = axxStage.state ? axxStage.state.t : 0;
+		for (const [file, at] of Object.entries(used)) {
+			if (Math.abs(now - at) > FORGET) { delete pictures[file]; delete used[file]; }
+		}
+	};
+	// How long, in the video's time, a picture asked for no more is kept.
+	const FORGET = 20;
 
 	// The last picture taken of a screen by the moment of the run the stage
 	// plays, or the screen's first, where the moment is before it.
@@ -36,12 +75,28 @@
 
 	// The screens in a shot's picture, each as [x, y, width, height]: those
 	// the take says, or the whole picture.
-	const screensOf = (shot, img) => (shot.screens && shot.screens.length ? shot.screens : [[0, 0, img.naturalWidth, img.naturalHeight]]);
+	const screensOf = (shot, img) => (shot.screens && shot.screens.length ? shot.screens : [[0, 0, ...pictureSize(shot, img)]]);
+	// pictureSize is a picture's size: the picture's own, or, where the stage loads
+	// them as asked, what Go said of it, so that a screen is laid out the same
+	// before its picture comes as after (it is drawn when it comes).
+	const pictureSize = (shot, img) => (img && img.naturalWidth ? [img.naturalWidth, img.naturalHeight] : (sized && sized[shot.file]) || null);
+	// here is whether a picture has come, to be drawn.
+	const here = (img) => !!(img && img.naturalWidth);
+	// unpainted lays a canvas out at the size a part of a picture that has not
+	// come yet will have: drawn as it comes (seek waits for it).
+	function unpainted(canvas, w, h) {
+		if (canvas.width === w && canvas.height === h) return;
+		// A canvas sized anew is empty: it has no picture drawn on it now.
+		canvas.width = w;
+		canvas.height = h;
+		delete canvas.dataset.file;
+	}
 
 	// paint draws a part of a picture on a canvas, once.
 	function paint(canvas, shot, img, part) {
 		const key = shot.file + ' ' + part.join(',');
 		if (canvas.dataset.file === key) return;
+		if (!here(img)) return unpainted(canvas, part[2], part[3]);
 		canvas.dataset.file = key;
 		canvas.width = part[2];
 		canvas.height = part[3];
@@ -114,8 +169,8 @@
 	// of the screen's page (its width and its height), or null where it is
 	// on none: for the camera, which can look where a step acts.
 	axxStage.pointerIn = (state, surface) => {
-		const shot = shotOf(state, surface), img = shot && pictures[shot.file];
-		if (!img || !img.naturalWidth) return null;
+		const shot = shotOf(state, surface), img = shot && pictureOf(shot);
+		if (!img || !pictureSize(shot, img)) return null;
 		const part = screensOf(shot, img)[0], p = pointerOf(state, surface);
 		if (!p || p.x < part[0] || p.y < part[1] || p.x > part[0] + part[2] || p.y > part[1] + part[3]) return null;
 		return { x: (p.x - part[0]) / part[2], y: (p.y - part[1]) / part[3] };
@@ -152,8 +207,8 @@
 		},
 		render(el, state) {
 			const shot = shotOf(state, 'browser'), win = el.querySelector('.window');
-			const img = shot && pictures[shot.file];
-			win.hidden = !img || !img.naturalWidth;
+			const img = shot && pictureOf(shot);
+			win.hidden = !img || !pictureSize(shot, img);
 			if (win.hidden) return;
 			const part = screensOf(shot, img)[0];
 			paint(el.querySelector('canvas'), shot, img, part);
@@ -295,6 +350,8 @@
 	// that is loaded (the stage loads them all before it draws).
 	const partsOf = (shot) => {
 		if (shot.screens && shot.screens.length) return shot.screens;
+		const size = sized && sized[shot.file];
+		if (size) return [[0, 0, size[0], size[1]]];
 		const img = pictures[shot.file];
 		return img && img.naturalWidth ? [[0, 0, img.naturalWidth, img.naturalHeight]] : [];
 	};
@@ -405,10 +462,11 @@
 	// turned to its left (turned), as the screen of a device on its side is
 	// painted on the device upright, which is then turned to its right.
 	function drawTurned(canvas, shot, part, turned) {
-		const img = shot && pictures[shot.file];
-		if (!img || !img.naturalWidth) return;
+		const img = shot && pictureOf(shot);
+		if (!img || !pictureSize(shot, img)) return;
 		const key = shot.file + ' ' + part.join(',') + (turned ? ' turned' : '');
 		if (canvas.dataset.file === key) return;
+		if (!here(img)) return unpainted(canvas, turned ? part[3] : part[2], turned ? part[2] : part[3]);
 		canvas.dataset.file = key;
 		const [x, y, w, h] = part, ctx = canvas.getContext('2d');
 		canvas.width = turned ? h : w;
@@ -493,8 +551,8 @@
 	// is, and each change of those a motion, as a hand makes it.
 	function renderDevices(el, state, surface) {
 		const shot = shotOf(state, surface), host = el.querySelector('.phones');
-		const img = shot && pictures[shot.file];
-		host.hidden = !img || !img.naturalWidth;
+		const img = shot && pictureOf(shot);
+		host.hidden = !img || !pictureSize(shot, img);
 		if (host.hidden) return;
 		const parts = screensOf(shot, img);
 		while (host.children.length > parts.length) host.lastChild.remove();
@@ -708,16 +766,17 @@
 		},
 		render(el, state) {
 			const shot = shotOf(state, 'desktop'), canvas = el.querySelector('canvas'), desk = el.querySelector('.desk');
-			const img = shot && pictures[shot.file];
-			el.querySelector('.screen').hidden = !img || !img.naturalWidth;
-			if (!img || !img.naturalWidth) return;
-			const frame = frameOf(state.take), part = frame || [0, 0, img.naturalWidth, img.naturalHeight];
+			const img = shot && pictureOf(shot);
+			el.querySelector('.screen').hidden = !img || !pictureSize(shot, img);
+			if (!img || !pictureSize(shot, img)) return;
+			const frame = frameOf(state.take), part = frame || [0, 0, ...pictureSize(shot, img)];
 			desk.classList.toggle('whole', !frame);
 			if (!frame) {
 				paint(canvas, shot, img, part);
 			} else {
 				const windows = shot.screens || [], key = shot.file + ' ' + part.join(',') + ' ' + windows.join(';');
-				if (canvas.dataset.file !== key) {
+				if (canvas.dataset.file !== key && !here(img)) unpainted(canvas, part[2], part[3]);
+				else if (canvas.dataset.file !== key) {
 					canvas.dataset.file = key;
 					canvas.width = part[2];
 					canvas.height = part[3];

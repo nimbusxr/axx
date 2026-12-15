@@ -239,7 +239,17 @@
 		const host = document.querySelector('#stage .surfaces');
 		if (host) measured.delete(host);
 	});
+	// What a scene draws only to be measured asks for no picture of a screen
+	// that the stage loads as asked (footage.js): a screen is laid out by its
+	// picture's size, which is known before the picture comes.
+	function measuring(f) {
+		S.measuring = (S.measuring || 0) + 1;
+		try { return f(); } finally { S.measuring--; }
+	}
 	function rects(host, mounted, shot, state) {
+		return measuring(() => rectsOf(host, mounted, shot, state));
+	}
+	function rectsOf(host, mounted, shot, state) {
 		let cache = measured.get(host);
 		if (!cache) measured.set(host, cache = {});
 		if (cache[shot.key]) return cache[shot.key];
@@ -331,6 +341,9 @@
 	// a surface draws other things over a video (a diagram's cue goes to
 	// another map), so every picture of it is looked at.
 	function drawn(mo, R, state) {
+		return measuring(() => drawnOver(mo, R, state));
+	}
+	function drawnOver(mo, R, state) {
 		const el = mo.el;
 		let most = 0;
 		for (const seg of state.timeline.segments) {
