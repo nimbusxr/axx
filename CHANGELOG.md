@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.8.20](https://github.com/nimbusxr/axx/compare/v0.8.19...v0.8.20) (2026-12-15)
+
+
+### Bug Fixes
+
+* **demo:** in the flat look, the hand that works a phone is drawn on the phone, and not where the phone stood alone ([35e39f2](https://github.com/nimbusxr/axx/commit/35e39f223643c79a2adcce111e6ae0a766e988ef))
+
+
+### Performance Improvements
+
+* **demo:** a video is filmed in stretches by several browsers at once, as many as the machine's processors and memory take, and says how far it is ([35e39f2](https://github.com/nimbusxr/axx/commit/35e39f223643c79a2adcce111e6ae0a766e988ef))
+
 ## [0.8.19](https://github.com/nimbusxr/axx/compare/v0.8.18...v0.8.19) (2026-12-14)
 
 
