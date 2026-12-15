@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.8.21](https://github.com/nimbusxr/axx/compare/v0.8.20...v0.8.21) (2026-12-15)
+
+
+### Features
+
+* **demo:** axx demo --guide writes a demo's guide, a document that goes with its video ([#528](https://github.com/nimbusxr/axx/issues/528)) ([2535a6a](https://github.com/nimbusxr/axx/commit/2535a6afc1a64d1a2b26e6b9ee8618fdf4f1ff6a))
+
+
+### Bug Fixes
+
+* **demo:** a 4K video's devices are drawn sharp and whole in every frame ([#526](https://github.com/nimbusxr/axx/issues/526)) ([198929c](https://github.com/nimbusxr/axx/commit/198929c6ea8b57e683babb3335c1cd4fa80a97ad))
+
+
+### Performance Improvements
+
+* **demo:** a browser that films loads the pictures its frames ask for, not every picture of the run ([#529](https://github.com/nimbusxr/axx/issues/529)) ([331859c](https://github.com/nimbusxr/axx/commit/331859c8e7fb2903259d795209a6b0872563b36a))
+
 ## [0.8.20](https://github.com/nimbusxr/axx/compare/v0.8.19...v0.8.20) (2026-12-15)
 
 
