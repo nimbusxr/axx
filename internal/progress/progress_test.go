@@ -122,6 +122,23 @@ func TestPlainStepSaysThatItStillGoesOn(t *testing.T) {
 	}
 }
 
+// A step that is no download says how much of it is done, as a share of the
+// things it counts.
+func TestPlainStepSaysHowMuchOfItIsDone(t *testing.T) {
+	var out screen
+	r, c := reporter(&out, Options{})
+	s := r.Start(`axx: making the video of "Hold a parcel" (441 seconds)`, `making the video of "Hold a parcel"`)
+	s.Part(5292, 13231)
+	c.add(30 * time.Second)
+	waitFor(t, "the line", func() bool { return strings.Count(out.String(), "\n") == 2 })
+	s.Done()
+	want := `axx: making the video of "Hold a parcel" (441 seconds)` + "\n" +
+		`axx: still making the video of "Hold a parcel" (30s, 39%)` + "\n"
+	if got := out.String(); got != want {
+		t.Errorf("wrote:\n%s\nwant:\n%s", got, want)
+	}
+}
+
 func TestLiveStepLeavesTheLinesAPlainOneWrites(t *testing.T) {
 	var out screen
 	r, c := reporter(&out, Options{Live: true, ASCII: true})

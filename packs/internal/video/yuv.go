@@ -27,30 +27,29 @@ func toI420(img image.Image, dst []byte, width, height int) {
 	ySize, cw := width*height, width/2
 	yp, up, vp := dst[:ySize], dst[ySize:ySize+ySize/4], dst[ySize+ySize/4:]
 	pix, stride := rgba.Pix, rgba.Stride
+	// Two rows at a time, each pair of pixels across them one chroma sample:
+	// the pixels read as they lie, as a 4K video's frame is 8 million of them.
 	for y := 0; y < height; y += 2 {
-		row0 := pix[y*stride:]
-		row1 := pix[(y+1)*stride:]
-		for x := 0; x < width; x += 2 {
-			var rs, gs, bs int
-			for _, p := range [4][]byte{row0[x*4:], row0[x*4+4:], row1[x*4:], row1[x*4+4:]} {
-				r, g, b := int(p[0]), int(p[1]), int(p[2])
-				rs, gs, bs = rs+r, gs+g, bs+b
-			}
-			yp[y*width+x] = luma(row0[x*4:])
-			yp[y*width+x+1] = luma(row0[x*4+4:])
-			yp[(y+1)*width+x] = luma(row1[x*4:])
-			yp[(y+1)*width+x+1] = luma(row1[x*4+4:])
-			r, g, b := rs/4, gs/4, bs/4
-			i := y/2*cw + x/2
-			up[i] = clamp(((-26*r - 87*g + 112*b + 128) >> 8) + 128)
-			vp[i] = clamp(((112*r - 102*g - 10*b + 128) >> 8) + 128)
+		row0 := pix[y*stride : y*stride+width*4]
+		row1 := pix[(y+1)*stride : (y+1)*stride+width*4]
+		y0 := yp[y*width : (y+1)*width]
+		y1 := yp[(y+1)*width : (y+2)*width]
+		u, v := up[y/2*cw:(y/2+1)*cw], vp[y/2*cw:(y/2+1)*cw]
+		for x := range cw {
+			a, b := row0[x*8:x*8+8], row1[x*8:x*8+8]
+			r0, g0, b0 := int(a[0]), int(a[1]), int(a[2])
+			r1, g1, b1 := int(a[4]), int(a[5]), int(a[6])
+			r2, g2, b2 := int(b[0]), int(b[1]), int(b[2])
+			r3, g3, b3 := int(b[4]), int(b[5]), int(b[6])
+			y0[2*x] = clamp(((47*r0 + 157*g0 + 16*b0 + 128) >> 8) + 16)
+			y0[2*x+1] = clamp(((47*r1 + 157*g1 + 16*b1 + 128) >> 8) + 16)
+			y1[2*x] = clamp(((47*r2 + 157*g2 + 16*b2 + 128) >> 8) + 16)
+			y1[2*x+1] = clamp(((47*r3 + 157*g3 + 16*b3 + 128) >> 8) + 16)
+			r, g, bl := (r0+r1+r2+r3)/4, (g0+g1+g2+g3)/4, (b0+b1+b2+b3)/4
+			u[x] = clamp(((-26*r - 87*g + 112*bl + 128) >> 8) + 128)
+			v[x] = clamp(((112*r - 102*g - 10*bl + 128) >> 8) + 128)
 		}
 	}
-}
-
-func luma(p []byte) byte {
-	r, g, b := int(p[0]), int(p[1]), int(p[2])
-	return clamp(((47*r + 157*g + 16*b + 128) >> 8) + 16)
 }
 
 func clamp(v int) byte {

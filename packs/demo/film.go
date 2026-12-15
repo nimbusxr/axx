@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/rand"
 	"embed"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -17,8 +18,10 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/mxschmitt/playwright-go"
@@ -273,7 +276,9 @@ addEventListener('load', async () => {
 // studio is the stage open in a page of a browser of its own, to take
 // pictures of.
 type studio struct {
-	page          playwright.Page
+	page playwright.Page
+	// devtools is the page's DevTools session, which takes its pictures.
+	devtools      playwright.CDPSession
 	width, height int
 	scale         float64
 	close         func()
@@ -310,6 +315,10 @@ func openStudioOf(ctx context.Context, projectDir string, st Settings, staged fu
 	}
 	s.width, s.height, s.scale = st.size()
 	if s.page, err = webcore.OwnPage(suite, s.width, s.height, s.scale); err != nil {
+		s.close()
+		return nil, fmt.Errorf("the video is made in a browser, which did not start: %w", err)
+	}
+	if s.devtools, err = s.page.Context().NewCDPSession(s.page); err != nil {
 		s.close()
 		return nil, fmt.Errorf("the video is made in a browser, which did not start: %w", err)
 	}
@@ -424,13 +433,33 @@ func (s *studio) seek(at time.Duration) (bool, error) {
 	return c, nil
 }
 
-// shot is the picture of the stage as it stands.
+// shot is the picture of the stage as it stands, in the page's own pixels.
+// Chromium makes it a PNG that is quick to make rather than small (the
+// picture is the same, pixel for pixel): it is decoded at once, and a 4K
+// video's frames took twice as long to make small.
 func (s *studio) shot() (image.Image, error) {
-	shot, err := s.page.Screenshot(playwright.PageScreenshotOptions{Type: playwright.ScreenshotTypePng})
+	shot, err := s.picture()
+	if err != nil {
+		return nil, err
+	}
+	return png.Decode(bytes.NewReader(shot))
+}
+
+// picture is the PNG shot decodes.
+func (s *studio) picture() ([]byte, error) {
+	said, err := s.devtools.Send("Page.captureScreenshot", map[string]any{
+		"format": "png", "optimizeForSpeed": true,
+		"clip": map[string]any{"x": 0, "y": 0, "width": s.width, "height": s.height, "scale": s.scale},
+	})
 	if err != nil {
 		return nil, fmt.Errorf("no picture of the stage: %w", err)
 	}
-	return png.Decode(bytes.NewReader(shot))
+	data, _ := said.(map[string]any)["data"].(string)
+	shot, err := base64.StdEncoding.DecodeString(data)
+	if err != nil {
+		return nil, fmt.Errorf("no picture of the stage: %w", err)
+	}
+	return shot, nil
 }
 
 // Still is the picture of a demo at a moment of its timeline.
@@ -456,44 +485,90 @@ func Film(ctx context.Context, projectDir string, st Settings, staged *Staged, o
 // Scenario Outline, each a chapter of the video, with its title. A video of
 // one take has a chapter for each of its subtitles.
 func FilmOf(ctx context.Context, projectDir string, st Settings, parts []*Staged, titles []string, out string, progress func(float64)) error {
-	clip, chapters, err := shoot(ctx, projectDir, st, parts, titles, progress)
+	clips, chapters, err := shoot(ctx, projectDir, st, parts, titles, progress)
 	if err != nil {
 		return err
 	}
-	return writeFilm(out, clip, nil, chapters)
+	return writeFilm(out, clips, nil, chapters)
 }
 
 // writeFilm writes a video's picture, with its sound when it has one.
-func writeFilm(out string, clip video.Clip, sound *video.Sound, chapters []video.Chapter) error {
+func writeFilm(out string, clips []video.Clip, sound *video.Sound, chapters []video.Chapter) error {
 	if err := os.MkdirAll(filepath.Dir(out), 0o755); err != nil {
 		return err
 	}
 	var buf bytes.Buffer
-	if err := video.WriteMP4Sound(&buf, []video.Clip{clip}, sound, chapters...); err != nil {
+	if err := video.WriteMP4Sound(&buf, clips, sound, chapters...); err != nil {
 		return err
 	}
 	return os.WriteFile(out, buf.Bytes(), 0o644)
 }
 
+// lengthOf is how long a video of clips lasts.
+func lengthOf(clips []video.Clip) time.Duration {
+	var d time.Duration
+	for _, c := range clips {
+		d += c.Length()
+	}
+	return d
+}
+
+// stretch is a part of a video that one browser films and one encoder
+// encodes, apart from the others: frames from to to (not to) of a take's
+// timeline, which starts at offset in the video. The video's stretches are
+// filmed at once, each by a browser of its own, and are its clips one after
+// another: each starts with a key frame, which a video has every 10 seconds
+// anyway, so the video is as large as one encoder makes it. Where they start
+// is the video's own (every stretchSeconds of each take), never the
+// machine's, so that every machine makes the same video.
+type stretch struct {
+	part     int
+	from, to int
+	offset   time.Duration
+	end      time.Duration
+}
+
+// stretchSeconds is how long a stretch is: the time from one key frame to
+// the next, as the encoder makes them.
+const stretchSeconds = 10
+
+// filmers is how many browsers film a video at once: no more than its
+// stretches, one for each two of the processors axx may use (a browser takes
+// about one, and its encoder another), and as many as a quarter of the
+// machine's memory holds (a browser filming takes about 1.5 GB, at 1080p as
+// at 4K), up to filmersMost. A machine of 8 GB films with one, as axx did
+// before; one of 16 GB with two.
+func filmers(stretches int) int {
+	n := min(stretches, runtime.GOMAXPROCS(0)/2, filmersMost)
+	if memory := machineMemory(); memory > 0 {
+		n = min(n, int(memory/4/filmerMemory))
+	}
+	return max(1, n)
+}
+
+// filmerMemory is the memory a browser filming takes, about: as measured on
+// a Mac, filming a demo at 1080p and at 4K.
+const filmerMemory = 1536 << 20
+
+// filmersMost is the most browsers that film a video at once: more than 8
+// made a video no sooner, even on a machine of 16 processors.
+var filmersMost = 8
+
 // shoot videos the stage for each take, one after another, and returns the
 // picture and its chapters.
-func shoot(ctx context.Context, projectDir string, st Settings, parts []*Staged, titles []string, progress func(float64)) (video.Clip, []video.Chapter, error) {
-	var none video.Clip
+func shoot(ctx context.Context, projectDir string, st Settings, parts []*Staged, titles []string, progress func(float64)) ([]video.Clip, []video.Chapter, error) {
 	total := 0.0
 	for _, p := range parts {
 		total += p.Timeline.Duration
 	}
 	if total <= 0 {
-		return none, nil, errors.New("the demo shows nothing: its camera is off for every step ([cut] with no [action] after it)")
+		return nil, nil, errors.New("the demo shows nothing: its camera is off for every step ([cut] with no [action] after it)")
 	}
 	width, height, scale := st.size()
 	fps := st.fps()
-	enc, err := video.NewEncoderOf(int(float64(width)*scale), int(float64(height)*scale), float64(fps), video.ScreenQuality)
-	if err != nil {
-		return none, nil, err
-	}
-	defer enc.Close()
 	var chapters []video.Chapter
+	var stretches []stretch
+	frames := 0
 	offset := time.Duration(0)
 	for i, part := range parts {
 		tl := part.Timeline
@@ -507,42 +582,115 @@ func shoot(ctx context.Context, projectDir string, st Settings, parts []*Staged,
 				chapters = append(chapters, video.Chapter{Title: s.Text, At: time.Duration(s.Start * float64(time.Second))})
 			}
 		}
-		s, err := openStudio(ctx, projectDir, st, part)
-		if err != nil {
-			return none, nil, err
+		length := time.Duration(tl.Duration * float64(time.Second))
+		n := int(tl.Duration*float64(fps)) + 1
+		for from := 0; from < n; from += stretchSeconds * fps {
+			to := min(n, from+stretchSeconds*fps)
+			end := offset + length
+			if to < n {
+				end = offset + frameAt(to, fps)
+			}
+			stretches = append(stretches, stretch{part: i, from: from, to: to, offset: offset, end: end})
 		}
-		frames := int(tl.Duration*float64(fps)) + 1
-		for n := range frames {
-			if err := ctx.Err(); err != nil {
-				s.close()
-				return none, nil, err
+		frames += n
+		offset += length
+	}
+	clips := make([]video.Clip, len(stretches))
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	next := make(chan int)
+	var done atomic.Int64
+	var wg sync.WaitGroup
+	for range filmers(len(stretches)) {
+		wg.Go(func() {
+			// A browser films stretch after stretch, with a stage for the take
+			// of each: the next stretch is most often of the same take.
+			var s *studio
+			on := -1
+			defer func() {
+				if s != nil {
+					s.close()
+				}
+			}()
+			for i := range next {
+				r := stretches[i]
+				if on != r.part {
+					if s != nil {
+						s.close()
+						s = nil
+					}
+					var err error
+					if s, err = openStudio(ctx, projectDir, st, parts[r.part]); err != nil {
+						cancel(err)
+						return
+					}
+					on = r.part
+				}
+				clip, err := s.film(ctx, r, int(float64(width)*scale), int(float64(height)*scale), fps, func() {
+					if progress != nil {
+						progress(float64(done.Add(1)) / float64(frames))
+					}
+				})
+				if err != nil {
+					cancel(err)
+					return
+				}
+				clips[i] = clip
 			}
-			at := time.Duration(float64(n) / float64(fps) * float64(time.Second))
-			changed, err := s.seek(at)
-			if err != nil {
-				s.close()
-				return none, nil, err
-			}
-			if !changed && n > 0 {
-				continue
-			}
+		})
+	}
+	for i := range stretches {
+		select {
+		case next <- i:
+			continue
+		case <-ctx.Done():
+		}
+		break
+	}
+	close(next)
+	wg.Wait()
+	if err := context.Cause(ctx); err != nil {
+		return nil, nil, err
+	}
+	return clips, chapters, nil
+}
+
+// frameAt is when frame n of a timeline shows.
+func frameAt(n, fps int) time.Duration {
+	return time.Duration(float64(n) / float64(fps) * float64(time.Second))
+}
+
+// film films a stretch of the stage's take, as a clip of its own: its first
+// frame always, as it starts the clip, and after it each frame where the
+// stage changed (a still stretch is one frame that lasts). Each frame is
+// told to frame.
+func (s *studio) film(ctx context.Context, r stretch, width, height, fps int, frame func()) (video.Clip, error) {
+	enc, err := video.NewEncoderOf(width, height, float64(fps), video.ScreenQuality)
+	if err != nil {
+		return video.Clip{}, err
+	}
+	defer enc.Close()
+	for n := r.from; n < r.to; n++ {
+		if err := ctx.Err(); err != nil {
+			return video.Clip{}, err
+		}
+		at := frameAt(n, fps)
+		changed, err := s.seek(at)
+		if err != nil {
+			return video.Clip{}, err
+		}
+		if changed || n == r.from {
 			img, err := s.shot()
 			if err != nil {
-				s.close()
-				return none, nil, err
+				return video.Clip{}, err
 			}
-			if err := enc.Encode(opaque(img), offset+at); err != nil {
-				s.close()
-				return none, nil, err
-			}
-			if progress != nil {
-				progress((offset.Seconds() + at.Seconds()) / total)
+			if err := enc.Encode(opaque(img), r.offset+at); err != nil {
+				return video.Clip{}, err
 			}
 		}
-		s.close()
-		offset += time.Duration(tl.Duration * float64(time.Second))
+		frame()
 	}
-	return enc.Finish(offset), chapters, nil
+	return enc.Finish(r.end), nil
 }
 
 // opaque is a picture as the encoder takes it quickest.

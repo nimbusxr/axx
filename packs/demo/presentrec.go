@@ -26,7 +26,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/mxschmitt/playwright-go"
 	xdraw "golang.org/x/image/draw"
 	"golang.org/x/image/vector"
 
@@ -873,7 +872,7 @@ func filmPresentation(ctx context.Context, projectDir string, st Settings, rec *
 					continue
 				}
 				if c, _ := changed.(bool); c || last == nil {
-					raw, err := s.page.Screenshot(playwright.PageScreenshotOptions{Type: playwright.ScreenshotTypePng})
+					raw, err := s.picture()
 					if err != nil {
 						say(shot{n: j.n, err: fmt.Errorf("no picture of the stage: %w", err)})
 						continue
@@ -982,7 +981,7 @@ func filmPresentation(ctx context.Context, projectDir string, st Settings, rec *
 			sound.Fit(length)
 		}
 	}
-	return writeFilm(out, clip, sound, nil)
+	return writeFilm(out, []video.Clip{clip}, sound, nil)
 }
 
 // presenter draws what was recorded of the presenter over the show's

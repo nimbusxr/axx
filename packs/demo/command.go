@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/nimbusxr/axx/core"
+	"github.com/nimbusxr/axx/internal/progress"
 )
 
 func demoCommand() core.Command {
@@ -249,12 +250,14 @@ func runDemo(call *core.CommandCall) error {
 			titles = append(titles, fmt.Sprintf("%s (%d of %d)", take.Scenario, i+1, len(of)))
 			seconds += tl.Duration
 		}
-		fmt.Fprintf(call.Stderr, "axx: making the video of %q (%.0f seconds)\n", of[0].Scenario, seconds)
-		clip, chapters, err := shoot(call.Context, call.ProjectDir, st, parts, titles, nil)
+		// The video takes minutes at 4K: it says how far it is as it goes.
+		making := progress.On(call.Stderr).Start(fmt.Sprintf("axx: making the video of %q (%.0f seconds)", of[0].Scenario, seconds), fmt.Sprintf("making the video of %q", of[0].Scenario))
+		clips, chapters, err := shoot(call.Context, call.ProjectDir, st, parts, titles, func(done float64) { making.Part(int64(done*1000), 1000) })
+		making.Done()
 		if err != nil {
 			return err
 		}
-		if err := writeFilm(out, clip, nil, chapters); err != nil {
+		if err := writeFilm(out, clips, nil, chapters); err != nil {
 			return err
 		}
 		// The video's subtitles with their times: what its sound is made from,
@@ -266,23 +269,23 @@ func runDemo(call *core.CommandCall) error {
 		film := MadeFilm{Scenario: of[0].Scenario, Film: out, Subtitles: subtitles, Take: filepath.Join(dir, fmt.Sprintf("take-%d.json", of[0].Line)), Seconds: seconds, Chapters: len(of)}
 		// The picture is made. Its sound is a pack's, where one has it (a voice
 		// recorded over the demo in the studio), or the project's command's.
-		voiced, err := voiceOf(call.Context, Voiced{ProjectDir: call.ProjectDir, Dir: dir, Video: out, Seconds: clip.Length().Seconds(), Said: Said(parts), Parts: voicedParts(parts)}, clip.Length(), call.Stderr)
+		voiced, err := voiceOf(call.Context, Voiced{ProjectDir: call.ProjectDir, Dir: dir, Video: out, Seconds: lengthOf(clips).Seconds(), Said: Said(parts), Parts: voicedParts(parts)}, lengthOf(clips), call.Stderr)
 		if err != nil {
 			return fmt.Errorf("%w\n  the video is made, without sound: %s", err, out)
 		}
 		if voiced != nil {
-			if err := writeFilm(out, clip, voiced, chapters); err != nil {
+			if err := writeFilm(out, clips, voiced, chapters); err != nil {
 				return err
 			}
 			film.Sound = true
 		} else if st.Soundtrack.Command != "" {
 			// The project's command makes its sound.
 			fmt.Fprintf(call.Stderr, "axx: making the soundtrack of %q\n", of[0].Scenario)
-			sound, err := soundtrackOf(call.Context, call.ProjectDir, st.Soundtrack, out, subtitles, clip.Length(), call.Stderr)
+			sound, err := soundtrackOf(call.Context, call.ProjectDir, st.Soundtrack, out, subtitles, lengthOf(clips), call.Stderr)
 			if err != nil {
 				return fmt.Errorf("%w\n  the video is made, without sound: %s", err, out)
 			}
-			if err := writeFilm(out, clip, sound, chapters); err != nil {
+			if err := writeFilm(out, clips, sound, chapters); err != nil {
 				return err
 			}
 			film.Sound = true
