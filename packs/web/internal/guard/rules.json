@@ -85,6 +85,7 @@
     "Debugger.enable",
     "Debugger.getScriptSource",
     "Debugger.resume",
+    "Emulation.setDeviceMetricsOverride",
     "Emulation.setEmulatedMedia",
     "Network.emulateNetworkConditions",
     "Network.enable",

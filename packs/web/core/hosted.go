@@ -328,7 +328,7 @@ func hostedLaunch(engine, dir, proxy, secret string) (name string, config map[st
 	switch name {
 	case "chromium":
 		config["args"] = []string{
-			"--disable-lcd-text", "--enable-unsafe-webgpu",
+			"--disable-lcd-text", "--enable-unsafe-webgpu", gpuMemory,
 			// No connection past the proxy: WebRTC's would go from this
 			// machine, not from the run.
 			"--force-webrtc-ip-handling-policy=disable_non_proxied_udp",

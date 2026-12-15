@@ -4220,6 +4220,99 @@ func TestAShowsDiagramStaysOnItsBoardInAnyWindow(t *testing.T) {
 	}
 }
 
+// A picture of the stage leaves the page as it was, at the video's pixels: a
+// 4K video's every frame is drawn at three pixels a point, its phones laid out
+// as finely as its first frame's, not only the first frame.
+func TestAPictureOfTheStageLeavesItsPixelsAsTheyAre(t *testing.T) {
+	footage := t.TempDir()
+	take := reelTake(t, footage)
+	s, err := openStudio(context.Background(), t.TempDir(), Settings{Size: "3840x2160", footage: footage}, &Staged{Take: take, Timeline: reelTimeline(LookSet)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.close()
+	for i := range 3 {
+		if _, err := s.seek(time.Duration(2+i) * time.Second); err != nil {
+			t.Fatal(err)
+		}
+		img, err := s.shot()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := img.Bounds().Size(); got != image.Pt(3840, 2160) {
+			t.Fatalf("picture %d is %v, want 3840x2160", i+1, got)
+		}
+		ratio, err := s.page.Evaluate(`() => devicePixelRatio`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if fmt.Sprint(ratio) != "3" {
+			t.Fatalf("after picture %d the page has %v pixels a point, want 3", i+1, ratio)
+		}
+	}
+}
+
+// A 4K video's devices are whole in every frame: a set with a tablet, a phone
+// and an unfolded phone standing on it is more than the browser draws with
+// its own memory, and its pictures then miss tiles of a screen, a different
+// few each frame.
+func TestA4KSetOfDevicesIsWholeInEveryFrame(t *testing.T) {
+	footage := t.TempDir()
+	devices := []struct {
+		name, surface string
+		w, h          int
+		folds         []string
+	}{{"tablet", "tablet", 1488, 2266, nil}, {"phone", "phone", 1179, 2556, nil}, {"open", "foldable", 2560, 1800, []string{"open"}}}
+	take := &Take{Version: TakeVersion, Feature: "f.demo.feature", Scenario: "s", Line: 2, Passed: true}
+	tl := &Timeline{Look: LookSet, Subtitles: []Subtitle{}, Beats: []float64{}, Camera: []Move{}, Duration: 12}
+	for i, d := range devices {
+		from := float64(4 * i)
+		file := filepath.Base(drawnScreenOf(t, footage, d.name, d.w, d.h))
+		take.Steps = append(take.Steps, TakeStep{Keyword: "When", Text: `the "PX-1" list item is tapped in the courier app`, Line: 4 + i, Pack: "mobile-ios", Status: "passed", Start: from, End: from + 4, Surface: d.surface})
+		take.Footage = append(take.Footage, Shot{Surface: d.surface, File: file, At: from, Folds: d.folds})
+		tl.Segments = append(tl.Segments, Segment{Kind: "step", Step: i, From: from, To: from + 4, Start: from, End: from + 4, Show: []string{d.surface}})
+	}
+	s, err := openStudio(context.Background(), t.TempDir(), Settings{Size: "3840x2160", footage: footage}, &Staged{Take: take, Timeline: tl})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.close()
+	for i := range 10 {
+		at := 9*time.Second + time.Duration(i)*time.Second/5
+		if _, err := s.seek(at); err != nil {
+			t.Fatal(err)
+		}
+		img, err := s.shot()
+		if err != nil {
+			t.Fatal(err)
+		}
+		// The unfolded phone's right half, whose picture is light all over
+		// (drawnScreenOf): what is dark there is a tile left out.
+		got, err := s.page.Evaluate(`() => { const r = document.querySelector('.surface-foldable .fold-right > .phone-front canvas').getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map((v) => Math.round(v * devicePixelRatio)); }`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var box [4]int
+		for j, v := range got.([]any) {
+			box[j] = v.(int)
+		}
+		x0, y0, w, h := box[0], box[1], box[2], box[3]
+		dark, n := 0, 0
+		for y := y0 + h/10; y < y0+h*9/10; y += 4 {
+			for x := x0 + w/10; x < x0+w*9/10; x += 4 {
+				r, g, b, _ := img.At(x, y).RGBA()
+				if (r+g+b)/3>>8 < 120 {
+					dark++
+				}
+				n++
+			}
+		}
+		if n == 0 || dark*4 > n {
+			t.Fatalf("at %v the unfolded phone's right half (%v) is %d of %d dark: tiles of it are not drawn", at, box, dark, n)
+		}
+	}
+}
+
 // A video is filmed in stretches, by several browsers at once, and is one
 // video all the same: as long as its timeline, every frame of it decoding,
 // with a key frame where each stretch starts. And where they start is the
@@ -4230,7 +4323,12 @@ func TestAVideoFilmedInStretchesIsOneVideo(t *testing.T) {
 	take := reelTake(t, footage)
 	tl := reelTimeline(LookSet)
 	tl.Duration = 25 // three stretches, the last a short one
-	st := Settings{Theme: Theme{Caller: "shop"}, Size: "1280x720", footage: footage}
+	// Small: what it checks is where the stretches meet, which is the same
+	// at any size, and a runner of CI draws every pixel in software, twice
+	// over (one browser, then three). At its 30 frames a second, as fewer
+	// change more from one to the next, and the encoder starts a key frame
+	// of its own where a picture is new.
+	st := Settings{Theme: Theme{Caller: "shop"}, Size: "640x360", footage: footage}
 	staged := &Staged{Take: take, Timeline: tl, Theme: st.Theme}
 	film := func(browsers int) *video.Track {
 		t.Helper()
