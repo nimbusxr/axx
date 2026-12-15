@@ -1855,7 +1855,17 @@ func TestTheHandIsAModelOfOne(t *testing.T) {
 	}
 	footage := t.TempDir()
 	take := reelTake(t, footage)
-	tl := reelTimeline(LookSet)
+	// In each look: with a camera, and in the flat one, where the phone
+	// stands beside what the moment shows with it and the hand is drawn
+	// where it stands then.
+	for _, look := range []string{LookSet, LookFlat} {
+		t.Run(look, func(t *testing.T) { handAtTheTouch(t, take, footage, hand, look) })
+	}
+}
+
+func handAtTheTouch(t *testing.T, take *Take, footage, hand, look string) {
+	ctx := context.Background()
+	tl := reelTimeline(look)
 	var phone Segment
 	for _, seg := range tl.Segments {
 		if seg.Kind == "step" && seg.Step == 3 {
@@ -1872,18 +1882,20 @@ func TestTheHandIsAModelOfOne(t *testing.T) {
 	}
 	// The nails and the wrinkles marked on the hand are drawn after the hand,
 	// which hides those behind it: a curled finger's nail does not show
-	// through the back of the hand.
-	order, err := s.page.Evaluate(`async () => {
-		const hand = (await window.axxHand).made.hand;
-		let marks = 0, after = 0;
-		hand.root.traverse((o) => { if (o.isMesh && o !== hand.mesh) { marks++; if (o.renderOrder > hand.mesh.renderOrder) after++; } });
-		return [marks, after];
-	}`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got, ok := order.([]any); !ok || len(got) != 2 || fmt.Sprint(got[0]) == "0" || fmt.Sprint(got[0]) != fmt.Sprint(got[1]) {
-		t.Errorf("the hand's marks, and those drawn after the hand: %v, want every one of them", order)
+	// through the back of the hand. The model is the same in every look.
+	if look == LookSet {
+		order, err := s.page.Evaluate(`async () => {
+			const hand = (await window.axxHand).made.hand;
+			let marks = 0, after = 0;
+			hand.root.traverse((o) => { if (o.isMesh && o !== hand.mesh) { marks++; if (o.renderOrder > hand.mesh.renderOrder) after++; } });
+			return [marks, after];
+		}`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, ok := order.([]any); !ok || len(got) != 2 || fmt.Sprint(got[0]) == "0" || fmt.Sprint(got[0]) != fmt.Sprint(got[1]) {
+			t.Errorf("the hand's marks, and those drawn after the hand: %v, want every one of them", order)
+		}
 	}
 	// What is drawn of the hand, which the screen shows through: whether its
 	// canvas shows, how much of it is painted at all, and whether it is

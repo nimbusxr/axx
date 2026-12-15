@@ -368,6 +368,12 @@
 			state.around = around === undefined ? state.t : around;
 			S.state = state;
 			const root = document.getElementById('stage');
+			// What shows, for a stylesheet: a phone is narrow, and what stands
+			// beside it has the room it leaves. Said before anything is drawn,
+			// as what a surface draws goes by where it stands (the hand that
+			// works a phone is drawn where the phone is).
+			root.dataset.surfaces = state.card ? '0' : String(state.show.length);
+			root.dataset.show = state.card ? '' : state.show.join(' ');
 			// With a camera, every surface stands where the camera sees it.
 			if (state.camera) {
 				S.camera.backdrop(root, state);
@@ -377,17 +383,16 @@
 			// the others are hidden.
 			if (!state.camera) for (const m of Object.values(mounted)) m.el.hidden = true;
 			if (!state.camera && !state.card) {
-				for (const name of state.show) {
-					const m = surface(name, state);
+				// Each stands where it does before any draws: what one draws goes
+				// by where it stands, beside the others (the hand that works a
+				// phone is drawn where the phone is).
+				const shown = state.show.map((name) => [name, surface(name, state)]);
+				for (const [name, m] of shown) {
 					m.el.hidden = false;
 					S.slot(m.el, name, state.show);
-					m.scene.render(m.el, state);
 				}
+				for (const [, m] of shown) m.scene.render(m.el, state);
 			}
-			root.dataset.surfaces = state.card ? '0' : String(state.show.length);
-			// What shows, for a stylesheet: a phone is narrow, and what stands
-			// beside it has the room it leaves.
-			root.dataset.show = state.card ? '' : state.show.join(' ');
 			(scenes.card || {}).render?.(root.querySelector('.card'), state);
 			if (state.camera) S.camera.card(root, state);
 			(scenes.subtitle || {}).render?.(root.querySelector('.subtitle'), state);
