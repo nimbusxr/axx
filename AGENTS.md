@@ -297,7 +297,10 @@ the skills instead: `axx skills install`.
   timeline, whose time is its own; the stage (`stage/`, a page: `axxStage.seek(t)` draws any moment, so draw from the state
   and never from a clock) is recorded frame by frame in browsers of web-core's (`film.go`, `webcore.OwnPage`): the video's
   stretches of ten seconds at once, each a browser's with an encoder of its own (`stretch`, as many as the machine's processors and
-  memory take, `filmers`), and one clip each, so that where they start is the video's and never the machine's. The diagram of
+  memory take, `filmers`), and one clip each, so that where they start is the video's and never the machine's. A stage that
+  films loads the take's pictures as its frames ask for them (`Staged.Sizes`, `pictureOf` in `stage/footage.js`), and seek
+  waits for one it lacked: a screen is laid out by its picture's size, never by whether the picture has come, and what the
+  camera draws only to measure asks for none (`measuring`). The diagram of
   what has no screen (`stage/diagram.js`) is a map drawn in characters, by an engine of its own: the project's diagrams
   (`packs.demo.diagrams`, Mermaid flowcharts and sequence diagrams) or, without any, what the scenario talked to. Mermaid's library only reads a
   diagram's text (`mermaid.go` pins it and its hash; downloaded from npm, never distributed with axx): nothing of its

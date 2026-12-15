@@ -4283,3 +4283,111 @@ func TestAVideoFilmedInStretchesIsOneVideo(t *testing.T) {
 		t.Errorf("filmed by one browser, the video has %d frames, key frames at %v; by three, %d, at %v", len(one.Samples), keys(one), len(several.Samples), keys(several))
 	}
 }
+
+// A stage that films loads its take's pictures as its frames ask for them,
+// and draws every moment as a stage that had them all from the start:
+// forward, back, and back again to a picture it let go of.
+func TestAStageThatFilmsHasEachPictureAsItIsAskedFor(t *testing.T) {
+	footage := t.TempDir()
+	take := reelTake(t, footage)
+	// Each picture of the browser a file of its own, marked apart: a stage
+	// that showed another than the moment's would differ.
+	page, err := os.ReadFile(filepath.Join(footage, "browser-00.jpg"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	base, err := jpeg.Decode(bytes.NewReader(page))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range take.Footage {
+		shot := &take.Footage[i]
+		if shot.Surface != "browser" {
+			continue
+		}
+		marked := image.NewRGBA(base.Bounds())
+		draw.Draw(marked, marked.Bounds(), base, image.Point{}, draw.Src)
+		draw.Draw(marked, image.Rect(0, 0, 40*(i+1), 60), image.NewUniform(color.RGBA{uint8(50 * i), 120, 200, 255}), image.Point{}, draw.Src)
+		shot.File = fmt.Sprintf("browser-marked-%02d.jpg", i)
+		var b bytes.Buffer
+		if err := jpeg.Encode(&b, marked, &jpeg.Options{Quality: 90}); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(footage, shot.File), b.Bytes(), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tl := reelTimeline(LookSet)
+	st := Settings{Theme: Theme{Caller: "shop"}, footage: footage, Size: "1280x720"}
+	ctx := context.Background()
+	staged := &Staged{Take: take, Timeline: tl, Theme: st.Theme}
+	all, err := openStudio(ctx, t.TempDir(), st, staged)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer all.close()
+	asked, err := openStudio(ctx, t.TempDir(), st, staged.asked(footage))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer asked.close()
+	loaded := func() int {
+		n, err := asked.page.Evaluate(`() => performance.getEntriesByType('resource').filter((e) => e.name.includes('/footage/')).length`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		switch n := n.(type) {
+		case int:
+			return n
+		case float64:
+			return int(n)
+		}
+		return -1
+	}
+	files := map[string]bool{}
+	for _, s := range take.Footage {
+		files[s.File] = true
+	}
+	// Its first picture is drawn as it opens: a picture of each screen.
+	if n := loaded(); n == 0 || n > 2 {
+		t.Errorf("as it opened the stage loaded %d of the take's %d pictures, not one of each of its 2 screens", n, len(files))
+	}
+	for _, at := range []float64{1, 1.5, 6.9, 13, 19.7, 20.75, 25.3, 33.4, 42, 44.5, 2.5, 1, 23.1} {
+		if at > tl.Duration {
+			continue
+		}
+		var shots [2]image.Image
+		for k, s := range []*studio{all, asked} {
+			if _, err := s.seek(time.Duration(at * float64(time.Second))); err != nil {
+				t.Fatal(err)
+			}
+			if shots[k], err = s.shot(); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if differ := differentPixels(shots[0], shots[1]); differ > 0 {
+			t.Errorf("at %.2fs the stage that loads its pictures as asked differs in %d pixels", at, differ)
+		}
+	}
+}
+
+// differentPixels is how many pixels of two pictures of one size differ by
+// more than a shade: Chrome draws one picture on a canvas a level of a
+// color apart at times, by the way it came to draw it, which no eye sees.
+func differentPixels(a, b image.Image) int {
+	if a.Bounds() != b.Bounds() {
+		return a.Bounds().Dx() * a.Bounds().Dy()
+	}
+	apart := func(p, q uint32) bool { return max(p, q)-min(p, q) > 2<<8 }
+	n := 0
+	for y := a.Bounds().Min.Y; y < a.Bounds().Max.Y; y++ {
+		for x := a.Bounds().Min.X; x < a.Bounds().Max.X; x++ {
+			r1, g1, b1, _ := a.At(x, y).RGBA()
+			r2, g2, b2, _ := b.At(x, y).RGBA()
+			if apart(r1, r2) || apart(g1, g2) || apart(b1, b2) {
+				n++
+			}
+		}
+	}
+	return n
+}

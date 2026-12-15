@@ -55,6 +55,35 @@ type Staged struct {
 	Diagrams []Diagram `json:"diagrams,omitempty"`
 	// Modules is what the modules add for their scripts, by module.
 	Modules map[string]any `json:"modules,omitempty"`
+	// Sizes are the sizes of the take's pictures, by file, where a stage
+	// that films loads a picture only as a frame asks for it (asked): it
+	// knows how each is laid out before it has it.
+	Sizes map[string][2]int `json:"sizes,omitempty"`
+}
+
+// asked is a stage that loads its take's pictures only as its frames ask
+// for them, and lets go of those it has not used for a while: a browser
+// that films a stretch has the few its stretch shows, not every picture
+// of the run. A stage before an audience or in the studio plays as it
+// goes, and has them all before it starts.
+func (s *Staged) asked(footage string) *Staged {
+	out := *s
+	out.Sizes = map[string][2]int{}
+	for _, shot := range s.Take.Footage {
+		if _, ok := out.Sizes[shot.File]; ok {
+			continue
+		}
+		f, err := os.Open(filepath.Join(footage, shot.File))
+		if err != nil {
+			continue
+		}
+		c, _, err := image.DecodeConfig(f)
+		_ = f.Close()
+		if err == nil {
+			out.Sizes[shot.File] = [2]int{c.Width, c.Height}
+		}
+	}
+	return &out
 }
 
 // stageServer serves the stage to a page, on this machine only: the pack's
@@ -424,7 +453,16 @@ func openStudioOf(ctx context.Context, projectDir string, st Settings, staged fu
 func (s *studio) seek(at time.Duration) (bool, error) {
 	// A frame is a picture only where the stage changed: a still stretch is
 	// one frame that lasts.
-	const seek = `(t) => { axxStage.seek(t); return axxStage.changed(); }`
+	// A picture of a screen it did not have yet is loaded, and the moment
+	// drawn again with it.
+	const seek = `async (t) => {
+		axxStage.seek(t);
+		if (axxStage.loading && axxStage.loading()) {
+			await axxStage.loaded();
+			axxStage.seek(t);
+		}
+		return axxStage.changed();
+	}`
 	changed, err := s.page.Evaluate(seek, at.Seconds())
 	if err != nil {
 		return false, fmt.Errorf("the demo's stage failed at %s: %w", at.Round(time.Millisecond), err)
@@ -600,6 +638,10 @@ func shoot(ctx context.Context, projectDir string, st Settings, parts []*Staged,
 	defer cancel(nil)
 	next := make(chan int)
 	var done atomic.Int64
+	asked := make([]*Staged, len(parts))
+	for i, p := range parts {
+		asked[i] = p.asked(st.footage)
+	}
 	var wg sync.WaitGroup
 	for range filmers(len(stretches)) {
 		wg.Go(func() {
@@ -620,7 +662,7 @@ func shoot(ctx context.Context, projectDir string, st Settings, parts []*Staged,
 						s = nil
 					}
 					var err error
-					if s, err = openStudio(ctx, projectDir, st, parts[r.part]); err != nil {
+					if s, err = openStudio(ctx, projectDir, st, asked[r.part]); err != nil {
 						cancel(err)
 						return
 					}
