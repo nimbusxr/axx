@@ -211,7 +211,14 @@ jobs:
       - if: runner.os == 'Windows'
         name: stop Windows Defender's real-time scanning
         shell: pwsh
-        run: Set-MpPreference -DisableRealtimeMonitoring $true
+        # Defender is at times not ready yet as a job starts (0x800106ba): it is tried again for half
+        # a minute, and a job it never answers goes on scanned, which only makes it slower.
+        run: |
+          for ($i = 1; $i -le 10; $i++) {
+            try { Set-MpPreference -DisableRealtimeMonitoring $true -ErrorAction Stop; exit 0 }
+            catch { Write-Host "Defender did not answer ($i of 10): $_"; Start-Sleep -Seconds 3 }
+          }
+          Write-Host "::warning::Windows Defender's real-time scanning stays on: the job is slower"
       # And its D: drive, where the runner's temporary folder is, writes Go's many small cache
       # files much faster than C:, where Go keeps them.
       - if: runner.os == 'Windows'
@@ -1218,7 +1225,14 @@ jobs:
     steps:
       - name: stop Windows Defender's real-time scanning
         shell: pwsh
-        run: Set-MpPreference -DisableRealtimeMonitoring $true
+        # Defender is at times not ready yet as a job starts (0x800106ba): it is tried again for half
+        # a minute, and a job it never answers goes on scanned, which only makes it slower.
+        run: |
+          for ($i = 1; $i -le 10; $i++) {
+            try { Set-MpPreference -DisableRealtimeMonitoring $true -ErrorAction Stop; exit 0 }
+            catch { Write-Host "Defender did not answer ($i of 10): $_"; Start-Sleep -Seconds 3 }
+          }
+          Write-Host "::warning::Windows Defender's real-time scanning stays on: the job is slower"
       - name: Developer Mode
         shell: pwsh
         run: |
