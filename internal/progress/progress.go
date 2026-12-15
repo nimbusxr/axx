@@ -120,6 +120,9 @@ type Step struct {
 	said  time.Time // when it last said it goes on, where its line is not live
 	done  atomic.Int64
 	total atomic.Int64
+	// share says that done and total count things, not bytes: they are said
+	// as how much of the step is done.
+	share atomic.Bool
 	ended bool
 	// written says that its line is on the screen to stay: a live line is
 	// written so when its step ends, or when another starts inside it.
@@ -183,6 +186,17 @@ func (s *Step) Bytes(done, total int64) {
 	if s == nil {
 		return
 	}
+	s.done.Store(done)
+	s.total.Store(total)
+}
+
+// Part says how far a step that is no download is: done of total things
+// (a video's frames), said as how much of it is done.
+func (s *Step) Part(done, total int64) {
+	if s == nil {
+		return
+	}
+	s.share.Store(true)
 	s.done.Store(done)
 	s.total.Store(total)
 }
@@ -353,10 +367,14 @@ func (r *Reporter) draw() {
 	r.shown = utf8.RuneCountInString(text)
 }
 
-// far is how far the step's download is, when it is one.
+// far is how far the step is, when it is a download or it said so.
 func (s *Step) far() []string {
 	done, total := s.done.Load(), s.total.Load()
 	switch {
+	case s.share.Load() && total > 0 && done <= total:
+		return []string{fmt.Sprintf("%d%%", done*100/total)}
+	case s.share.Load():
+		return nil
 	case total > 0 && done <= total:
 		return []string{fmt.Sprintf("%d%% of %s", done*100/total, size(total))}
 	case done > 0:

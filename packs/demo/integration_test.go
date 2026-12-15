@@ -4219,3 +4219,67 @@ func TestAShowsDiagramStaysOnItsBoardInAnyWindow(t *testing.T) {
 		}
 	}
 }
+
+// A video is filmed in stretches, by several browsers at once, and is one
+// video all the same: as long as its timeline, every frame of it decoding,
+// with a key frame where each stretch starts. And where they start is the
+// video's own: filmed by one browser, it has the same frames at the same
+// times.
+func TestAVideoFilmedInStretchesIsOneVideo(t *testing.T) {
+	footage := t.TempDir()
+	take := reelTake(t, footage)
+	tl := reelTimeline(LookSet)
+	tl.Duration = 25 // three stretches, the last a short one
+	st := Settings{Theme: Theme{Caller: "shop"}, Size: "1280x720", footage: footage}
+	staged := &Staged{Take: take, Timeline: tl, Theme: st.Theme}
+	film := func(browsers int) *video.Track {
+		t.Helper()
+		most := filmersMost
+		filmersMost = browsers
+		defer func() { filmersMost = most }()
+		out := filepath.Join(t.TempDir(), "reel.mp4")
+		if err := Film(context.Background(), t.TempDir(), st, staged, out, nil); err != nil {
+			t.Fatal(err)
+		}
+		data, err := os.ReadFile(out)
+		if err != nil {
+			t.Fatal(err)
+		}
+		track, err := video.ReadMP4(data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		frames, err := video.Frames(data)
+		if err != nil {
+			t.Fatalf("with %d browsers, the video does not decode: %v", browsers, err)
+		}
+		if len(frames) != len(track.Samples) {
+			t.Errorf("with %d browsers, %d of the video's %d frames decode", browsers, len(frames), len(track.Samples))
+		}
+		if d := track.Duration - time.Duration(tl.Duration*float64(time.Second)); d < -50*time.Millisecond || d > 50*time.Millisecond {
+			t.Errorf("with %d browsers, the video lasts %s, not the timeline's %.1fs", browsers, track.Duration, tl.Duration)
+		}
+		return track
+	}
+	keys := func(track *video.Track) []time.Duration {
+		var at []time.Duration
+		for _, s := range track.Samples {
+			if s.Key {
+				at = append(at, s.At.Round(time.Millisecond))
+			}
+		}
+		return at
+	}
+	several := film(3)
+	var want []time.Duration
+	for at := 0.0; at < tl.Duration; at += stretchSeconds {
+		want = append(want, time.Duration(at*float64(time.Second)))
+	}
+	if got := keys(several); !slices.Equal(got, want) {
+		t.Errorf("the key frames are at %v, not where the stretches start (%v)", got, want)
+	}
+	one := film(1)
+	if len(one.Samples) != len(several.Samples) || !slices.Equal(keys(one), keys(several)) {
+		t.Errorf("filmed by one browser, the video has %d frames, key frames at %v; by three, %d, at %v", len(one.Samples), keys(one), len(several.Samples), keys(several))
+	}
+}

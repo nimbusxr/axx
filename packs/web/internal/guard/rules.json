@@ -88,6 +88,7 @@
     "Emulation.setEmulatedMedia",
     "Network.emulateNetworkConditions",
     "Network.enable",
+    "Page.captureScreenshot",
     "Profiler.enable",
     "Profiler.startPreciseCoverage",
     "Profiler.takePreciseCoverage",

@@ -295,7 +295,9 @@ the skills instead: `axx skills install`.
   sent and saw, `core.Exchange`, which a pack says with `Scenario.Exchanged`; and the pictures of its screens, which the
   packs with a screen show to what watches them, `packs/internal/recording/screens.go`). The cut (`cut.go`) is the video's
   timeline, whose time is its own; the stage (`stage/`, a page: `axxStage.seek(t)` draws any moment, so draw from the state
-  and never from a clock) is recorded frame by frame in a browser of web-core's (`film.go`, `webcore.OwnPage`). The diagram of
+  and never from a clock) is recorded frame by frame in browsers of web-core's (`film.go`, `webcore.OwnPage`): the video's
+  stretches of ten seconds at once, each a browser's with an encoder of its own (`stretch`, as many as the machine's processors and
+  memory take, `filmers`), and one clip each, so that where they start is the video's and never the machine's. The diagram of
   what has no screen (`stage/diagram.js`) is a map drawn in characters, by an engine of its own: the project's diagrams
   (`packs.demo.diagrams`, Mermaid flowcharts and sequence diagrams) or, without any, what the scenario talked to. Mermaid's library only reads a
   diagram's text (`mermaid.go` pins it and its hash; downloaded from npm, never distributed with axx): nothing of its
