@@ -45,14 +45,23 @@ A window of the show holds everything of what it shows: it scrolls where it
 stands, and a click on a surface (or f, for what the step is about) pulls it
 forward, as large as the picture; Esc puts it back.
 
-The video and the take are in .axx/demo, in a folder named after the file.`,
+--guide writes the demo's guide from its last take, as --recut makes its video,
+without a run: a document that goes with the video, for whoever wants more than
+it shows in passing. Each scene is a section: its subtitle as prose, a picture
+of it, and its steps with what each sent and what came back, in full. It starts
+with the text under the file's Feature and Scenario lines. It is Markdown, or
+HTML or PDF where --out's name ends in .html or .pdf.
+
+The video, its guide and the take are in .axx/demo, in a folder named after the
+file.`,
 		MinArgs: 1, MaxArgs: 1,
 		Flags: []core.Flag{
 			{Name: "recut", Bool: true, Usage: "make the video again from the last take, without running the scenario"},
 			{Name: "present", Bool: true, Usage: "present the demo live instead of making its video: the scenario runs as you go on, a subtitle at a time"},
 			{Name: "recorded", Bool: true, Usage: "with --present, show the last take and run nothing"},
 			{Name: "no-open", Bool: true, Usage: "with --present, print the show's addresses and open no browser"},
-			{Name: "out", Short: "o", Usage: "where to write the video (default: .axx/demo/<name>/<name>.mp4)"},
+			{Name: "guide", Bool: true, Usage: "write the demo's guide from its last take instead of a video: each scene's narration, a picture of it, and what its steps sent and saw"},
+			{Name: "out", Short: "o", Usage: "where to write the video (default: .axx/demo/<name>/<name>.mp4), or the guide (.md, .html or .pdf; default: .axx/demo/<name>/<name>.md)"},
 			{Name: "profile", Usage: "the profile of axx.yaml to run with"},
 		},
 		// It runs its scenario, as `axx run` does.
@@ -71,6 +80,8 @@ type Made struct {
 	Feature string `json:"feature"`
 	// Films are the videos made, one for each scenario that ran.
 	Films []MadeFilm `json:"videos"`
+	// Guides are the guides written (--guide), one for each scenario.
+	Guides []MadeGuide `json:"guides,omitempty"`
 }
 
 // MadeFilm is one video.
@@ -151,6 +162,10 @@ func runDemo(call *core.CommandCall) error {
 			return err
 		}
 	}
+	guide := call.Flags["guide"] == "true"
+	if guide && (call.Flags["present"] == "true" || call.Flags["recorded"] == "true") {
+		return errors.New("--guide writes a document, and --present shows the demo live: one of them at a time")
+	}
 	if call.Flags["present"] == "true" || call.Flags["recorded"] == "true" {
 		// A show has the hand that works a phone where a video made here
 		// before has brought it.
@@ -158,10 +173,13 @@ func runDemo(call *core.CommandCall) error {
 		return present(call, st, script, diagrams, dir, uri, abs)
 	}
 	var takes []string
-	if call.Flags["recut"] == "true" {
+	if call.Flags["recut"] == "true" || guide {
 		takes, _ = filepath.Glob(filepath.Join(dir, "take-*.json"))
 		sort.Strings(takes)
 		if len(takes) == 0 {
+			if guide {
+				return fmt.Errorf("there is no take of %s yet: run `axx demo %s` once, and --guide writes its guide", uri, file)
+			}
 			return fmt.Errorf("there is no take of %s yet: run `axx demo %s` once, and --recut cuts its take again", uri, file)
 		}
 	} else {
@@ -250,6 +268,24 @@ func runDemo(call *core.CommandCall) error {
 			titles = append(titles, fmt.Sprintf("%s (%d of %d)", take.Scenario, i+1, len(of)))
 			seconds += tl.Duration
 		}
+		if guide {
+			doc := strings.TrimSuffix(out, filepath.Ext(out)) + ".md"
+			if call.Flags["out"] != "" && len(films) == 1 {
+				doc = call.Flags["out"]
+			}
+			video := out
+			if _, err := os.Stat(video); err != nil {
+				video = ""
+			}
+			writing := progress.On(call.Stderr).Start(fmt.Sprintf("axx: writing the guide of %q", of[0].Scenario), fmt.Sprintf("writing the guide of %q", of[0].Scenario))
+			g, err := writeGuide(call.Context, call.ProjectDir, st, script, parts, titles, doc, video)
+			writing.Done()
+			if err != nil {
+				return err
+			}
+			made.Guides = append(made.Guides, *g)
+			continue
+		}
 		// The video takes minutes at 4K: it says how far it is as it goes.
 		making := progress.On(call.Stderr).Start(fmt.Sprintf("axx: making the video of %q (%.0f seconds)", of[0].Scenario, seconds), fmt.Sprintf("making the video of %q", of[0].Scenario))
 		clips, chapters, err := shoot(call.Context, call.ProjectDir, st, parts, titles, func(done float64) { making.Part(int64(done*1000), 1000) })
@@ -293,6 +329,13 @@ func runDemo(call *core.CommandCall) error {
 		made.Films = append(made.Films, film)
 	}
 	return call.Emit(made, func(w io.Writer) error {
+		for _, g := range made.Guides {
+			doc := g.Guide
+			if r, err := filepath.Rel(call.ProjectDir, doc); err == nil && !strings.HasPrefix(r, "..") {
+				doc = r
+			}
+			fmt.Fprintf(w, "%s (its guide, %d pictures): %s\n", g.Scenario, g.Pictures, doc)
+		}
 		for _, f := range made.Films {
 			film := f.Film
 			if r, err := filepath.Rel(call.ProjectDir, film); err == nil && !strings.HasPrefix(r, "..") {

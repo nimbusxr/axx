@@ -423,6 +423,63 @@ If a line takes longer to say than its subtitle shows, say how long it takes wit
 
 A voice you record in the studio (see "Change it in the studio" below) is used in place of the soundtrack command: a video with recorded voices has their sound.
 
+## Write a guide to go with it
+
+A video shows what happened at the pace of someone watching. Some people want to read more: what each request sent, what came back, and what the database held. A guide is a document that goes with the video and has all of that.
+
+1. Make the video with `axx demo`, as above. The guide is written from the same run.
+2. Write the guide:
+
+   ```sh
+   axx demo --guide features/demos/register-a-parcel.demo.feature
+   ```
+
+   Axx runs nothing. It writes the guide from the last run in a few seconds, beside the video:
+
+   ```text
+   .axx/demo/register-a-parcel/
+     register-a-parcel.mp4
+     register-a-parcel.md
+     register-a-parcel-pictures/
+   ```
+
+The guide is Markdown. For a web page or a PDF instead, name the file with `--out`, ending in `.html` or `.pdf`:
+
+```sh
+axx demo --guide --out docs/register-a-parcel.pdf features/demos/register-a-parcel.demo.feature
+```
+
+What the guide has:
+
+| Part | Where it comes from |
+| --- | --- |
+| Its title and introduction | the name of the file's `Feature`, and the text you write under it |
+| The scenario | the scenario's name, and the text you write under its `Scenario` line |
+| What the scenario talks to | the services, databases and the like its steps reached |
+| A section for each subtitle | the subtitle: its first sentence is the heading, the rest is the text |
+| A picture of each section | the video's own picture at the end of the subtitle, without the subtitle |
+| A link to that moment | the video, at the time the picture is from |
+| The steps of each section | each step as the file has it, with its table or doc string, and everything it sent and got back |
+
+A card in the video is a heading in the guide, with the sections after it under it.
+
+The HTML and the PDF look like the video: its colors and fonts, dark or light as `packs.demo.theme` sets them, each request and what came back in a window like the video's, and code colored as the video colors it. A language your project adds to the video colors the guide's code too. In the HTML, each code block has a Copy button. The Markdown names each code block's language, so a site that shows Markdown colors it.
+
+The text under `Feature` and `Scenario` is Gherkin's own description: lines of plain text between the keyword's line and the first step. Axx runs nothing from it, so it is the place for what a reader of the guide should know first:
+
+```gherkin
+Feature: Register a parcel
+  A shop registers a parcel before a courier collects it. The parcel gets a
+  tracking number, and the shop is charged for its size.
+
+  Scenario: A shop registers a parcel
+    The shop's own system does this through the API.
+
+    # demo: A shop asks what a parcel costs.
+    Given a POST request to /api/quotes
+    When the request is executed
+```
+
 ## Present it live
 
 ```sh
@@ -746,4 +803,4 @@ A project can add pictures of its own too, shown with `[show ...]` beside the pa
 
 ## For agents
 
-An agent makes a demo of what it built with the same commands. `axx demo <file> --json` reports the videos it made and where they are, so the agent can hand the video in with its work.
+An agent makes a demo of what it built with the same commands. `axx demo <file> --json` reports the videos it made and where they are, so the agent can hand the video in with its work. `axx demo <file> --guide --json` reports the guide it wrote, and its pictures.

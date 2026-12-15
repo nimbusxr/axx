@@ -6777,7 +6777,7 @@
           "name": "demo",
           "args": "\u003cfile\u003e",
           "short": "Make a demo of a scenario: a video of what it did, or a live presentation",
-          "long": "Make the demo of a feature file named *.demo.feature.\n\naxx runs the file's scenario as `axx run` does, against the project's\nservices, and keeps what the run did as a take. From the take and the file's\ncues (comments that start with \"demo:\") it makes a demo video: a step on a\nscreen shows the screen, and any other step a diagram of what it sent and what\ncame back. A scenario that does not pass makes no video.\n\n--recut makes the video again from the last take, without a run: after a\nchange to the subtitles, the directions or the look.\n\n--present presents the demo live, before an audience, instead. A page opens for the screen\nthe audience sees, and the scenario runs as you go on: forward (the right\narrow, a clicker) shows the next subtitle and runs its steps, back shows again\nwhat was shown and undoes nothing. The directions that set a video's time do\nnothing there. When a step fails, the audience sees nothing of it until you\nsay what to do, on the presenter's page or with a key: try the step once more\n(r), play on from the last take (t), with \"recorded\" in a corner, or start\nagain from the top (0). --recorded shows the last take and runs nothing.\nA window of the show holds everything of what it shows: it scrolls where it\nstands, and a click on a surface (or f, for what the step is about) pulls it\nforward, as large as the picture; Esc puts it back.\n\nThe video and the take are in .axx/demo, in a folder named after the file.",
+          "long": "Make the demo of a feature file named *.demo.feature.\n\naxx runs the file's scenario as `axx run` does, against the project's\nservices, and keeps what the run did as a take. From the take and the file's\ncues (comments that start with \"demo:\") it makes a demo video: a step on a\nscreen shows the screen, and any other step a diagram of what it sent and what\ncame back. A scenario that does not pass makes no video.\n\n--recut makes the video again from the last take, without a run: after a\nchange to the subtitles, the directions or the look.\n\n--present presents the demo live, before an audience, instead. A page opens for the screen\nthe audience sees, and the scenario runs as you go on: forward (the right\narrow, a clicker) shows the next subtitle and runs its steps, back shows again\nwhat was shown and undoes nothing. The directions that set a video's time do\nnothing there. When a step fails, the audience sees nothing of it until you\nsay what to do, on the presenter's page or with a key: try the step once more\n(r), play on from the last take (t), with \"recorded\" in a corner, or start\nagain from the top (0). --recorded shows the last take and runs nothing.\nA window of the show holds everything of what it shows: it scrolls where it\nstands, and a click on a surface (or f, for what the step is about) pulls it\nforward, as large as the picture; Esc puts it back.\n\n--guide writes the demo's guide from its last take, as --recut makes its video,\nwithout a run: a document that goes with the video, for whoever wants more than\nit shows in passing. Each scene is a section: its subtitle as prose, a picture\nof it, and its steps with what each sent and what came back, in full. It starts\nwith the text under the file's Feature and Scenario lines. It is Markdown, or\nHTML or PDF where --out's name ends in .html or .pdf.\n\nThe video, its guide and the take are in .axx/demo, in a folder named after the\nfile.",
           "flags": [
             {
               "name": "recut",
@@ -6800,9 +6800,14 @@
               "bool": true
             },
             {
+              "name": "guide",
+              "usage": "write the demo's guide from its last take instead of a video: each scene's narration, a picture of it, and what its steps sent and saw",
+              "bool": true
+            },
+            {
               "name": "out",
               "short": "o",
-              "usage": "where to write the video (default: .axx/demo/\u003cname\u003e/\u003cname\u003e.mp4)"
+              "usage": "where to write the video (default: .axx/demo/\u003cname\u003e/\u003cname\u003e.mp4), or the guide (.md, .html or .pdf; default: .axx/demo/\u003cname\u003e/\u003cname\u003e.md)"
             },
             {
               "name": "profile",

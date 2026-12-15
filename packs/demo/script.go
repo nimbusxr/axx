@@ -68,6 +68,13 @@ type Script struct {
 	// it is the whole video's, and plays once, whatever rows a Scenario
 	// Outline has.
 	FeatureLine int
+	// Feature is the file's Feature's name, and Description the text under
+	// it, as a person wrote it: what a demo's guide starts with.
+	Feature     string
+	Description string
+	// Arguments are the steps' tables and doc strings, by the step's line,
+	// as the file has them: what a guide shows under a step.
+	Arguments map[int]StepArgument
 	// Rows are the values of each row of the Scenario Outlines' Examples,
 	// by the row's line and its column's name: a cue's <name> is the row's
 	// value, as a step's is.
@@ -78,10 +85,20 @@ type Script struct {
 	Scenarios []ScriptScenario
 }
 
+// StepArgument is a step's table, a row of cells each, or its doc string,
+// with the doc string's media type where it says one.
+type StepArgument struct {
+	Table     [][]string
+	DocString string
+	MediaType string
+}
+
 // ScriptScenario is a scenario of a demo's file.
 type ScriptScenario struct {
 	Name string
 	Line int
+	// Description is the text under its Scenario line, as a person wrote it.
+	Description string
 	// Rows are the lines of the rows of its Examples, in order: none for a
 	// scenario that is no outline.
 	Rows []int
@@ -194,9 +211,11 @@ func ParseScript(uri string, src []byte, custom Known) (*Script, error) {
 }
 
 func scriptOf(ast *messages.GherkinDocument, custom Known) *Script {
-	s := &Script{Rows: map[int]map[string]string{}}
+	s := &Script{Rows: map[int]map[string]string{}, Arguments: map[int]StepArgument{}}
 	if ast.Feature != nil {
+		argumentsOf(ast.Feature.Children, s.Arguments)
 		s.FeatureLine = int(ast.Feature.Location.Line)
+		s.Feature, s.Description = ast.Feature.Name, described(ast.Feature.Description)
 		rowsOf(ast.Feature.Children, s.Rows)
 		s.Scenarios = scenariosOf(ast.Feature.Children, nil)
 	}
@@ -290,7 +309,7 @@ func scenariosOf(children []*messages.FeatureChild, before []int) []ScriptScenar
 		return l
 	}
 	scenario := func(sc *messages.Scenario, before []int) ScriptScenario {
-		s := ScriptScenario{Name: sc.Name, Line: int(sc.Location.Line), Steps: append(slices.Clone(before), lines(sc.Steps)...)}
+		s := ScriptScenario{Name: sc.Name, Line: int(sc.Location.Line), Description: described(sc.Description), Steps: append(slices.Clone(before), lines(sc.Steps)...)}
 		for _, ex := range sc.Examples {
 			for _, row := range ex.TableBody {
 				s.Rows = append(s.Rows, int(row.Location.Line))
@@ -317,6 +336,70 @@ func scenariosOf(children []*messages.FeatureChild, before []int) []ScriptScenar
 		}
 	}
 	return out
+}
+
+// argumentsOf collects the tables and doc strings of the steps of a
+// feature's or a rule's children.
+func argumentsOf(children []*messages.FeatureChild, into map[int]StepArgument) {
+	steps := func(of []*messages.Step) {
+		for _, st := range of {
+			var a StepArgument
+			switch {
+			case st.DataTable != nil:
+				for _, row := range st.DataTable.Rows {
+					cells := make([]string, len(row.Cells))
+					for i, c := range row.Cells {
+						cells[i] = c.Value
+					}
+					a.Table = append(a.Table, cells)
+				}
+			case st.DocString != nil:
+				a.DocString, a.MediaType = st.DocString.Content, st.DocString.MediaType
+			default:
+				continue
+			}
+			into[int(st.Location.Line)] = a
+		}
+	}
+	for _, c := range children {
+		switch {
+		case c.Background != nil:
+			steps(c.Background.Steps)
+		case c.Scenario != nil:
+			steps(c.Scenario.Steps)
+		case c.Rule != nil:
+			for _, rc := range c.Rule.Children {
+				switch {
+				case rc.Background != nil:
+					steps(rc.Background.Steps)
+				case rc.Scenario != nil:
+					steps(rc.Scenario.Steps)
+				}
+			}
+		}
+	}
+}
+
+// described is a Gherkin description as its writer laid it out: its lines
+// without the indent they share, and no blank lines round it.
+func described(text string) string {
+	lines := strings.Split(strings.Trim(text, "\n"), "\n")
+	indent := -1
+	for _, l := range lines {
+		if strings.TrimSpace(l) == "" {
+			continue
+		}
+		if n := len(l) - len(strings.TrimLeft(l, " \t")); indent < 0 || n < indent {
+			indent = n
+		}
+	}
+	for i, l := range lines {
+		if len(l) >= indent && indent > 0 {
+			lines[i] = l[indent:]
+		}
+		lines[i] = strings.TrimRight(lines[i], " \t")
+	}
+	return strings.TrimSpace(strings.Join(lines, "\n"))
 }
 
 // fill puts a row's values in the place of a text's <name>s.
