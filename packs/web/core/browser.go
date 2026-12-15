@@ -122,6 +122,13 @@ func debugWriter(s *core.Suite) io.Writer {
 	return w
 }
 
+// gpuMemory is how much memory Chromium may draw a page with: where it
+// cannot tell the machine's, it draws with too little for a large page (a
+// demo's stage at 4K with several devices on it), and leaves some of the
+// page's tiles out of its pictures. It is the most it may use, not what it
+// takes.
+const gpuMemory = "--force-gpu-mem-available-mb=2048"
+
 // browserFor launches an engine's browser, once per run: headless, or in
 // windows on the screen while watching, where a slowdown slows every action
 // down. Playwright's browsers are downloaded the first time one is used;
@@ -180,6 +187,7 @@ func browserFor(s *core.Suite, a *App) (playwright.Browser, error) {
 			// processor), and a page that runs a model on it (WebLLM) is
 			// tested where its tests run.
 			opts.Args = append(opts.Args, "--enable-unsafe-webgpu")
+			opts.Args = append(opts.Args, gpuMemory)
 		}
 		bt := map[string]playwright.BrowserType{"chromium": pw.Chromium, "firefox": pw.Firefox, "webkit": pw.WebKit}[a.Engine]
 		shell := false
