@@ -13,7 +13,7 @@ import (
 // TestAgainstWireMock opens an event stream WireMock serves in chunks over
 // time, as a service sends events as they happen.
 func TestAgainstWireMock(t *testing.T) {
-	addr := cloudtest.Emulator(t, "wiremock/wiremock:3.13.2", "8080", "/__admin/health", nil)
+	addr := cloudtest.Emulator(t, "wiremock/wiremock:3.13.3", "8080", "/__admin/health", nil)
 	stub := `{
   "request": {"method": "GET", "urlPath": "/api/parcels/PX-LIV-5702/events"},
   "response": {

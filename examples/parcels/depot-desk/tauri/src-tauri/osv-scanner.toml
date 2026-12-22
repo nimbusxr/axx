@@ -1,6 +1,0 @@
-# The advisories osv-scanner (OpenSSF Scorecard's Vulnerabilities check) leaves out of the depot
-# desk's Tauri build: Cargo.lock names a crate the build never compiles.
-
-[[IgnoredVulns]]
-id = "RUSTSEC-2026-0543"
-reason = "chrono is unmaintained, with no fix. The app does not build it: it is an optional dependency of serde_with, which only tauri-utils takes, with its default features, and none of them turns chrono on. Cargo.lock lists such a dependency all the same."

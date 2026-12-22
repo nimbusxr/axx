@@ -24,9 +24,9 @@ RUN --mount=type=cache,target=/root/.gradle \
 # is the one pinned here, so a transfer that goes wrong is fetched again, and never used. The
 # runtime's image downloads them with its wget: Temurin's JDK images have no curl or wget since 25.
 FROM --platform=$BUILDPLATFORM eclipse-temurin:25-jre-alpine@sha256:69c2a26e9894016e274c880fa542956d005b3755f84db765145185e87405bd89 AS jars
-ARG WIREMOCK_VERSION=3.13.2
+ARG WIREMOCK_VERSION=3.13.3
 # sha256 of wiremock-standalone-${WIREMOCK_VERSION}.jar; update together with WIREMOCK_VERSION.
-ARG WIREMOCK_SHA256=d097b19bd483c5038479b13a5c71e9faf8f2f5106584f0c120a7770ab0bdb367
+ARG WIREMOCK_SHA256=baf145ab716e450b541d29e991d15bd9d54a413ef443c526b0db1298cef6b5ac
 # WireMock's own gRPC extension, the build for WireMock standalone; its sha256 changes with it.
 ARG GRPC_EXTENSION_VERSION=0.11.0
 ARG GRPC_EXTENSION_SHA256=f1e1f822abe07eaff012e059dec5c0aec1e23c8fb3bb3978064a894849e82840

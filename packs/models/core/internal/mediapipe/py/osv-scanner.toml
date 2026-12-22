@@ -1,0 +1,7 @@
+# The advisories osv-scanner (OpenSSF Scorecard's Vulnerabilities check) leaves out of the
+# MediaPipe runtime's requirements.txt: none has a fixed release, and the runtime does not use
+# what it is about.
+
+[[IgnoredVulns]]
+id = "GHSA-rr9w-vmjp-9cg9"
+reason = "Pillow's ImageMath divides INT32_MIN by -1 and traps, through 13.0.0, the last release. Pillow comes with matplotlib, which MediaPipe imports: neither runs ImageMath, nor does run.py, which reads its images with MediaPipe's own mp.Image (dependency-review.yml allows it too)."

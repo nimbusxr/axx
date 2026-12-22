@@ -182,7 +182,7 @@ services:
   # The federated graph's gateway, Hive Gateway, on port 4000: queries across the parcels
   # subgraph and the shops subgraph go through it.
   gateway:
-    image: 'ghcr.io/graphql-hive/gateway:2.15.13'
+    image: 'ghcr.io/graphql-hive/gateway:3.3.0'
     command: ['supergraph', '/supergraph/supergraph.graphql', '--port', '4000']
     ports:
       - '4000:4000'
@@ -202,7 +202,7 @@ services:
       start_period: 5m
 
   postgres:
-    image: 'postgres:16'
+    image: 'postgres:19'
     ports:
       - '5432:5432'
     environment:
@@ -222,7 +222,7 @@ services:
     stop_signal: SIGKILL
 
   mongo:
-    image: 'mongo:7'
+    image: 'mongo:9'
     ports:
       - '27017:27017'
     # The service's user (parcels/parcels) is made by the healthcheck, once, so mongo is healthy
@@ -294,7 +294,7 @@ services:
 
   # Label printing: print jobs and the printers' reports (AMQP 0-9-1).
   rabbitmq:
-    image: 'rabbitmq:4.4.1-alpine'
+    image: 'rabbitmq:4.4.2-alpine'
     ports:
       - '5672:5672'
     environment:
@@ -330,7 +330,7 @@ services:
   # Couriers' delivery confirmations, and every tracking update in the TRACKING
   # stream (NATS with JetStream).
   nats:
-    image: 'nats:2.15.3-alpine'
+    image: 'nats:2.15.4-alpine'
     command: ["nats-server", "-js", "-m", "8222"]
     ports:
       - '4222:4222'
@@ -346,7 +346,7 @@ services:
   # The service's cache: tracking views, and idempotency keys (Valkey, which speaks
   # Redis's protocol).
   valkey:
-    image: 'valkey/valkey:9.2.1-alpine'
+    image: 'valkey/valkey:9.2.2-alpine'
     ports:
       - '6379:6379'
     healthcheck:
@@ -362,7 +362,7 @@ services:
   # the tests; the features read what its file exporter writes (telemetry.feature), and
   # another exporter could send the same to Jaeger or Grafana.
   otel-collector:
-    image: 'otel/opentelemetry-collector:0.166.0'
+    image: 'otel/opentelemetry-collector:0.167.0'
     command: ["--config=/etc/otel-collector.yaml"]
     # The file exporter writes into a folder root owns on Linux.
     user: '0:0'

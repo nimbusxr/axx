@@ -1,5 +1,5 @@
 # The claims service. Build context: this directory.
-FROM golang:1.27-trixie@sha256:0265811751813d84b20ece57dc7af6c2f9832595c5e8dc3d138f05aca9f9bf28 AS build
+FROM golang:1.27-trixie@sha256:9e90ede802d84ae4c908cea5ebd9751386bd5c925d94e51c45b38844341e4e50 AS build
 ARG TARGETARCH
 # ONNX Runtime, which runs the evidence photo check: the platform's library from its release's
 # jar on Maven Central, where Microsoft publishes it, pinned by the jar's SHA-256 and the
@@ -58,7 +58,7 @@ COPY . .
 # whisper.cpp are linked in (-tags llama,whisper).
 RUN CGO_ENABLED=1 go build -tags llama,whisper -trimpath -ldflags="-s -w" -o /out/claims .
 
-FROM gcr.io/distroless/cc-debian13:nonroot@sha256:29ee70762214fe8190cea04ef1c0a84a8365879e047ce8f911ae5a5ab2355fa2
+FROM gcr.io/distroless/cc-debian13:nonroot@sha256:147226966a55b5d45e282d5c504872f2b0abcc2ef2a3a7eba44f8e175f872bdd
 COPY --from=build /opt/onnxruntime/libonnxruntime.so /usr/local/lib/libonnxruntime.so
 COPY --from=build /out/claims /usr/local/bin/claims
 EXPOSE 8500

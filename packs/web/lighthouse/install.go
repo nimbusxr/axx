@@ -13,7 +13,7 @@ import _ "embed"
 // (driver.CoreVersion): 13.8.0 audits Chromium 156, Playwright 1.64.1's.
 // To upgrade it, change npm/package.json and run
 // `npm install --package-lock-only --ignore-scripts` in npm/.
-const lighthouseVersion = "13.8.0"
+const lighthouseVersion = "13.9.1"
 
 //go:embed npm/package-lock.json
 var lockfile []byte

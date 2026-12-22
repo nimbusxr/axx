@@ -39,6 +39,8 @@ app:
 
 Nothing says which provider the mock is: it answers each request in its own API's format.
 
+Give your service no API key for the mock: it takes none, and some SDKs send a key over HTTPS only (OpenAI's Go SDK from v4 refuses to send one to `http://models:8080`).
+
 | Your service speaks | Its base URL | The mock answers |
 | --- | --- | --- |
 | OpenAI's API, and the servers that speak it (Azure OpenAI, vLLM, llama.cpp, LM Studio, Ollama's `/v1`, Mistral, DeepSeek, OpenRouter, LiteLLM...) | `http://models:8080/v1` | Chat Completions, Responses, embeddings, models |
