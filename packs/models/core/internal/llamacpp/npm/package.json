@@ -7,6 +7,6 @@
   "overrides": {
     "simple-git": "4.3.0",
     "cross-spawn": "7.1.2",
-    "tar": "8.1.7"
+    "tar": "8.1.12"
   }
 }

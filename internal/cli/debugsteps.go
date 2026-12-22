@@ -204,7 +204,7 @@ func withoutFlag(args []string, flag string) []string {
 
 // delveVersion is the Delve axx prepares for --debug-steps: one that
 // supports the Go release axx builds with.
-const delveVersion = "v1.27.2"
+const delveVersion = "v1.28.0"
 
 // findDelve returns the Delve to run the debug build under: $AXX_DLV, else
 // axx's own, built once with the Go axx builds with (so that it supports

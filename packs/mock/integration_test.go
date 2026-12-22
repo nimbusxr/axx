@@ -21,7 +21,7 @@ func TestAgainstRealWireMock(t *testing.T) {
 	ctx := context.Background()
 	c, err := testcontainers.GenericContainer(ctx, testcontainers.GenericContainerRequest{
 		ContainerRequest: testcontainers.ContainerRequest{
-			Image:        "wiremock/wiremock:3.13.2",
+			Image:        "wiremock/wiremock:3.13.3",
 			ExposedPorts: []string{"8080/tcp"},
 			WaitingFor:   wait.ForHTTP("/__admin/health").WithPort("8080/tcp").WithStartupTimeout(90 * time.Second),
 		},
@@ -318,7 +318,7 @@ func TestTheLogOfARealWireMockIsReadAPartAtATime(t *testing.T) {
 	ctx := context.Background()
 	c, err := testcontainers.GenericContainer(ctx, testcontainers.GenericContainerRequest{
 		ContainerRequest: testcontainers.ContainerRequest{
-			Image:        "wiremock/wiremock:3.13.2",
+			Image:        "wiremock/wiremock:3.13.3",
 			ExposedPorts: []string{"8080/tcp"},
 			WaitingFor:   wait.ForHTTP("/__admin/health").WithPort("8080/tcp").WithStartupTimeout(90 * time.Second),
 		},

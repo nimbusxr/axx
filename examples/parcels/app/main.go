@@ -81,7 +81,9 @@ type config struct {
 	// the way many services ship logs to a collector.
 	LogUDP string
 	// ModelURL is the model the parcel assistant asks (OpenAI's API, or a
-	// server that speaks it), Model the model it names, and ModelAPIKey its key.
+	// server that speaks it), Model the model it names, and ModelAPIKey its key,
+	// if it takes one: a server of one's own or a mock takes none, and OpenAI's
+	// SDK sends a key over HTTPS only (to a mock at http://models:8080, none).
 	ModelURL    string
 	Model       string
 	ModelAPIKey string
@@ -142,7 +144,7 @@ func loadConfig() (config, error) {
 		LogUDP:             env("PARCELS_LOG_UDP", ""),
 		ModelURL:           env("PARCELS_MODEL_URL", "http://localhost:8086/v1"),
 		Model:              env("PARCELS_MODEL", "gpt-4.1-mini"),
-		ModelAPIKey:        env("PARCELS_MODEL_API_KEY", "example-model-key"),
+		ModelAPIKey:        env("PARCELS_MODEL_API_KEY", ""),
 		PublicURL:          strings.TrimRight(env("PARCELS_PUBLIC_URL", "http://localhost:8400"), "/"),
 		PartnerMCPURL:      env("PARCELS_PARTNER_MCP_URL", "http://localhost:8087/mcp"),
 		PartnerAgentURL:    strings.TrimRight(env("PARCELS_PARTNER_AGENT_URL", "http://localhost:8087"), "/"),

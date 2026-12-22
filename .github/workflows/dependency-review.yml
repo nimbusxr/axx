@@ -41,6 +41,9 @@ jobs:
           # diskcache (GHSA-w8v5-vhqr-4h9v: its cache unpickles what is in its folder; no release
           # fixes it) comes with llama-cpp-python, which needs it, in parcel-support's service
           # (examples/parcel-support/app/uv.lock), which runs its reranker with no cache of it:
-          # nothing there makes a diskcache.
-          allow-ghsas: GHSA-w8v5-vhqr-4h9v
+          # nothing there makes a diskcache. Pillow (GHSA-rr9w-vmjp-9cg9: ImageMath's integer
+          # division traps on INT32_MIN by -1; no release fixes it) is in that service, which opens
+          # and resizes photos with it, and in the models-core pack's MediaPipe runtime
+          # (packs/models/core/internal/mediapipe/py), through matplotlib: none of them runs ImageMath.
+          allow-ghsas: GHSA-w8v5-vhqr-4h9v, GHSA-rr9w-vmjp-9cg9
           comment-summary-in-pr: on-failure
