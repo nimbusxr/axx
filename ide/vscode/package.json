@@ -255,12 +255,12 @@
     "@vscode/vsce": "4.1.1",
     "esbuild": "0.28.2",
     "ovsx": "1.5.0",
-    "typescript": "7.0.2",
+    "typescript": "7.1.2",
     "vscode-oniguruma": "2.0.1",
     "vscode-textmate": "9.4.1"
   },
   "overrides": {
-    "@azure/msal-node": "7.2.4",
-    "minimatch": "11.0.12"
+    "@azure/msal-node": "7.2.5",
+    "minimatch": "11.0.21"
   }
 }
