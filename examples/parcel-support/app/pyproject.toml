@@ -14,7 +14,7 @@ dependencies = [
     # is yanked for it).
     "av==18.1.1",
     "sentence-transformers==6.3.0",
-    "transformers==5.23.0",
+    "transformers==5.25.0",
     "torch==2.15.0",
     "keras==3.15.1",
     "ncnn==1.0.20261020",
