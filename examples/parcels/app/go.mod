@@ -15,7 +15,7 @@ require (
 	github.com/openai/openai-go/v4 v4.15.0
 	github.com/rabbitmq/amqp091-go v1.17.0
 	github.com/redis/go-redis/v9 v9.24.1
-	github.com/twmb/franz-go v1.22.4
+	github.com/twmb/franz-go v1.22.5
 	github.com/twmb/franz-go/pkg/kadm v1.20.1
 	github.com/twmb/franz-go/pkg/sr v1.10.0
 	github.com/vektah/gqlparser/v2 v2.5.67
