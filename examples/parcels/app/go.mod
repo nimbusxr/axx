@@ -17,7 +17,7 @@ require (
 	github.com/redis/go-redis/v9 v9.24.1
 	github.com/twmb/franz-go v1.22.4
 	github.com/twmb/franz-go/pkg/kadm v1.20.1
-	github.com/twmb/franz-go/pkg/sr v1.9.0
+	github.com/twmb/franz-go/pkg/sr v1.10.0
 	github.com/vektah/gqlparser/v2 v2.5.67
 	github.com/xuri/excelize/v2 v2.11.1
 	go.mongodb.org/mongo-driver/v2 v2.11.0
