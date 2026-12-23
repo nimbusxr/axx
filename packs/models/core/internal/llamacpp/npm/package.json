@@ -2,7 +2,7 @@
   "name": "axx-models-llamacpp",
   "private": true,
   "dependencies": {
-    "node-llama-cpp": "3.22.4"
+    "node-llama-cpp": "3.22.5"
   },
   "overrides": {
     "simple-git": "4.3.0",

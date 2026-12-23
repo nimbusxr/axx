@@ -144,8 +144,8 @@ github.com/twmb/franz-go/pkg/kadm v1.20.1 h1:tYEHkPXG/2v//26wpQKVG/5rAqppO6ZxRQt
 github.com/twmb/franz-go/pkg/kadm v1.20.1/go.mod h1:Uo324Acdk0d9V2O52/sCkjEBU5zwn9FFXyGlPnMopAw=
 github.com/twmb/franz-go/pkg/kmsg v1.15.3 h1:fMxHkXdd2WvlwHQ08lpL+roFh0CY+Qd22Ksieur76Nc=
 github.com/twmb/franz-go/pkg/kmsg v1.15.3/go.mod h1:sGkGxKexpRLBThFHJLjjywcyfkK09qB/g+X+wFWZQ/A=
-github.com/twmb/franz-go/pkg/sr v1.9.0 h1:5E/hQM7K94d5dyzwC2wyrGRm9KvdUZNQxbJSdwheB2k=
-github.com/twmb/franz-go/pkg/sr v1.9.0/go.mod h1:0e5hm0JSPT4vq7CDAvOLpaKuGAVrV06sWS34RnpRfz4=
+github.com/twmb/franz-go/pkg/sr v1.10.0 h1:CwiuPiPbVHDP8v57GckmQTwA4rE314/vchP3gL5YEl0=
+github.com/twmb/franz-go/pkg/sr v1.10.0/go.mod h1:0e5hm0JSPT4vq7CDAvOLpaKuGAVrV06sWS34RnpRfz4=
 github.com/urfave/cli/v3 v3.14.0 h1:a8414NQlHJs0c/iBsulKLzlES0n/lEAskbL2LKpU4/s=
 github.com/urfave/cli/v3 v3.14.0/go.mod h1:vXn6HxPNccJSzQr2QvwVncOKrgYGIHU0HY5h8B2nQj4=
 github.com/vektah/gqlparser/v2 v2.5.67 h1:On7u4oLxAsKvHmhpCY8zq4zBFOfdIFyX9e3pkynZtEs=

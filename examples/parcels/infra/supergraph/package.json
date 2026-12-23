@@ -8,6 +8,6 @@
   },
   "overrides": {
     "graphql-scalars": "2.0.1",
-    "minimatch": "11.0.21"
+    "minimatch": "11.0.22"
   }
 }

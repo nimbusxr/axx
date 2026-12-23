@@ -6,7 +6,7 @@ go 1.27.0
 // it takes, the first with kafka.RegisterPartitioner.
 require (
 	github.com/nimbusxr/axx v0.8.4
-	github.com/twmb/franz-go/pkg/sr v1.9.0
+	github.com/twmb/franz-go/pkg/sr v1.10.0
 	google.golang.org/protobuf v1.36.12
 )
 
