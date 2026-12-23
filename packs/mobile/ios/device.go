@@ -579,10 +579,14 @@ func (d *running) Scroll(ctx context.Context, direction string) (bool, error) {
 		return false, err
 	}
 	// The scroll view the screen shows; else one on the screen that iOS 27 says is not visible
-	// (a SwiftUI List's collection view).
+	// (a SwiftUI List's collection view). A row that scrolls sideways is neither: a drag up it
+	// moves nothing, and one half as long as the row is tall is a tap on what is in it (a shop's
+	// row of departments over its page, 28 points tall: the drag of 14 points opened a
+	// department). So a row is never scrolled up or down (Screen.Row), and a screen whose only
+	// scrolling view is a row has nothing to scroll.
 	var views []*mobilecore.Node
 	for _, n := range s.Nodes {
-		if n.Scrolling && n.Displayed {
+		if n.Scrolling && n.Displayed && !s.Row(n) {
 			views = append(views, n)
 		}
 	}
@@ -593,7 +597,7 @@ func (d *running) Scroll(ctx context.Context, direction string) (bool, error) {
 		// down a long list stopped a page in.
 		for _, n := range s.Nodes {
 			b := n.Bounds
-			if n.Scrolling && b.Width > 0 && b.Height > 0 && b.X < s.Size.X+s.Size.Width && b.Y < s.Size.Y+s.Size.Height && b.X+b.Width > s.Size.X && b.Y+b.Height > s.Size.Y {
+			if n.Scrolling && !s.Row(n) && b.Width > 0 && b.Height > 0 && b.X < s.Size.X+s.Size.Width && b.Y < s.Size.Y+s.Size.Height && b.X+b.Width > s.Size.X && b.Y+b.Height > s.Size.Y {
 				views = append(views, n)
 			}
 		}
@@ -601,11 +605,8 @@ func (d *running) Scroll(ctx context.Context, direction string) (bool, error) {
 	if len(views) == 0 {
 		return false, nil
 	}
-	// A row that scrolls sideways is not what scrolls up or down: a drag up it moves nothing, and
-	// one half as long as the row is tall is a tap on what is in it (a shop's row of departments
-	// over its page, 28 points tall: the drag of 14 points opened a department). The views that
-	// are no row come first, as Android asks them first; a row is dragged only when nothing else
-	// scrolls, as a page on its side is as wide as a row.
+	// A page as wide for its height as a row (on a phone on its side) is no row: it comes after
+	// the views that are not as wide, as Android asks them first.
 	slices.SortStableFunc(views, func(a, b *mobilecore.Node) int {
 		switch {
 		case a.Sideways() == b.Sideways():

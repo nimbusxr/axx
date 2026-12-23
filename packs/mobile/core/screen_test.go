@@ -75,3 +75,30 @@ func TestMissingListsWhatThereIs(t *testing.T) {
 		t.Errorf("err: %v", err)
 	}
 }
+
+// A row is a view that scrolls sideways and is under half as tall as the screen: a row of chips
+// and a carousel are rows; a page is not, on a phone held upright or on its side.
+func TestARowIsSidewaysAndShorterThanHalfTheScreen(t *testing.T) {
+	upright := &Screen{Size: Rect{Width: 1080, Height: 2400}}
+	onItsSide := &Screen{Size: Rect{Width: 2400, Height: 1080}}
+	for _, c := range []struct {
+		name   string
+		screen *Screen
+		view   Rect
+		row    bool
+	}{
+		{"a row of departments", upright, Rect{Y: 220, Width: 1080, Height: 132}, true},
+		{"a carousel", upright, Rect{Y: 400, Width: 1080, Height: 520}, true},
+		{"a page", upright, Rect{Y: 352, Width: 1080, Height: 2048}, false},
+		{"a page on a phone on its side", onItsSide, Rect{Y: 160, Width: 2400, Height: 920}, false},
+		{"a row on a phone on its side", onItsSide, Rect{Y: 160, Width: 2400, Height: 132}, true},
+	} {
+		n := &Node{Scrolling: true, Bounds: c.view}
+		if got := c.screen.Row(n); got != c.row {
+			t.Errorf("%s is a row: %v, want %v", c.name, got, c.row)
+		}
+		if n.Scrolling = false; c.screen.Row(n) {
+			t.Errorf("%s that does not scroll is a row", c.name)
+		}
+	}
+}

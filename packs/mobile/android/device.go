@@ -798,8 +798,11 @@ func (d *running) Swipe(ctx context.Context, direction string) error {
 // has its grid of files in a view that only folds its header away, and then has no more to
 // scroll, while the grid has pages left. A finger on the screen moves whichever of them can
 // still move; a view that is asked moves only itself. So each view the screen shows is asked in
-// turn, from the outermost, until one moves. A row that scrolls sideways is not asked to scroll
-// up or down: one that knows only forward and backward would take that for its own way.
+// turn, from the outermost, until one moves. A row that scrolls sideways is neither asked nor
+// swiped up or down (Screen.Row): one that knows only forward and backward would take that for
+// its own way, and a finger dragged up it taps what it holds. A screen whose only scrolling view
+// is a row has nothing to scroll up or down. A page as wide for its height as a row (on a phone
+// held on its side) is not asked either, and is swiped.
 func (d *running) Scroll(ctx context.Context, direction string) (bool, error) {
 	s, err := d.Screen(ctx)
 	if err != nil {
@@ -809,7 +812,7 @@ func (d *running) Scroll(ctx context.Context, direction string) (bool, error) {
 	var first *mobilecore.Node
 	asked := false
 	for _, n := range s.Visible() {
-		if !n.Scrolling {
+		if !n.Scrolling || vertical && s.Row(n) {
 			continue
 		}
 		if first == nil {
@@ -866,7 +869,7 @@ func (d *running) swipeView(ctx context.Context, s *mobilecore.Screen, n *mobile
 			}
 			again := n
 			for _, m := range s.Visible() {
-				if m.Scrolling {
+				if m.Scrolling && !s.Row(m) {
 					again = m
 					break
 				}
@@ -1096,10 +1099,11 @@ func (d *running) ScrollToShow(ctx context.Context, n *mobilecore.Node, name str
 }
 
 // fling flings the screen's first scrolling view toward direction, as a quick finger does, and
-// reports whether it moved, once the view has come to rest.
+// reports whether it moved, once the view has come to rest. Up or down, a row is passed over, as
+// Scroll passes it.
 func (d *running) fling(ctx context.Context, s *mobilecore.Screen, direction string) (bool, error) {
 	for _, n := range s.Visible() {
-		if !n.Scrolling {
+		if !n.Scrolling || (direction == "up" || direction == "down") && s.Row(n) {
 			continue
 		}
 		// Inside the view's edges, as Scroll keeps.

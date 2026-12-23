@@ -482,6 +482,80 @@ func TestAPageScrollsPastARowThatScrollsSideways(t *testing.T) {
 	}
 }
 
+// A row that scrolls sideways is never scrolled up or down, even when nothing else on the page
+// scrolls (a shop's bag, short enough to fit the screen, under its row of departments): the step
+// that scrolls for a control not there finds nothing to scroll, and the app stays where it is. The
+// drag up the row, half as long as it is tall, was a tap on the department in its middle.
+func TestARowIsNotScrolledUpOrDownWhenNothingElseScrolls(t *testing.T) {
+	bag := `<AppiumAUT><XCUIElementTypeApplication type="XCUIElementTypeApplication" name="Shop" label="Shop" x="0" y="0" width="393" height="852" visible="true">
+<XCUIElementTypeScrollView type="XCUIElementTypeScrollView" x="0" y="100" width="393" height="28" visible="true">
+<XCUIElementTypeLink type="XCUIElementTypeLink" name="Home &amp; kitchen" label="Home &amp; kitchen" x="16" y="100" width="120" height="28" visible="true"/>
+<XCUIElementTypeLink type="XCUIElementTypeLink" name="Garden" label="Garden" x="146" y="100" width="100" height="28" visible="true"/>
+</XCUIElementTypeScrollView>
+<XCUIElementTypeStaticText type="XCUIElementTypeStaticText" name="Your bag" label="Your bag" x="16" y="140" width="361" height="22" visible="true"/>
+<XCUIElementTypeButton type="XCUIElementTypeButton" name="Check out" label="Check out" x="16" y="180" width="361" height="44" visible="true"/>
+</XCUIElementTypeApplication></AppiumAUT>`
+	app := appiumtest.Start(t, appiumtest.App{Screens: map[string]string{"bag": bag}, Start: "bag"})
+	h := cloudtest.New(t, appcore.Pack(), mobilecore.Pack(), Pack())
+	register(h, app.URL)
+	h.OK("the courier app is launched")
+	t.Cleanup(mobilecore.SetActionTimeout(300 * time.Millisecond))
+	_ = h.Fails(`the "Nowhere on this page" button is scrolled into view in the courier app`, `"Nowhere on this page"`)
+	for _, c := range app.Commands() {
+		if strings.Contains(c, `"direction":"down"`) || strings.Contains(c, `"direction":"up"`) {
+			t.Errorf("the step scrolled up or down: %s", c)
+		}
+	}
+	// The row is still looked along, left and right.
+	for _, f := range app.Drags() {
+		if dx, dy := f.To.X-f.From.X, f.To.Y-f.From.Y; dy*dy >= dx*dx {
+			t.Errorf("a finger went up or down, from %v to %v", f.From, f.To)
+		}
+	}
+	if got := app.Screen(); got != "bag" {
+		t.Errorf("the app is on %s, not the bag", got)
+	}
+}
+
+// A row over a SwiftUI list, whose collection view iOS 27 says is not visible: the list is still
+// what is scrolled for a control further down, not the row, which is visible.
+func TestAListIOSCallsNotVisibleIsScrolledNotTheRowOverIt(t *testing.T) {
+	aisle := `<AppiumAUT><XCUIElementTypeApplication type="XCUIElementTypeApplication" name="Shop" label="Shop" x="0" y="0" width="393" height="852" visible="true">
+<XCUIElementTypeScrollView type="XCUIElementTypeScrollView" x="0" y="100" width="393" height="28" visible="true">
+<XCUIElementTypeLink type="XCUIElementTypeLink" name="Garden" label="Garden" x="16" y="100" width="100" height="28" visible="true"/>
+</XCUIElementTypeScrollView>
+<XCUIElementTypeCollectionView type="XCUIElementTypeCollectionView" x="0" y="128" width="393" height="724" visible="false">
+<XCUIElementTypeStaticText type="XCUIElementTypeStaticText" name="Parcel scales" label="Parcel scales" x="16" y="140" width="361" height="22" visible="true"/>
+</XCUIElementTypeCollectionView>
+</XCUIElementTypeApplication></AppiumAUT>`
+	app := appiumtest.Start(t, appiumtest.App{Screens: map[string]string{"aisle": aisle}, Start: "aisle"})
+	h := cloudtest.New(t, appcore.Pack(), mobilecore.Pack(), Pack())
+	register(h, app.URL)
+	h.OK("the courier app is launched")
+	t.Cleanup(mobilecore.SetActionTimeout(300 * time.Millisecond))
+	_ = h.Fails(`the "Checkout" button is scrolled into view in the courier app`, `"Checkout"`)
+	scrolls := 0
+	for _, c := range app.Commands() {
+		args, ok := strings.CutPrefix(c, "mobile: scroll ")
+		if !ok {
+			continue
+		}
+		scrolls++
+		var scroll []struct {
+			ElementID string `json:"elementId"`
+		}
+		if err := json.Unmarshal([]byte(args), &scroll); err != nil || len(scroll) != 1 {
+			t.Fatalf("%s: %v", c, err)
+		}
+		if view := app.Found(scroll[0].ElementID); !strings.Contains(view, `@y="128"`) {
+			t.Errorf("scrolled %s, not the list", view)
+		}
+	}
+	if scrolls == 0 {
+		t.Errorf("the list was not scrolled: %q", app.Commands())
+	}
+}
+
 // A field the app drew again between the step finding it and filling it is gone from the driver:
 // the step finds it again and fills that, as a tap finds its control again.
 func TestAFieldDrawnAgainAsItIsFilledIsFoundAgain(t *testing.T) {

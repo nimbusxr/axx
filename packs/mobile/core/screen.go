@@ -143,6 +143,16 @@ func (n *Node) Sideways() bool {
 	return n.Scrolling && n.Bounds.Height > 0 && n.Bounds.Width >= 2*n.Bounds.Height
 }
 
+// Row reports whether the view n of the screen is a row and no page: it scrolls sideways
+// (Sideways), and is under half as tall as the screen. A page on a phone held on its side is as
+// wide for its height as a row, but fills most of the screen's height; a row of chips or a
+// carousel does not. A row is never scrolled up or down, by a finger or otherwise: it takes only
+// sideways drags, and a finger dragged up or down it stays on what it holds, which takes that for
+// a tap (a shop's row of departments: the department in its middle opened).
+func (s *Screen) Row(n *Node) bool {
+	return n.Sideways() && n.Bounds.Height < s.Size.Height/2
+}
+
 // Shows reports whether the screen shows text: in a control's text or
 // label, whitespace collapsed.
 func (s *Screen) Shows(text string) bool {

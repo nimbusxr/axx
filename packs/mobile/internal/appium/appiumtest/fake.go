@@ -84,6 +84,7 @@ type Server struct {
 	// the last keeping of them.
 	dropping, keeping int
 	commands          []string // mobile: commands and other actions, in order
+	drags             []Drag   // the fingers moved over the glass (W3C actions), in order
 	caps              map[string]any
 	shots             int
 	state             int    // the app's state, as XCUITest reports it: 1 not running, 4 in front
@@ -355,6 +356,19 @@ func (s *Server) Commands() []string {
 	return append([]string(nil), s.commands...)
 }
 
+// Drag is a finger moved over the glass: where it went down, and where it came up (the same
+// point for a tap).
+type Drag struct {
+	From, To image.Point
+}
+
+// Drags are the fingers the packs moved over the glass with actions, in order.
+func (s *Server) Drags() []Drag {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]Drag(nil), s.drags...)
+}
+
 // DropTyping has the next times a field is typed into lose their keys, all of them or all but
 // the last keep, as a keyboard that is not ready yet drops the keys it is sent: the driver has
 // typed, and the field holds less.
@@ -503,9 +517,16 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		// Keys go to whatever has the focus: the field tapped last.
 		s.commands = append(s.commands, "keys "+keys(body))
 		reply(nil)
+	case path == "/appium/gestures/fling":
+		// A quick finger, which the device's own driver moves: "fling" and where, in the order
+		// of the commands.
+		area, _ := json.Marshal(body["area"])
+		s.commands = append(s.commands, "fling "+string(area))
+		reply(false)
 	case path == "/actions":
 		s.commands = append(s.commands, "drag")
 		from, to, held := finger(body)
+		s.drags = append(s.drags, Drag{From: from, To: to})
 		switch {
 		case from.Y == 0: // from the top edge, as Notification Center is pulled down
 			s.openNotifications()

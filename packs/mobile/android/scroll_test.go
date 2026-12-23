@@ -96,6 +96,13 @@ func deviceWith(t *testing.T, sv *scrolls, windows string) *running {
 // deviceShowing is deviceWith, for a screen of the test's.
 func deviceShowing(t *testing.T, sv *scrolls, windows, page string) *running {
 	t.Helper()
+	d, _ := deviceServing(t, sv, windows, page)
+	return d
+}
+
+// deviceServing is deviceShowing, with the stand-in Appium server, which says what was sent.
+func deviceServing(t *testing.T, sv *scrolls, windows, page string) (*running, *appiumtest.Server) {
+	t.Helper()
 	if runtime.GOOS == "windows" {
 		t.Skip("the stand-in adb is a shell script")
 	}
@@ -108,7 +115,7 @@ func deviceShowing(t *testing.T, sv *scrolls, windows, page string) *running {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &running{app: &app{name: "reports"}, sdk: &sdk{adb: adb}, dev: &device{serial: "emulator-5554", scrolls: sv}, session: session}
+	return &running{app: &app{name: "reports"}, sdk: &sdk{adb: adb}, dev: &device{serial: "emulator-5554", scrolls: sv}, session: session}, server
 }
 
 // node is the control of the form that shows that text, with its place in the tree.
