@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.8.2026122401](https://github.com/nimbusxr/axx/compare/vscode-v0.8.2026121201...vscode-v0.8.2026122401) (2026-12-24)
+
+
+### Bug Fixes
+
+* **deps:** every update on the dependency dashboard ([#534](https://github.com/nimbusxr/axx/issues/534)) ([e2738aa](https://github.com/nimbusxr/axx/commit/e2738aa9f018e6969a10683326c152c159381e77))
+* **deps:** the security tab's alerts, and every update on the dependency dashboard, its majors too ([#530](https://github.com/nimbusxr/axx/issues/530)) ([f9992dc](https://github.com/nimbusxr/axx/commit/f9992dc2564aefb4907f3ffc8bfe0f9479e1ae54))
+
 ## [0.8.2026121201](https://github.com/nimbusxr/axx/compare/vscode-v0.8.2026121101...vscode-v0.8.2026121201) (2026-12-12)
 
 
