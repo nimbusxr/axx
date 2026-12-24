@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.8.22](https://github.com/nimbusxr/axx/compare/v0.8.21...v0.8.22) (2026-12-24)
+
+
+### Bug Fixes
+
+* **deps:** every update on the dependency dashboard ([#534](https://github.com/nimbusxr/axx/issues/534)) ([e2738aa](https://github.com/nimbusxr/axx/commit/e2738aa9f018e6969a10683326c152c159381e77))
+* **deps:** the security tab's alerts, and every update on the dependency dashboard, its majors too ([#530](https://github.com/nimbusxr/axx/issues/530)) ([f9992dc](https://github.com/nimbusxr/axx/commit/f9992dc2564aefb4907f3ffc8bfe0f9479e1ae54))
+* **deps:** update all non-major dependencies ([#538](https://github.com/nimbusxr/axx/issues/538)) ([89d4aa9](https://github.com/nimbusxr/axx/commit/89d4aa94089318316612e5b694cb927189f0c455))
+* **deps:** update module github.com/twmb/franz-go to v1.22.5 ([#536](https://github.com/nimbusxr/axx/issues/536)) ([f6847b2](https://github.com/nimbusxr/axx/commit/f6847b200a4110046d65986896703d8ea2c0324f))
+* **mobile:** a step that scrolls up or down never drags a row that scrolls sideways, which took the drag for a tap ([#537](https://github.com/nimbusxr/axx/issues/537)) ([1390de2](https://github.com/nimbusxr/axx/commit/1390de25ee29345a18b64accd1496aab1b7aca74))
+
 ## [0.8.21](https://github.com/nimbusxr/axx/compare/v0.8.20...v0.8.21) (2026-12-15)
 
 
