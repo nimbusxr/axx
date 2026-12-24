@@ -182,7 +182,7 @@ services:
   # The federated graph's gateway, Hive Gateway, on port 4000: queries across the parcels
   # subgraph and the shops subgraph go through it.
   gateway:
-    image: 'ghcr.io/graphql-hive/gateway:3.3.0'
+    image: 'ghcr.io/graphql-hive/gateway:3.4.0'
     command: ['supergraph', '/supergraph/supergraph.graphql', '--port', '4000']
     ports:
       - '4000:4000'
@@ -405,7 +405,7 @@ services:
   # mappings stub the HTTP dependencies: its recipient expression refuses the mail of the
   # recipients it names, with the code it gives. Its web interface is on 8025.
   mail:
-    image: 'rnwood/smtp4dev:3.16.1'
+    image: 'rnwood/smtp4dev:3.17.0'
     ports:
       - '1025:25'
       - '1143:143'

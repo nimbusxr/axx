@@ -59,7 +59,7 @@ dependencies {
     testImplementation("com.networknt:json-schema-validator:3.0.9")
     // The providers' official SDKs read the model mock's answers in the tests, which point them at
     // WireMock: nothing reaches a provider.
-    testImplementation("com.openai:openai-java:5.11.0")
+    testImplementation("com.openai:openai-java:5.12.1")
     testImplementation("com.anthropic:anthropic-java:3.27.0")
     testImplementation("com.anthropic:anthropic-java-bedrock:3.27.0")
     testImplementation("com.anthropic:anthropic-java-vertex:3.27.0")

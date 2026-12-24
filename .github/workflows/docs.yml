@@ -64,7 +64,7 @@ jobs:
       # Go (from go.mod's toolchain in .mise.toml) builds bin/axx-all, axx with every pack; Node runs Astro.
       # The site built on main is the one deployed, so only pull requests restore caches; main
       # saves them.
-      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+      - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
         with:
           install_args: "go node"
           cache: ${{ github.event_name == 'pull_request' }}

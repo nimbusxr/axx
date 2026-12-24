@@ -1,5 +1,5 @@
 # The support desk's service: Python 3.12, with its dependencies as uv.lock pins them.
-FROM python:3.12-slim-trixie@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14 AS build
+FROM python:3.12-slim-trixie@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76 AS build
 # llama-cpp-python builds llama.cpp, which runs the reranker in the service, from its
 # sources: for any of the platform's CPUs, not only the builder's.
 RUN apt-get update && apt-get install -y --no-install-recommends build-essential cmake && rm -rf /var/lib/apt/lists/*
@@ -11,7 +11,7 @@ RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --no-ins
 
 # Piper's command-line program (MIT), which speaks the call-backs' confirmations: its release
 # for the platform's CPU, pinned by its SHA-256.
-FROM python:3.12-slim-trixie@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14 AS piper
+FROM python:3.12-slim-trixie@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76 AS piper
 ARG TARGETARCH
 RUN python - <<'EOF'
 import hashlib, os, tarfile, urllib.request
@@ -31,7 +31,7 @@ EOF
 
 # parakeet.cpp's command-line program (MIT), which runs NVIDIA's Parakeet for the transcriber's
 # parakeet.cpp engine: its release for the platform's CPU, pinned by its SHA-256.
-FROM python:3.12-slim-trixie@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14 AS parakeet
+FROM python:3.12-slim-trixie@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76 AS parakeet
 ARG TARGETARCH
 RUN python - <<'EOF'
 import hashlib, os, tarfile, urllib.request
@@ -51,7 +51,7 @@ os.makedirs("/opt/parakeet")
 os.replace(f"/tmp/parakeet-v0.6.1-bin-linux-cpu-{arch}/parakeet-cli", "/opt/parakeet/parakeet-cli")
 EOF
 
-FROM python:3.12-slim-trixie@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14
+FROM python:3.12-slim-trixie@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76
 # ffmpeg: OpenAI's whisper and transformers read recordings with it. tesseract-ocr: the
 # system's Tesseract, of its English model, reads labels' reference lines. libegl1 and
 # libgles2: MediaPipe's library loads them, whatever its task.
