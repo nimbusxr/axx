@@ -30,7 +30,7 @@ require (
 	github.com/cucumber/gherkin/go/v43 v43.1.2
 	github.com/cucumber/messages/go/v35 v35.0.0
 	github.com/cucumber/tag-expressions/go/v11 v11.2.0
-	github.com/dlclark/regexp2/v2 v2.16.0
+	github.com/dlclark/regexp2/v2 v2.16.1
 	github.com/ebitengine/purego v0.11.3
 	github.com/eclipse/paho.golang v0.24.0
 	github.com/emersion/go-imap v1.2.1
