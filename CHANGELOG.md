@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.8.23](https://github.com/nimbusxr/axx/compare/v0.8.22...v0.8.23) (2026-12-28)
+
+
+### Bug Fixes
+
+* **demo:** a web page is sharp in a 4K video where it stands still, and a demo ends on its last picture ([#539](https://github.com/nimbusxr/axx/issues/539)) ([1a47dbc](https://github.com/nimbusxr/axx/commit/1a47dbc87c61fa5e53da9d461d6f8f3ab99b7047))
+* **deps:** update all non-major dependencies ([#540](https://github.com/nimbusxr/axx/issues/540)) ([7bed749](https://github.com/nimbusxr/axx/commit/7bed7490af9ed71cf2bf901672fc67dde78495be))
+
 ## [0.8.22](https://github.com/nimbusxr/axx/compare/v0.8.21...v0.8.22) (2026-12-24)
 
 
