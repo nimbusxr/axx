@@ -3,7 +3,9 @@ package mobileandroid
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
+	"os/exec"
 	"path"
 	"strings"
 
@@ -54,7 +56,43 @@ func (f adbFiles) asApp(ctx context.Context, script string) (string, error) {
 	return out, err
 }
 
-func (f adbFiles) Read(ctx context.Context, name string) ([]byte, bool, error) {
+// wholeFile is what the device says after a file's last byte. adb's exec-out,
+// which gives a file's bytes as they are on every machine, ends the same way
+// when it loses the device halfway as at the end of the file: without an
+// error, and with what it had by then.
+const wholeFile = "axx:the-whole-file"
+
+// errCut is a file whose end did not come.
+var errCut = errors.New("adb lost the device before the end of the file")
+
+// cut reports whether adb lost the device under a command: it says so, its
+// shell ended without the command's exit status (255), or a file's end did
+// not come.
+func cut(err error) bool {
+	var exit *exec.ExitError
+	return errors.Is(err, errCut) || lostDevice(err) || errors.As(err, &exit) && exit.ExitCode() == 255
+}
+
+// again does what reads or writes an app's files, and once more where adb
+// lost the device under it, once adb has the device back: each starts from
+// the beginning.
+func (f adbFiles) again(ctx context.Context, do func() error) error {
+	err := do()
+	if err == nil || !cut(err) || f.sdk.waitOnline(ctx, f.serial, offlineGrace) != nil {
+		return err
+	}
+	return do()
+}
+
+func (f adbFiles) Read(ctx context.Context, name string) (body []byte, there bool, err error) {
+	err = f.again(ctx, func() error {
+		body, there, err = f.read(ctx, name)
+		return err
+	})
+	return body, there, err
+}
+
+func (f adbFiles) read(ctx context.Context, name string) ([]byte, bool, error) {
 	p := f.path(name)
 	out, err := f.asApp(ctx, "if [ -f "+q(p)+" ]; then echo yes; else echo no; fi")
 	if err != nil {
@@ -63,15 +101,23 @@ func (f adbFiles) Read(ctx context.Context, name string) ([]byte, bool, error) {
 	if strings.TrimSpace(out) != "yes" {
 		return nil, false, nil
 	}
-	cmd := f.sdk.command(ctx, "-s", f.serial, "exec-out", "run-as "+q(f.pkg)+" cat "+q(p))
+	cmd := f.sdk.command(ctx, "-s", f.serial, "exec-out", "run-as "+q(f.pkg)+" sh -c "+q("cat "+q(p)+" && printf %s "+q(wholeFile)))
 	body, err := cmd.Output()
 	if err != nil {
 		return nil, false, fmt.Errorf("cannot read %s of the %s app: %w", p, f.app, err)
+	}
+	body, whole := bytes.CutSuffix(body, []byte(wholeFile))
+	if !whole {
+		return nil, false, fmt.Errorf("cannot read %s of the %s app: %w, after %d bytes", p, f.app, errCut, len(body))
 	}
 	return body, true, nil
 }
 
 func (f adbFiles) Write(ctx context.Context, name string, body []byte) error {
+	return f.again(ctx, func() error { return f.write(ctx, name, body) })
+}
+
+func (f adbFiles) write(ctx context.Context, name string, body []byte) error {
 	p := f.path(name)
 	script := "mkdir -p " + q(path.Dir(p)) + " && cat > " + q(p)
 	// shell v2 waits for the remote writer to finish; exec-in can return as
@@ -90,7 +136,10 @@ func (f adbFiles) Empty(ctx context.Context) error {
 	if dir == "" {
 		dir = "."
 	}
-	_, err := f.asApp(ctx, "[ ! -d "+q(dir)+" ] || find "+q(dir)+" -mindepth 1 -maxdepth 1 -exec rm -rf {} +")
+	err := f.again(ctx, func() error {
+		_, err := f.asApp(ctx, "[ ! -d "+q(dir)+" ] || find "+q(dir)+" -mindepth 1 -maxdepth 1 -exec rm -rf {} +")
+		return err
+	})
 	if err != nil {
 		return fmt.Errorf("cannot empty %s of the %s app: %w", dir, f.app, err)
 	}
@@ -102,10 +151,17 @@ func (f adbFiles) List(ctx context.Context, max int) ([]string, error) {
 	if dir == "" {
 		dir = "."
 	}
-	out, err := f.asApp(ctx, "[ -d "+q(dir)+" ] && find "+q(dir)+" -type f")
+	var out string
+	err := f.again(ctx, func() (err error) {
+		out, err = f.asApp(ctx, "[ -d "+q(dir)+" ] && find "+q(dir)+" -type f")
+		return err
+	})
 	if err != nil {
 		if strings.Contains(err.Error(), "debuggable") {
 			return nil, err
+		}
+		if cut(err) {
+			return nil, fmt.Errorf("cannot list %s of the %s app: %w", dir, f.app, err)
 		}
 		return nil, nil // not there yet: no files
 	}
