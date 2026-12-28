@@ -160,3 +160,39 @@ func ScreenOf(sc *core.Scenario, surface string, look Look, about func() About) 
 		screen(sc, surface, look, about)
 	}
 }
+
+// finer is what has each of a scenario's screens that can give a finer
+// picture of itself, by the screen's kind.
+var finer = core.NewStateKey("recording/finer", func(*core.Scenario) *finerScreens {
+	return &finerScreens{by: map[string]func() bool{}}
+}, nil)
+
+type finerScreens struct {
+	sync.Mutex
+	by map[string]func() bool
+}
+
+// Refinable says the scenario's screen of that kind sends its pictures
+// coarser than it can give one that is asked for: refine has it take one, of
+// what it shows now, and reports whether look's picture is a finer one of the
+// same after it than before.
+func Refinable(sc *core.Scenario, surface string, refine func() bool) {
+	f := finer.Of(sc)
+	f.Lock()
+	f.by[surface] = refine
+	f.Unlock()
+}
+
+// Refiner is what has the scenario's screen of that kind take a finer picture
+// of what it shows now (Refinable), or nil where it takes none. What calls it
+// does so between steps, once the screen stands still: never while a step
+// acts on it.
+func Refiner(sc *core.Scenario, surface string) func() bool {
+	f, ok := finer.Peek(sc)
+	if !ok {
+		return nil
+	}
+	f.Lock()
+	defer f.Unlock()
+	return f.by[surface]
+}

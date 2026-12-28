@@ -77,6 +77,11 @@ the skills instead: `axx skills install`.
   with its steps beside it, made in the run as the desktop and mobile packs make theirs
   (`packs/web/core/video.go`, `packs/internal/recording`): Playwright's own video recording is
   not used, and the axx host's rules refuse it.
+  A screencast has a pixel for each of the page's own at any scale, so for a demo a tab is also photographed finer
+  (`packs/web/core/sharp.go`; `recording.Refinable`, which the demo's camera asks for after each step), and what moves
+  after that is drawn over the picture from the frames. Chromium's engines only. Keep it so: between steps and never
+  while one acts, and the page must not know (no event, no other size or pixel ratio), which its tests check; a browser
+  started at a finer scale, or a page kept finer, changes what the steps see and do.
   For a run in a sandbox that keeps a browser from starting, the pack's side in the axx host
   (`hosted.go`, ADR 0018) starts the browser with the host's own options, and the run drives it:
   its network goes through the run (`packs/web/internal/relay`), and Playwright's server gets only

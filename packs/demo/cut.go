@@ -420,10 +420,7 @@ func CutWith(take *Take, script *Script, pace Pace, style Style) *Timeline {
 		// a step did is taken after the step, up to where the next began.
 		at := 0.0
 		if last >= 0 {
-			at = take.Steps[last].End
-			if last+1 < len(take.Steps) && take.Steps[last+1].Start > at {
-				at = take.Steps[last+1].Start
-			}
+			at = shownUntil(take, last, false)
 		}
 		tl.Segments = append(tl.Segments, Segment{Kind: "hold", Start: t, End: t + d, Step: last, From: at, To: at, Show: before(surfaces(show, take, last)), Diagrams: slices.Clone(diagram), As: as, Window: window})
 		t += d
@@ -677,7 +674,7 @@ func CutWith(take *Take, script *Script, pace Pace, style Style) *Timeline {
 				}
 				run := 0.0
 				if last >= 0 {
-					run = take.Steps[last].End
+					run = shownUntil(take, last, pace.Live)
 				}
 				putCard(c, last, run)
 			}

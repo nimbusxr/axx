@@ -60,7 +60,8 @@ type Settings struct {
 	// "mirrored" (what is drawn on it, seen through).
 	Backs string `json:"backs,omitempty"`
 	// Screens is how the scenarios' screens are taken: "full" (the default:
-	// a page's and a phone's every pixel) or "half".
+	// a phone's and a desktop's every pixel, and a page finer than its own
+	// where it stands still) or "half".
 	Screens string `json:"screens,omitempty"`
 	// Pace is how fast the project's demo videos go, where it differs from
 	// the pack's: seconds, each 0 where the project says nothing.
@@ -319,7 +320,7 @@ const configSchema = `{
       }
     },
     "backs": {"enum": ["plain", "hidden", "mirrored"], "description": "How a surface shows that a move has turned away from the camera. plain (the default): its back, with nothing drawn on it. hidden: it is not seen. mirrored: what is drawn on it, seen through from behind."},
-    "screens": {"enum": ["full", "half"], "description": "How a scenario's screens are taken for a demo. full (the default) is a browser's page, a phone's screen and a desktop at their every pixel, so that they stay sharp in a large video (size); half is a page of 1280 by 720 at the most, a phone's screen at half its size and a desktop at a pixel a point, which is less work for a slow machine or device."},
+    "screens": {"enum": ["full", "half"], "description": "How a scenario's screens are taken for a demo. full (the default) is a phone's screen and a desktop at their every pixel, and a browser's page with up to three pixels for each of its own where it stands still (in Chromium, Chrome and Edge), so that they stay sharp in a large video (size); half is a page of 1280 by 720 at the most, a phone's screen at half its size and a desktop at a pixel a point, which is less work for a slow machine or device."},
     "pace": {
       "type": "object",
       "additionalProperties": false,

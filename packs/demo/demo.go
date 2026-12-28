@@ -159,11 +159,19 @@ func pictureOf(sc *core.Scenario) error {
 	}
 	acted := recording.ActedOn(sc)
 	actedNow(sc, st.Line, acted)
-	if surface := surfaceOf(st.Pack, acted, filmed); len(cams) > 0 && surface != "" {
+	if len(cams) > 0 {
 		release := sc.Hold()
-		settle(cams, surface)
+		surface := surfaceOf(st.Pack, acted, filmed)
+		if surface != "" {
+			settle(cams, surface)
+		}
+		// A step elsewhere can change a page too, which stands beside what the
+		// step is about.
+		refine(cams)
 		release()
-		settledNow(sc, st.Line)
+		if surface != "" {
+			settledNow(sc, st.Line)
+		}
 	}
 	if s.show != nil {
 		s.show.update(sc, cams)
