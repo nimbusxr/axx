@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.24](https://github.com/nimbusxr/axx/compare/v0.8.23...v0.8.24) (2026-12-28)
+
+
+### Bug Fixes
+
+* **mobile-android:** an app's file is never read cut short as adb loses the emulator, and is read again once adb has it back ([#542](https://github.com/nimbusxr/axx/issues/542)) ([5725fac](https://github.com/nimbusxr/axx/commit/5725fac1f210444f96cfae645d2252777036f6a2))
+
 ## [0.8.23](https://github.com/nimbusxr/axx/compare/v0.8.22...v0.8.23) (2026-12-28)
 
 
