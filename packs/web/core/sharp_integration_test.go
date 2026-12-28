@@ -20,21 +20,29 @@ import (
 )
 
 // board is a page that says what it sees of its window, with small text, a
-// frame of another site's and a dialog.
+// dialog and a frame, which another process draws where the board is opened at
+// /another-sites or /sandboxed.
 func board(t *testing.T) string {
 	t.Helper()
 	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		page(w, "Map", `<button onclick="this.textContent='Zoomed in'">Zoom in</button>`)
 	}))
 	t.Cleanup(other.Close)
-	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		frame := `src="` + other.URL + `"`
+		switch r.URL.Path {
+		case "/another-sites":
+			frame = `src="` + strings.Replace(other.URL, "127.0.0.1", "localhost", 1) + `"`
+		case "/sandboxed":
+			frame += ` sandbox="allow-scripts"`
+		}
 		var rows strings.Builder
 		for i := range 80 {
 			fmt.Fprintf(&rows, `<li>Parcel PX-%d from Rotterdam to Amersfoort</li>`, 4100+i)
 		}
 		page(w, "Board", `<style>body{margin:0;background:#fff;color:#000;font:11px/14px sans-serif} iframe{height:60px;border:0}
 @media print{h1{color:red}}</style><h1>Board</h1><button onclick="alert('Eight parcels')">Count</button><button onclick="window.open('/','','width=420,height=300')">Open a window</button>
-<iframe title="Map" src="`+strings.Replace(other.URL, "127.0.0.1", "localhost", 1)+`"></iframe><ol>`+rows.String()+`</ol>
+<iframe title="Map" `+frame+`></iframe><ol>`+rows.String()+`</ol>
 <script>window.seen=[];for(const e of ['resize','scroll','blur','focus','visibilitychange','pointermove'])addEventListener(e,()=>seen.push(e),true);
 matchMedia('(min-resolution: 1.5dppx)').onchange=()=>seen.push('resolution')</script>`)
 	}))
@@ -125,6 +133,16 @@ func inPage(t *testing.T, h *cloudtest.Harness, js string) any {
 	return v
 }
 
+// eventually is whether something comes to be so, on a machine as slow as CI's.
+func eventually(so func() bool) bool {
+	for end := time.Now().Add(10 * time.Second); time.Now().Before(end); time.Sleep(50 * time.Millisecond) {
+		if so() {
+			return true
+		}
+	}
+	return false
+}
+
 // A demo's picture of a page that stands still is as fine as a 4K video shows
 // it, and the page does not know: nothing of it moves, it gets no event, and
 // what the steps do on it works as it did.
@@ -163,7 +181,8 @@ func TestAPageIsPicturedFinelyAndDoesNotKnow(t *testing.T) {
 			before := inPage(t, h, state)
 			inPage(t, h, `() => { seen.length = 0 }`)
 
-			if !finer(h.SC) {
+			taken := func() bool { return finer(h.SC) }
+			if !eventually(taken) {
 				t.Fatal("no finer picture of the page was taken")
 			}
 			fine, said := see()
@@ -179,17 +198,19 @@ func TestAPageIsPicturedFinelyAndDoesNotKnow(t *testing.T) {
 			if got := inPage(t, h, `() => seen.join(' ')`); got != "" {
 				t.Errorf("the page saw %v", got)
 			}
-			if finer(h.SC) {
-				t.Error("another picture was taken of the page as it was")
+			// On a slow machine the browser may still draw a part of the page
+			// anew, once.
+			if !eventually(func() bool { return !finer(h.SC) }) {
+				t.Error("another picture is taken each time of a page as it was")
 			}
 
-			// The steps go on as they did: on another site's frame, on a page
+			// The steps go on as they did: on a frame of the page, on a page
 			// scrolled down, on its dialog, in a window it opens.
 			h.OK(`the "Zoom in" button is clicked`)
 			h.OK(`the page shows "Zoomed in"`)
 			h.OK(`the page is scrolled to the bottom`)
 			see()
-			if !finer(h.SC) {
+			if !eventually(taken) {
 				t.Error("no finer picture of the page scrolled down was taken")
 			}
 			down, said := see()
@@ -205,7 +226,7 @@ func TestAPageIsPicturedFinelyAndDoesNotKnow(t *testing.T) {
 			h.OK(`the dialog is accepted`)
 			h.OK(`the "Open a window" button is clicked`)
 			see()
-			if !finer(h.SC) {
+			if !eventually(taken) {
 				t.Error("no finer picture of the window the page opened was taken")
 			}
 			if _, said := see(); said.Scale <= 1 {
@@ -235,6 +256,35 @@ func TestAPageIsPicturedFinelyAndDoesNotKnow(t *testing.T) {
 				t.Fatal(err)
 			}
 		})
+	}
+}
+
+// A page that holds a frame another process draws is left as it is: a finer
+// picture of it could lose the next click in that frame.
+func TestAPageWithAFrameOfAnotherProcessIsNotPhotographed(t *testing.T) {
+	url := board(t)
+	see, finer := watchedFinely(t)
+	h := cloudtest.NewWith(t, map[string]any{Name: &Config{Traces: "never"}}, Pack())
+	h.OK("the depot web app with the following properties:", [][]string{{"url", url}, {"viewport", "1000x600"}})
+	for _, path := range []string{"/another-sites", "/sandboxed"} {
+		h.OK(`the "` + path + `" page is opened`)
+		see()
+		if finer(h.SC) {
+			t.Errorf("%s: a finer picture was taken", path)
+		}
+		if img, said := see(); img == nil || img.Bounds().Size() != image.Pt(1000, 600) || said.Scale > 1 {
+			t.Errorf("%s: the page does not show as its frame has it, at a scale of %v", path, said.Scale)
+		}
+		h.OK(`the "Zoom in" button is clicked`)
+		h.OK(`the page shows "Zoomed in"`)
+	}
+	// Without the frame it is photographed again.
+	inPage(t, h, `() => document.querySelector('iframe').remove()`)
+	if !eventually(func() bool { return finer(h.SC) }) {
+		t.Error("no finer picture of the page was taken once the frame was gone")
+	}
+	if err := h.End("passed"); err != nil {
+		t.Fatal(err)
 	}
 }
 

@@ -29,6 +29,11 @@ import (
 // misses their clicks where it holds another site's frame, and a browser
 // started at a finer scale lays text out a little otherwise, which a step
 // that compares a screenshot sees.
+//
+// A page that holds a frame another process draws (another site's, a
+// sandboxed one) is not photographed at all (drawnAlone), and shows as its
+// frames have it: now and then, on a busy machine, the next click in such a
+// frame never reached it.
 
 // sharpest is how many pixels a tab's finer picture has for each of the
 // page's, at the most: about two are what a page takes in a 4K video as it
@@ -148,7 +153,8 @@ func (s *sharpPicture) with(frame *image.YCbCr, parts []image.Rectangle) *image.
 // refine takes a finer picture of the tab the video shows, and reports
 // whether the video's picture is finer for it: not in a browser that gives
 // none (Firefox and WebKit), nor while a dialog holds the page, nor where the
-// tab is as it was when its last one was taken.
+// tab is as it was when its last one was taken, nor of a page that is not
+// drawnAlone.
 func (v *webVideo) refine() bool {
 	s := v.shown.Load()
 	if s == nil || !chromiumFamily(s.app.Engine) || s.openDialog() != nil {
@@ -227,12 +233,38 @@ type photographer struct {
 	size playwright.Size
 }
 
+// drawnAlone reports whether one process draws all of a tab's page: what the
+// browser says of the page's own frames leaves out those that another draws.
+func drawnAlone(cdp playwright.CDPSession, p playwright.Page) (bool, error) {
+	said, err := cdp.Send("Page.getFrameTree", nil)
+	if err != nil {
+		return false, err
+	}
+	var count func(tree any) int
+	count = func(tree any) int {
+		of, _ := tree.(map[string]any)
+		within, _ := of["childFrames"].([]any)
+		n := 1
+		for _, f := range within {
+			n += count(f)
+		}
+		return n
+	}
+	tree, _ := said.(map[string]any)
+	return count(tree["frameTree"]) >= len(p.Frames()), nil
+}
+
 // photograph takes a tab's finer picture, of what of the page its window
 // shows.
 func (s *session) photograph(p playwright.Page, f *tabFeed) (*image.RGBA, float64, error) {
 	cdp, size, err := s.photographer(p)
 	if err != nil {
 		return nil, 0, err
+	}
+	if alone, err := drawnAlone(cdp, p); err != nil {
+		return nil, 0, err
+	} else if !alone {
+		return nil, 0, errors.New("another process draws a part of the page")
 	}
 	said, err := cdp.Send("Page.getLayoutMetrics", nil)
 	if err != nil {

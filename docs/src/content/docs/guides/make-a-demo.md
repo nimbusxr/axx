@@ -760,7 +760,7 @@ packs:
 
 With `screens: full`, a phone's screen and a desktop are captured at their every pixel, and a browser's page with up to three pixels for each of its own, so they stay sharp in a large video. `half` captures them smaller, which is less work for a slow machine or device. A larger video takes longer to make: each of its frames is a larger picture.
 
-A page is sharp wherever it stands still. A part of it that moves, such as a progress bar, is softer until it stops. This needs Chromium, Chrome or Edge: a page in Firefox or WebKit is captured at one pixel for each of its own, so its text is softer in a 4K video.
+A page is sharp wherever it stands still. A part of it that moves, such as a progress bar, is softer until it stops. This needs Chromium, Chrome or Edge, and a page with no frame of another site in it, such as an embedded map or a payment form. Any other page is captured at one pixel for each of its own, so its text is softer in a 4K video.
 
 ### A video for a phone
 

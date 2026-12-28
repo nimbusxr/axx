@@ -90,6 +90,7 @@
     "Network.emulateNetworkConditions",
     "Network.enable",
     "Page.captureScreenshot",
+    "Page.getFrameTree",
     "Page.getLayoutMetrics",
     "Profiler.enable",
     "Profiler.startPreciseCoverage",

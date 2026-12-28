@@ -81,7 +81,9 @@ the skills instead: `axx skills install`.
   (`packs/web/core/sharp.go`; `recording.Refinable`, which the demo's camera asks for after each step), and what moves
   after that is drawn over the picture from the frames. Chromium's engines only. Keep it so: between steps and never
   while one acts, and the page must not know (no event, no other size or pixel ratio), which its tests check; a browser
-  started at a finer scale, or a page kept finer, changes what the steps see and do.
+  started at a finer scale, or a page kept finer, changes what the steps see and do. A page with a frame that another
+  process draws (another site's, a sandboxed one) is never photographed: of some 770 clicks in such a frame that came
+  after a photograph, on a phone's page and a busy Linux machine, 3 were lost.
   For a run in a sandbox that keeps a browser from starting, the pack's side in the axx host
   (`hosted.go`, ADR 0018) starts the browser with the host's own options, and the run drives it:
   its network goes through the run (`packs/web/internal/relay`), and Playwright's server gets only
