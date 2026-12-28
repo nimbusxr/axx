@@ -48,7 +48,7 @@ github.com/aws/aws-sdk-go-v2/service/sts v1.57.3 h1:UdcVvkuymC9/dJ7SWjhrx6Ytv8AZ
 github.com/aws/aws-sdk-go-v2/service/sts v1.57.3/go.mod h1:/Fhg1Xp5vdlhhp52VrB2yiT1oUynp+srxMAw4KGl8G0=
 github.com/aws/smithy-go v1.32.0 h1:5NA31XJg0zfhyeKUWhP+oaLjXOI+B1VbDdej8dVGiFw=
 github.com/aws/smithy-go v1.32.0/go.mod h1:ETKfyR6YQKD5kMM7NCLBFaL1TuQ+X9hLTHdy8IM7JTg=
-github.com/yalue/onnxruntime_go v1.38.0 h1:rbEIjA428hAv5QD71NpkH7TT/Sg89cAuj8bRuwt8ZxQ=
-github.com/yalue/onnxruntime_go v1.38.0/go.mod h1:b4X26A8pekNb1ACJ58wAXgNKeUCGEAQ9dmACut9Sm/4=
+github.com/yalue/onnxruntime_go v1.38.1 h1:JkkL5F4d1TJQ2ew8LRptQYffBnQJWfMr2fkcTswBz7w=
+github.com/yalue/onnxruntime_go v1.38.1/go.mod h1:b4X26A8pekNb1ACJ58wAXgNKeUCGEAQ9dmACut9Sm/4=
 golang.org/x/image v0.49.0 h1:Qtqdy1fMtVp/Lg1555q6Xv/m6KmImY62ehi5b+qsbxI=
 golang.org/x/image v0.49.0/go.mod h1:Z/n6QWDp5NMaE+pq/cGnoSYXTDNMrrvXbw32qa2azgM=

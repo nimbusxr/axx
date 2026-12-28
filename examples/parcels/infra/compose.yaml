@@ -405,7 +405,7 @@ services:
   # mappings stub the HTTP dependencies: its recipient expression refuses the mail of the
   # recipients it names, with the code it gives. Its web interface is on 8025.
   mail:
-    image: 'rnwood/smtp4dev:3.17.0'
+    image: 'rnwood/smtp4dev:3.21.2'
     ports:
       - '1025:25'
       - '1143:143'

@@ -30,7 +30,7 @@ require (
 	github.com/cucumber/gherkin/go/v43 v43.1.2
 	github.com/cucumber/messages/go/v35 v35.0.0
 	github.com/cucumber/tag-expressions/go/v11 v11.2.0
-	github.com/dlclark/regexp2/v2 v2.16.1
+	github.com/dlclark/regexp2/v2 v2.18.0
 	github.com/ebitengine/purego v0.11.3
 	github.com/eclipse/paho.golang v0.24.0
 	github.com/emersion/go-imap v1.2.1
@@ -41,8 +41,8 @@ require (
 	github.com/google/flatbuffers v26.12.11+incompatible
 	github.com/google/uuid v1.6.0
 	github.com/invopop/jsonschema v0.14.0
-	github.com/iskorotkov/avro/v2 v2.35.1
-	github.com/jackc/pgx/v5 v5.13.0
+	github.com/iskorotkov/avro/v2 v2.36.0
+	github.com/jackc/pgx/v5 v5.14.1
 	github.com/jacoelho/xsd v0.7.8
 	github.com/jezek/xgb v1.3.1
 	github.com/ledongthuc/pdf v0.0.0-20261209143936-5d80f2d4399e
@@ -159,7 +159,7 @@ require (
 	github.com/inconshreveable/mousetrap v1.1.0 // indirect
 	github.com/jackc/pgpassfile v1.0.0 // indirect
 	github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761 // indirect
-	github.com/jackc/puddle/v2 v2.2.3 // indirect
+	github.com/jackc/puddle/v2 v2.2.4 // indirect
 	github.com/klauspost/compress v1.20.5 // indirect
 	github.com/klauspost/cpuid/v2 v2.4.2 // indirect
 	github.com/kylelemons/godebug v1.1.0 // indirect
