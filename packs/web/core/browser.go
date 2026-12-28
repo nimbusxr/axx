@@ -383,6 +383,11 @@ type session struct {
 	// (present).
 	mediaMu sync.Mutex
 	media   map[playwright.Page]playwright.CDPSession
+	// photographers are the CDP sessions the pages' finer pictures are taken
+	// through (photograph), which see the pages as opts lays them out.
+	photoMu       sync.Mutex
+	photographers map[playwright.Page]*photographer
+	opts          playwright.BrowserNewContextOptions
 	// dialog is the dialog a page shows, waiting for an answer; dialogOpened
 	// is closed when one opens.
 	dialog       playwright.Dialog
@@ -436,7 +441,7 @@ func (s *session) addTab(p playwright.Page) {
 	p.OnClose(s.removeTab)
 	if s.video != nil {
 		// Not on Playwright's dispatcher, which brings a tab a page opened.
-		go s.video.watch(p)
+		go s.video.watch(s, p)
 	}
 	// What happens in a tab set aside for a tool is not the scenario's.
 	p.OnDownload(func(d playwright.Download) {
@@ -715,7 +720,7 @@ func open(sc *core.Scenario, a *App) (*session, error) {
 	}
 	ctx.SetDefaultTimeout(float64(actionTimeout.Milliseconds()))
 	ctx.SetDefaultNavigationTimeout(float64(navigationTimeout.Milliseconds()))
-	s := &session{app: a, ctx: ctx, dialogOpened: make(chan struct{})}
+	s := &session{app: a, ctx: ctx, opts: opts, dialogOpened: make(chan struct{})}
 	if cfg.videos != "never" || recording.Watched(sc) {
 		if st.video == nil {
 			st.video = newVideo(sc, cfg.videos != "never")
@@ -785,7 +790,7 @@ func open(sc *core.Scenario, a *App) (*session, error) {
 		return nil
 	}
 	if s.video != nil {
-		s.video.watch(pg)
+		s.video.watch(s, pg)
 		trace()
 	}
 	if err := st.onPage.prepare(Context{BrowserContext: ctx, app: a}, pg, present); err != nil {

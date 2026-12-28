@@ -525,6 +525,50 @@ func TestAScreenStepLastsUntilItsPicture(t *testing.T) {
 	}
 }
 
+// What a screen shows of a step can come once the step is over (a check passes
+// as the page's text changes, and the camera has the picture a moment later).
+// The picture that stays after the last step is of then, and so is the one
+// under a card: never one of before what the step waited for was there.
+func TestTheLastPictureStaysAsTheLastStepLeftIt(t *testing.T) {
+	const feature = `Feature: f
+  Scenario: s
+    When the "Start" button is clicked
+    Then within 6s the page shows "All parcels are in"
+    # demo: [card 2s] All in.
+    # demo: It is done.
+`
+	take := &Take{
+		Version: TakeVersion, Line: 2, Passed: true,
+		Steps: []TakeStep{
+			{Keyword: "When", Text: `the "Start" button is clicked`, Line: 3, Pack: "web-core", Status: "passed", Start: 1, End: 1.1, Settled: 3.6},
+			{Keyword: "Then", Text: `within 6s the page shows "All parcels are in"`, Line: 4, Pack: "web-core", Status: "passed", Start: 3.6, End: 4.78, Settled: 5.16},
+		},
+		Footage: []Shot{{Surface: "browser", File: "start.jpg", At: 0.5}, {Surface: "browser", File: "29-of-30.jpg", At: 4.75}, {Surface: "browser", File: "all.jpg", At: 4.85}},
+	}
+	script, err := ParseScript("features/f.demo.feature", []byte(feature), Known{})
+	if err != nil || len(script.Problems) > 0 {
+		t.Fatal(err, script.Problems)
+	}
+	live := DefaultPace
+	live.Live, live.Entered = true, 1<<30
+	for name, tl := range map[string]*Timeline{
+		"with no cues":              Cut(take, nil, DefaultPace),
+		"with a card and a cue":     Cut(take, script, DefaultPace),
+		"before an audience, cards": Cut(take, script, live),
+	} {
+		at := 0.0
+		for i, seg := range tl.Segments {
+			if seg.From < at {
+				t.Errorf("%s: segment %d, a %s, shows the run at %v, after %v was shown", name, i, seg.Kind, seg.From, at)
+			}
+			at = seg.To
+		}
+		if at < 4.85 {
+			t.Errorf("%s: it ends on the run at %v, before the last picture, of 4.85", name, at)
+		}
+	}
+}
+
 // A demo that ends on a card ends on it: the picture before the card does
 // not come back for the moment a demo's last picture stays.
 func TestADemoEndsOnItsLastCard(t *testing.T) {

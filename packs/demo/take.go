@@ -3,6 +3,7 @@ package demo
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -84,6 +85,21 @@ type Shot struct {
 // saysAs reports whether the two shots' screens say the same of themselves.
 func (s Shot) saysAs(o Shot) bool {
 	return s.Title == o.Title && s.Address == o.Address && slices.Equal(s.Screens, o.Screens) && slices.Equal(s.Pointer, o.Pointer) && s.Presses == o.Presses && s.Scale == o.Scale && slices.Equal(s.Folds, o.Folds) && slices.Equal(s.Sizes, o.Sizes) && slices.Equal(s.Corners, o.Corners)
+}
+
+// finer is the shot with a finer picture of the same in its place, which has k
+// pixels for each of its own and scale for each point of the screen.
+func (s Shot) finer(file string, k, scale float64) Shot {
+	at := func(n int) int { return int(math.Round(float64(n) * k)) }
+	s.File, s.Scale = file, scale
+	s.Screens = slices.Clone(s.Screens)
+	for i, r := range s.Screens {
+		s.Screens[i] = [4]int{at(r[0]), at(r[1]), at(r[0]+r[2]) - at(r[0]), at(r[1]+r[3]) - at(r[1])}
+	}
+	if len(s.Pointer) == 2 {
+		s.Pointer = []int{at(s.Pointer[0]), at(s.Pointer[1])}
+	}
+	return s
 }
 
 // Peer is something the scenario talked to: a service, a database, a topic,

@@ -21,11 +21,16 @@ func frameOf(t *testing.T, w, h int, c color.Color, viewport image.Point) playwr
 	t.Helper()
 	img := image.NewRGBA(image.Rect(0, 0, w, h))
 	draw.Draw(img, img.Bounds(), image.NewUniform(c), image.Point{}, draw.Src)
+	return playwright.OnFrame{Data: jpegOf(t, img), ViewportWidth: viewport.X, ViewportHeight: viewport.Y}
+}
+
+func jpegOf(t *testing.T, img image.Image) []byte {
+	t.Helper()
 	var b bytes.Buffer
 	if err := jpeg.Encode(&b, img, &jpeg.Options{Quality: 95}); err != nil {
 		t.Fatal(err)
 	}
-	return playwright.OnFrame{Data: b.Bytes(), ViewportWidth: viewport.X, ViewportHeight: viewport.Y}
+	return b.Bytes()
 }
 
 // videoOf is a video of sessions, each with one tab that sends frames, with

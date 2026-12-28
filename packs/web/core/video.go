@@ -55,15 +55,21 @@ type webVideo struct {
 
 	mu    sync.Mutex
 	feeds map[playwright.Page]*tabFeed
-	// drawn is the picture last made of a tab's frame, and of which.
-	drawn    *image.RGBA
-	drawnOf  *tabFeed
-	drawnSeq int
-	area     image.Rectangle // where the frame is in the picture
+	// drawn is the picture last made of a tab's frame, and of which, over
+	// which finer one.
+	drawn      *image.RGBA
+	drawnOf    *tabFeed
+	drawnSeq   int
+	drawnSharp *sharpPicture
+	area       image.Rectangle // where the frame is in the picture
+	scale      float64         // how many of the picture's pixels one of the page's is, where it is finer
 	// fine is whether what watches the scenario wants the tab's every pixel
 	// (a demo): its picture is then the tab's frame as it is, as large as the
-	// page is, and no video of the scenario's own is made of it.
+	// page is, or finer where the tab stands still (refine), and no video of
+	// the scenario's own is made of it.
 	fine bool
+	// refines is whether its tabs' finer pictures are taken (refine).
+	refines bool
 }
 
 // fineWidth and fineHeight are the most a tab's frame is, when it is wanted
@@ -76,6 +82,8 @@ const (
 // tabFeed is a tab's frames as its screencast sends them: the latest, and
 // where the pointer was put on it.
 type tabFeed struct {
+	// coming is closed once the browser was asked for the tab's frames.
+	coming  chan struct{}
 	mu      sync.Mutex
 	jpeg    []byte
 	seq     int
@@ -88,6 +96,12 @@ type tabFeed struct {
 	pressed time.Time
 	// presses is how many times it pressed.
 	presses int
+	// sharp is the tab's finer picture, taken when it last stood still
+	// (refine); taking, whether one is being taken; and photo, how large the
+	// frames are that the browser sends of the page as it takes one.
+	sharp  *sharpPicture
+	taking bool
+	photo  image.Point
 	// title and address are the page's, as last asked (learn); asked is
 	// when, and asking whether an answer is on its way.
 	title, address string
@@ -126,6 +140,12 @@ func newVideo(sc *core.Scenario, record bool) *webVideo {
 	// What watches is shown the tab without the pointer, and told where it
 	// is: it draws the pointer itself.
 	recording.ScreenOf(sc, "browser", v.bare, v.about)
+	// A browser in a window of the screen is a person's to look at, and a
+	// finer picture would show in it.
+	if st, err := settingsFor(sc.Suite()); v.fine && err == nil && !st.watch && !st.pause && !sc.Suite().Pausing() {
+		v.refines = true
+		recording.Refinable(sc, "browser", v.refine)
+	}
 	return v
 }
 
@@ -143,13 +163,13 @@ func (v *webVideo) about() recording.About {
 		return recording.About{}
 	}
 	v.mu.Lock()
-	f, area := v.feeds[p], v.area
+	f, area, scale := v.feeds[p], v.area, v.scale
 	v.mu.Unlock()
 	if f == nil {
 		return recording.About{}
 	}
 	f.mu.Lock()
-	out := recording.About{Title: f.title, Address: f.address, Presses: f.presses}
+	out := recording.About{Title: f.title, Address: f.address, Presses: f.presses, Scale: scale}
 	if f.pointer != nil && f.viewport.X > 0 && f.viewport.Y > 0 && !area.Empty() {
 		at := placed(*f.pointer, area, f.viewport)
 		out.Pointer = &at
@@ -165,17 +185,27 @@ func (v *webVideo) about() recording.About {
 	return out
 }
 
-// watch has the tab send its frames. A tab that cannot (a browser that
-// closed) shows nothing: the video goes on with the others.
-func (v *webVideo) watch(p playwright.Page) {
+// watch has a session's tab send its frames. A tab that cannot (a browser
+// that closed) shows nothing: the video goes on with the others.
+func (v *webVideo) watch(s *session, p playwright.Page) {
 	v.mu.Lock()
-	if v.feeds[p] != nil {
+	if f := v.feeds[p]; f != nil {
 		v.mu.Unlock()
-		return // its frames come already
+		// Its frames were asked for already, or are being: a session's first
+		// tab comes as a page of its own too. Whoever takes the tab's frames
+		// next (a trace, which asks for small ones) comes after.
+		<-f.coming
+		return
 	}
-	f := &tabFeed{}
+	f := &tabFeed{coming: make(chan struct{})}
+	defer close(f.coming)
 	v.feeds[p] = f
 	v.mu.Unlock()
+	if v.refines && chromiumFamily(s.app.Engine) {
+		// Before the first frame: Chromium's first ones are otherwise of its
+		// window, which is a little lower than the page.
+		_, _, _ = s.photographer(p)
+	}
 	cast, err := p.Screencast()
 	if err != nil {
 		return
@@ -193,15 +223,43 @@ func (v *webVideo) watch(p playwright.Page) {
 func (f *tabFeed) frame(fr playwright.OnFrame) {
 	now := time.Now()
 	f.mu.Lock()
+	viewport := image.Pt(fr.ViewportWidth, fr.ViewportHeight)
+	if f.ofPhoto(fr.Data, viewport) {
+		f.mu.Unlock()
+		return // the page as it is drawn for its finer picture
+	}
 	since := now.Sub(f.arrived)
 	f.jpeg, f.seq, f.arrived = fr.Data, f.seq+1, now
-	if fr.ViewportWidth > 0 && fr.ViewportHeight > 0 {
-		f.viewport = image.Pt(fr.ViewportWidth, fr.ViewportHeight)
+	if viewport.X > 0 && viewport.Y > 0 && !f.photoSized(viewport) {
+		f.viewport = viewport
 	}
 	f.mu.Unlock()
 	if since < videoRate {
 		time.Sleep(videoRate - since)
 	}
+}
+
+// ofPhoto reports whether a frame is of the page as the browser draws it for
+// its finer picture, not of the tab: it is larger than the page. What the
+// browser says of a frame's size can be of the moment before it or after it,
+// so the frame's own size decides. The caller holds mu.
+func (f *tabFeed) ofPhoto(data []byte, viewport image.Point) bool {
+	if f.photo.Eq(image.Point{}) {
+		return false
+	}
+	page := viewport
+	if f.photoSized(viewport) {
+		page = f.viewport
+	}
+	c, err := jpeg.DecodeConfig(bytes.NewReader(data))
+	return err == nil && c.Width > page.X+2
+}
+
+// photoSized reports whether a size is the page's as it is drawn for its
+// finer picture. The caller holds mu.
+func (f *tabFeed) photoSized(size image.Point) bool {
+	d := size.Sub(f.photo)
+	return !f.photo.Eq(image.Point{}) && !size.Eq(f.viewport) && max(d.X, -d.X, d.Y, -d.Y) <= 2
 }
 
 // pointAt puts the pointer on the tab, at a point of the page, pressing
@@ -255,27 +313,24 @@ func (v *webVideo) picture(pointed bool) *image.RGBA {
 		return nil
 	}
 	f.mu.Lock()
-	data, seq, viewport := f.jpeg, f.seq, f.viewport
+	data, seq, viewport, sharp := f.jpeg, f.seq, f.viewport, f.sharp
 	pointer, pressed := f.pointer, f.pressed
 	f.mu.Unlock()
 	if data == nil {
 		return nil
 	}
-	if v.drawn == nil || v.drawnOf != f || v.drawnSeq != seq {
+	if v.drawn == nil || v.drawnOf != f || v.drawnSeq != seq || v.drawnSharp != sharp {
 		frame, err := jpeg.Decode(bytes.NewReader(data))
 		if err != nil {
 			return nil
 		}
 		if v.fine {
-			// The frame as it is: what shows it frames it itself.
-			b := frame.Bounds()
-			v.drawn = image.NewRGBA(image.Rect(0, 0, b.Dx(), b.Dy()))
-			xdraw.Draw(v.drawn, v.drawn.Bounds(), frame, b.Min, xdraw.Src)
+			v.drawn, v.scale = whole(frame, sharp)
 			v.area = v.drawn.Bounds()
 		} else {
 			v.drawn, v.area = fitted(frame)
 		}
-		v.drawnOf, v.drawnSeq = f, seq
+		v.drawnOf, v.drawnSeq, v.drawnSharp = f, seq, sharp
 	}
 	if !pointed || pointer == nil || viewport.X == 0 || viewport.Y == 0 {
 		return v.drawn
@@ -295,6 +350,21 @@ func (v *webVideo) picture(pointed bool) *image.RGBA {
 	}
 	video.DrawPointer(out, at, 1.4*k)
 	return out
+}
+
+// whole is a tab's frame as it is, which what shows it frames itself: drawn
+// over the tab's finer picture where it has one of much the same, and then
+// how many of the picture's pixels one of the page's is.
+func whole(frame image.Image, sharp *sharpPicture) (*image.RGBA, float64) {
+	if now, ok := frame.(*image.YCbCr); ok && sharp != nil {
+		if parts, much := sharp.changed(now); much {
+			return sharp.with(now, parts), sharp.scale
+		}
+	}
+	b := frame.Bounds()
+	out := image.NewRGBA(image.Rect(0, 0, b.Dx(), b.Dy()))
+	xdraw.Draw(out, out.Bounds(), frame, b.Min, xdraw.Src)
+	return out, 0
 }
 
 // fitted is a frame as the video shows it: as large as fits its picture,
