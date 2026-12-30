@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.8.25](https://github.com/nimbusxr/axx/compare/v0.8.24...v0.8.25) (2026-12-30)
+
+
+### Bug Fixes
+
+* **kafka:** records serialized at the same time register their schema once, the others waiting for its ID ([#545](https://github.com/nimbusxr/axx/issues/545)) ([a5eef11](https://github.com/nimbusxr/axx/commit/a5eef11ef160aa53b2523819299e1ed083241738))
+
+
+### Performance Improvements
+
+* **fixtures:** an instance of a fixture is made in 40% less time ([#544](https://github.com/nimbusxr/axx/issues/544)) ([43cdf93](https://github.com/nimbusxr/axx/commit/43cdf938266d7654c50a008380447b7bafcb16a4))
+
 ## [0.8.24](https://github.com/nimbusxr/axx/compare/v0.8.23...v0.8.24) (2026-12-28)
 
 
