@@ -211,6 +211,24 @@ type registry struct {
 	mu   sync.Mutex
 	byID map[int]*registered
 	ids  map[string]int
+	// underway is the registration each subject has at the moment.
+	underway map[string]*registration
+}
+
+// registration is a schema being registered under a subject.
+type registration struct {
+	key string
+	// done closes once the registry has answered, or whoever asked stopped
+	// waiting for it (left).
+	done chan struct{}
+	err  error
+	left bool
+}
+
+// idKey is what a schema's ID under subject is kept by.
+func idKey(subject string, schema sr.Schema) string {
+	refs, _ := json.Marshal(schema.References)
+	return subject + "\x00" + schema.Schema + "\x00" + string(refs)
 }
 
 func registryFor(suite *core.Suite, c *clientSpec) (*registry, error) {
@@ -262,7 +280,7 @@ func registryFor(suite *core.Suite, c *clientSpec) (*registry, error) {
 		if err != nil {
 			return nil, err
 		}
-		return &registry{cl: cl, byID: map[int]*registered{}, ids: map[string]int{}}, nil
+		return &registry{cl: cl, byID: map[int]*registered{}, ids: map[string]int{}, underway: map[string]*registration{}}, nil
 	})
 }
 
@@ -287,6 +305,50 @@ func (r *registry) schema(ctx context.Context, id int) (*registered, error) {
 	return s, nil
 }
 
+// register registers schema under subject and returns its ID. Records
+// serialized at the same time register it once, the others waiting for the
+// first one's ID, and a subject's schemas are registered one after another:
+// a registry can refuse a subject's second registration while its first is
+// underway (Apicurio 2.6: "An artifact with ID ... already exists"). A
+// registration that fails fails the records that waited for it, and the
+// next record tries again.
+func (r *registry) register(ctx context.Context, subject string, schema sr.Schema) (int, error) {
+	key := idKey(subject, schema)
+	for {
+		r.mu.Lock()
+		if id, ok := r.ids[key]; ok {
+			r.mu.Unlock()
+			return id, nil
+		}
+		other := r.underway[subject]
+		if other == nil {
+			mine := &registration{key: key, done: make(chan struct{})}
+			r.underway[subject] = mine
+			r.mu.Unlock()
+			id, err := r.cl.RegisterSchema(ctx, subject, schema, -1, -1)
+			r.mu.Lock()
+			if err == nil {
+				r.ids[key] = id
+			}
+			mine.err, mine.left = err, ctx.Err() != nil
+			delete(r.underway, subject)
+			r.mu.Unlock()
+			close(mine.done)
+			return id, err
+		}
+		r.mu.Unlock()
+		select {
+		case <-ctx.Done():
+			return 0, ctx.Err()
+		case <-other.done:
+		}
+		// One whose own context ended says nothing of the registry.
+		if other.key == key && other.err != nil && !other.left {
+			return 0, other.err
+		}
+	}
+}
+
 // writerID returns the schema ID for a key or a value of schema under
 // subject, following the Confluent serializer: auto.register.schemas first,
 // then use.schema.id, then use.latest.version, and otherwise a lookup of the
@@ -294,8 +356,7 @@ func (r *registry) schema(ctx context.Context, id int) (*registered, error) {
 // registry's schema too, which an Avro value is written with; otherwise nil,
 // and the value is written with schema.
 func (r *registry) writerID(ctx context.Context, spec registrySpec, subject string, schema sr.Schema) (int, *registered, error) {
-	refs, _ := json.Marshal(schema.References)
-	cacheKey := subject + "\x00" + schema.Schema + "\x00" + string(refs)
+	cacheKey := idKey(subject, schema)
 	r.mu.Lock()
 	id, ok := r.ids[cacheKey]
 	r.mu.Unlock()
@@ -307,11 +368,11 @@ func (r *registry) writerID(ctx context.Context, spec registrySpec, subject stri
 	}
 	switch {
 	case spec.AutoRegister:
-		got, err := r.cl.RegisterSchema(ctx, subject, schema, -1, -1)
+		got, err := r.register(ctx, subject, schema)
 		if err != nil {
 			return 0, nil, fmt.Errorf("registering the schema under subject %s: %w", subject, err)
 		}
-		id = got
+		return got, nil, nil
 	case spec.UseSchemaID >= 0:
 		s, err := r.schema(ctx, spec.UseSchemaID)
 		if err != nil {
