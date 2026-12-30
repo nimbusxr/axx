@@ -165,8 +165,9 @@ func (s *settling) run() error {
 		}
 		return n
 	}
+	// round reports whether it derived an identity, which another value may be waiting for.
 	round := func() (bool, error) {
-		before, derived := left(), false
+		derived := false
 		if err := e.evaluateTree(s.data, s.where, scopes); err != nil {
 			return false, err
 		}
@@ -198,19 +199,22 @@ func (s *settling) run() error {
 				return false, err
 			}
 		}
-		return derived || left() < before, nil
+		return derived, nil
 	}
-	for {
-		moved, err := round()
+	for before := left(); ; {
+		derived, err := round()
 		if err != nil {
 			return err
 		}
-		if left() == 0 && !moved {
+		n := left()
+		// Nothing takes from another any more: another round would change nothing.
+		if n == 0 {
 			return nil
 		}
-		if !moved {
+		if n >= before && !derived {
 			break
 		}
+		before = n
 	}
 	// Nothing more settles. What names a value there is none of says so.
 	last, e.last = true, true
