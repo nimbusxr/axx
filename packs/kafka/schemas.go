@@ -377,7 +377,7 @@ func (r *registry) references(ctx context.Context, spec registrySpec, imports []
 			version = got.Version
 		default:
 			if spec.AutoRegister && !spec.ReferenceLookupOnly {
-				if _, err := r.cl.RegisterSchema(ctx, subject, schema, -1, -1); err != nil {
+				if _, err := r.register(ctx, subject, schema); err != nil {
 					return nil, fmt.Errorf("registering %s under subject %s: %w", imp.name, subject, err)
 				}
 			}

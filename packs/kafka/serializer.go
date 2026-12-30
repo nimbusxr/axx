@@ -87,7 +87,8 @@ func (s *Service) Serializer(sc *core.Scenario, topic string) (*Serializer, erro
 // Protobuf), its Schema Registry, its subject name strategies and its way
 // to the schema ID (auto.register.schemas, use.schema.id,
 // use.latest.version, or a lookup). It keeps the schemas it parsed and the
-// IDs it was given, and is safe for concurrent use.
+// IDs it was given, and is safe for concurrent use: a schema that several
+// records need at once is registered once.
 type Serializer struct {
 	topic   string
 	spec    *clientSpec
