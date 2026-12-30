@@ -105,6 +105,11 @@ func writeJSONNumber(b *strings.Builder, n jsonx.Number) {
 // verbatim.
 func writeJSONString(b *strings.Builder, s string) {
 	b.WriteByte('"')
+	if plainText(s) {
+		b.WriteString(s)
+		b.WriteByte('"')
+		return
+	}
 	for _, r := range s {
 		switch r {
 		case '"':
@@ -130,6 +135,16 @@ func writeJSONString(b *strings.Builder, s string) {
 		}
 	}
 	b.WriteByte('"')
+}
+
+// plainText reports whether a text is ASCII with nothing to escape, as nearly every key and value is.
+func plainText(s string) bool {
+	for i := range len(s) {
+		if c := s[i]; c < 0x20 || c >= 0x80 || c == '"' || c == '\\' {
+			return false
+		}
+	}
+	return true
 }
 
 // compactJSON is ObjectMapper.writeValueAsBytes: the same values without

@@ -405,6 +405,25 @@ metadata:
 	}
 }
 
+// The metadata settles to its end where the data settled before it: a value
+// computed from ones further down takes a round for each.
+func TestTheMetadataSettlesAfterTheDataHas(t *testing.T) {
+	lib := library(t, map[string]string{"orders/sorted.fixture.yaml": `factory: orders
+metadata:
+  belt: ${ stamp($metadata.lane) }
+  lane: ${ stamp($metadata.depot) }
+  depot: ${ stamp("leipzig") }
+`})
+	x := instance(t, lib, fixture(t, lib, "orders#sorted"), fixtures.Input{Scope: scope("9")})
+	for path, want := range map[string]string{
+		"depot": "leipzig@9/run-7", "lane": "leipzig@9/run-7@9/run-7", "belt": "leipzig@9/run-7@9/run-7@9/run-7",
+	} {
+		if got, _ := x.Metadata.Get(path).(string); got != want {
+			t.Errorf("the metadata's %s: %q, want %q", path, got, want)
+		}
+	}
+}
+
 // An instance has nothing of what its fixture leaves out (undefined): not
 // the prototype's value, nor the factory's metadata.
 func TestAnInstanceLeavesOutWhatItsFixtureDoes(t *testing.T) {

@@ -126,7 +126,13 @@ func javaStrip(s string) string {
 
 func isExpression(v any) bool {
 	s, ok := v.(string)
-	return ok && expression.MatchString(javaStrip(s))
+	return ok && mayBeExpression(s) && expression.MatchString(javaStrip(s))
+}
+
+// mayBeExpression rules out most texts without the pattern: an expression is ${ name(...) }, and few
+// values have either sign.
+func mayBeExpression(s string) bool {
+	return strings.IndexByte(s, '$') >= 0 && strings.IndexByte(s, '(') >= 0
 }
 
 // errWaits is how an argument says that its value is not there yet: what
@@ -242,7 +248,7 @@ func (e *evaluator) evaluateValue(v any, tree *jsonx.Object, where string, scope
 // and so does an expression that waits for what it reads.
 func (e *evaluator) evaluateScalar(v any, tree *jsonx.Object, where string, scopes map[string]*jsonx.Object) (any, error) {
 	s, ok := v.(string)
-	if !ok {
+	if !ok || !mayBeExpression(s) {
 		return v, nil
 	}
 	m := expression.FindStringSubmatch(javaStrip(s))
